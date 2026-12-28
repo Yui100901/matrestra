@@ -6,12 +6,13 @@ import type { ChainScope } from './ProjectScope'
 export const imageSteps = [
   ['containers.build', '构建镜像'], ['containers.deploy', '部署测试容器'],
   ['containers.push', '推送镜像'], ['containers.pull', '拉取镜像'],
+  ['containers.compose', '发布服务栈'],
   ['containers.export', '导出镜像'], ['containers.import', '导入镜像'],
 ] as const
 
-type Project = Pick<ChainScope, 'id' | 'profiles' | 'docker'>
+type Project = Pick<ChainScope, 'id' | 'profiles' | 'docker' | 'stackTargets'>
 export const hostPin = (host: ContainerHost) => host.targetId + '@' + host.revision
-export const hostLabel = (host: ContainerHost) => host.name + ' · ' + host.platform + ' · 修订 ' + host.revision
+export const hostLabel = (host: ContainerHost) => host.name + (host.stage === 'production' ? ' · 生产' : '') + ' · ' + host.platform + ' · 修订 ' + host.revision
 export const locationFields = ['project', 'target', 'platform']
 export function dockerBinding(project: string, host?: ContainerHost): GraphInput[] {
   return [
@@ -76,9 +77,13 @@ export function imagePlan(nodes: GraphNode[], project: Project) {
   return nodes.filter(n => imageSteps.some(([type]) => n.type === type)).map(n => {
     const value = (name: string) => n.inputs?.find(i => i.name === name)?.value
     const dynamic = n.inputs?.some(i => locationFields.includes(i.name) && !!i.from)
-    const host = project.docker.find(h => hostPin(h) === value('target') && h.platform === value('platform') && project.id === value('project'))
+    const managed = n.type === 'containers.compose'
+    const targets = managed ? project.stackTargets ?? [] : project.docker
+    const host = targets.find(h => hostPin(h) === value('target') && h.platform === value('platform') && project.id === value('project'))
     let issue = ''
     if (!dynamic && !host) issue = 'Docker 服务器、平台或版本已变化，请重新选择并发布。'
+    if (managed && (!host || dynamic || !/^sha256:[a-f0-9]{64}$/.test(value('definition') || '')))
+      issue = '请核对项目服务、服务器修订与固定清单。可通过 Docker 预设重新导入。'
     if (host && n.type === 'containers.push' && !host.registryVersion) issue = '推送镜像需要先配置仓库凭据。'
     if (host && n.type === 'containers.pull' && !host.registry) issue = '拉取镜像需要先配置镜像仓库。'
     return { node: n, host, title: imageSteps.find(([key]) => key === n.type)?.[1],

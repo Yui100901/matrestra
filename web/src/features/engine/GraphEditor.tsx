@@ -19,6 +19,7 @@ import PresetSteps from './PresetSteps'
 import ProjectTemplates from './ProjectTemplates'
 import { ProjectScope, targetLabel } from './ProjectScope'
 import { projectPlan } from './projectPlan'
+import { StackReview } from './ComposeDetails'
 import { hostLabel, imagePlan } from './dockerSteps'
 import { append, arrange, blank, freeId, initial, nodeOf, replace, specFor, templates, title, transition } from './model'
 import s from '../../patterns/Fields.module.css'
@@ -288,6 +289,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
               <div className={s.grow}>
                 <strong>{node.label || node.id} · {title}</strong>
                 {host && <div>{hostLabel(host)}</div>}
+                {node.type === 'containers.compose' && <StackReview client={client} node={node} projectId={project.id} />}
                 {issue && <div className={s.problem}>{issue}</div>}
               </div>
               <Button size="small" disabled={busy} onClick={() => { preview(undefined); choose(node.id) }}>查看节点</Button>

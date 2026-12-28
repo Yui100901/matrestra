@@ -7,9 +7,13 @@ import { browseProblem, composeSources } from './composeRepository'
 import type { Manifest } from './dockerPresets'
 import s from '../../patterns/Fields.module.css'
 
-type Props = { client: Client; projectId: string; busy: boolean; value: Manifest; change: (value: Manifest) => void }
+const stackExample = [
+  'name: demo', 'services:', '  api:', '    image: ' + imageToken, '    ports: ["8080:80"]',
+  '    volumes: ["data:/data"]', '  worker:', '    image: ' + imageToken, '    depends_on: [api]', 'volumes:', '  data: {}',
+].join('\n')
+type Props = { managed?: boolean; client: Client; projectId: string; busy: boolean; value: Manifest; change: (value: Manifest) => void }
 
-export default function ComposeSource({ client, projectId, busy, value, change }: Props) {
+export default function ComposeSource({ managed, client, projectId, busy, value, change }: Props) {
   const [before, remember] = useState<Manifest>()
   const [error, report] = useState('')
   const current = useRef(0)
@@ -42,7 +46,7 @@ export default function ComposeSource({ client, projectId, busy, value, change }
         }
       }}>{before ? '返回原清单' : '从锁定仓库选取'}</Button>
       {!before && <>
-        <Button size="small" disabled={busy} onClick={() => apply({ content: composeExample, source: '' })}>填入示例</Button>
+        <Button size="small" disabled={busy} onClick={() => apply({ content: managed ? stackExample : composeExample, source: '' })}>填入示例</Button>
         <input aria-label="读取 Compose 文件" type="file" accept=".yaml,.yml,.json" disabled={busy} onChange={e => {
           const file = e.target.files?.[0]
           if (file) void read(file)
@@ -56,9 +60,10 @@ export default function ComposeSource({ client, projectId, busy, value, change }
         value={value.content} disabled={busy} onChange={e => apply({ content: e.target.value, source: '' })} />
       {error && <Alert type="warning" title={error} />}
     </>}
-    <div className={s.muted}>用 {imageToken} 引用所选镜像，也可使用目标机的 sha256 镜像 ID 或绑定私库的完整路径@sha256:摘要。按 depends_on 依次创建并核验健康状态。仅保存展开的步骤，运行时不再读取文件。</div>
+    <div className={s.muted}>用 {imageToken} 引用所选镜像，也可使用目标机的 sha256 镜像 ID 或绑定私库的完整路径@sha256:摘要。按 depends_on 顺序启动。{managed ? "清单固定后仅在执行时解析项目和环境变量。" : "仅保存展开的步骤，运行时不再读取文件。"}</div>
     <details><summary>支持的 Compose 配置</summary>
-      <p>最多 16 个服务，支持 name、services、image、container_name、platform 和 depends_on。兼容 $VEYOPS_IMAGE 与 $VEYOPS_IMAGE_名称，镜像组需逐项指定摘要。固定隔离网络、只读根文件系统、移除全部能力、禁止提权与自动重启。禁止端口映射、挂载、命令、环境变量及其他未支持的字段。</p>
+      {managed ? <p>请指定顶层 name 和最多 16 个服务。支持 depends_on 及健康依赖、容器名、只读根目录、栈内桥接或 none 网络、TCP/UDP 端口、命名卷及环境变量引用。示例为 {'APP_NAME: $' + '{PROJECT_NAME}'}。端口默认只监听本机，公开时需显式填写 0.0.0.0。卷会在首次发布时创建并保留。暂不支持宿主目录、特权模式或自定义命令。</p> :
+      <p>最多 16 个服务，支持 name、services、image、container_name、platform 和 depends_on。兼容 $VEYOPS_IMAGE 与 $VEYOPS_IMAGE_名称，镜像组需逐项指定摘要。固定隔离网络、只读根文件系统、移除全部能力、禁止提权与自动重启。禁止端口映射、挂载、命令、环境变量及其他未支持的字段。</p>}
     </details>
   </div>
 }
