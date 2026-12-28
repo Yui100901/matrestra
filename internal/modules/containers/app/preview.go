@@ -77,6 +77,10 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 		in.Kind != "remove" && in.Kind != "remove_volume") {
 		return api.ContainerOperation{}, access.ErrInvalid
 	}
+	if in.VolumeIdentity != "" && (in.Kind != "remove_volume" || !domain.Digest(in.VolumeIdentity)) ||
+		in.Kind == "remove_volume" && in.BatchID != "" && in.VolumeIdentity == "" {
+		return api.ContainerOperation{}, access.ErrInvalid
+	}
 	if retentionKind(in.Kind) || in.Kind == "remove_volume" {
 		return s.previewRetention(ctx, in)
 	}

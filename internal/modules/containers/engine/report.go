@@ -141,14 +141,21 @@ func (c *Client) Report(ctx context.Context) api.DockerReport {
 			r.Networks = append(r.Networks, n)
 		}
 	}
+	// Missing counters mean "unknown", never an explicit zero references.
+	measurement := func(v *int64) int64 {
+		if v == nil {
+			return -1
+		}
+		return *v
+	}
 	var usage struct {
 		Images []struct {
 			ID                           string
-			Size, SharedSize, Containers int64
+			Size, SharedSize, Containers *int64
 		}
 		Volumes []struct {
 			Name      string
-			UsageData *struct{ Size, RefCount int64 }
+			UsageData *struct{ Size, RefCount *int64 }
 		}
 	}
 	if c.read(ctx, "/system/df?type=image&type=volume", &usage) != nil || usage.Images == nil && usage.Volumes == nil {
@@ -156,12 +163,12 @@ func (c *Client) Report(ctx context.Context) api.DockerReport {
 	} else {
 		for _, img := range usage.Images {
 			if domain.Digest(img.ID) {
-				r.Images = append(r.Images, api.DockerUsage{ID: img.ID, Bytes: img.Size, Shared: img.SharedSize, References: img.Containers})
+				r.Images = append(r.Images, api.DockerUsage{ID: img.ID, Bytes: measurement(img.Size), Shared: measurement(img.SharedSize), References: measurement(img.Containers)})
 			}
 		}
 		for _, vol := range usage.Volumes {
 			if vol.UsageData != nil && domain.Name.MatchString(vol.Name) {
-				r.Volumes = append(r.Volumes, api.DockerUsage{ID: vol.Name, Bytes: vol.UsageData.Size, References: vol.UsageData.RefCount})
+				r.Volumes = append(r.Volumes, api.DockerUsage{ID: vol.Name, Bytes: measurement(vol.UsageData.Size), References: measurement(vol.UsageData.RefCount)})
 			}
 		}
 	}

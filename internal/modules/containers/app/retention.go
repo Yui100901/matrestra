@@ -132,6 +132,9 @@ func (s *Service) previewRetention(ctx context.Context, in api.ContainerPreview)
 				}
 				var err error
 				o.Configuration, err = cleaner.PlanVolume(ctx, o.Name)
+				if err == nil && in.VolumeIdentity != "" && in.VolumeIdentity != o.Configuration {
+					return access.ErrConflict
+				}
 				return err
 			}
 			v, err := c.Inventory(ctx)

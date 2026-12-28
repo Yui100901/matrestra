@@ -12,6 +12,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	control "github.com/Yui100901/matrestra/internal/modules/containers/app"
+	images "github.com/Yui100901/matrestra/internal/modules/containers/domain"
 	docker "github.com/Yui100901/matrestra/internal/modules/containers/engine"
 	"github.com/Yui100901/matrestra/internal/modules/iam/domain"
 	remote "github.com/Yui100901/matrestra/internal/modules/ssh/contract"
@@ -29,7 +30,7 @@ type fleetEngine struct {
 func (f *fleetEngine) Inventory(ctx context.Context) (docker.Inventory, error) {
 	v, err := f.Engine.Inventory(ctx)
 	v.Images = append(v.Images, docker.ImageItem{ID: f.image, Platform: "linux/amd64"})
-	v.Volumes = append(v.Volumes, docker.VolumeItem{Name: "loose", Driver: "local", Local: true})
+	v.Volumes = append(v.Volumes, docker.VolumeItem{Name: "loose", Driver: "local", Local: true, Identity: images.Sum([]byte(f.server))})
 	return v, err
 }
 func (f *fleetEngine) Report(context.Context) api.DockerReport {
@@ -54,10 +55,10 @@ func (f *fleetEngine) PlanVolume(_ context.Context, name string) (string, error)
 	if name != "loose" {
 		return "", docker.ErrUnsafe
 	}
-	return f.server, nil
+	return images.Sum([]byte(f.server)), nil
 }
 func (f *fleetEngine) RemoveVolume(_ context.Context, name, identity string) error {
-	if name != "loose" || identity != f.server {
+	if name != "loose" || identity != images.Sum([]byte(f.server)) {
 		return docker.ErrUnsafe
 	}
 	f.writes++
@@ -111,6 +112,18 @@ func TestContainerServerFleetKeepsPerResourceAuthorization(t *testing.T) {
 	requestID := "7f473e61-f0eb-42a4-a673-4243c84e8c5a"
 	image := api.ContainerPreview{BatchID: requestID, Target: first.Target, Kind: "remove", Image: engines[first.Config.ServerID].image, Reason: "fleet image"}
 	volume := api.ContainerPreview{BatchID: requestID, Target: second.Target, Kind: "remove_volume", Name: "loose", Reason: "fleet volume"}
+	if _, err := s.Preview(h.actor, volume); !errors.Is(err, access.ErrInvalid) {
+		t.Fatal("missing volume generation", err)
+	}
+	volume.VolumeIdentity = report.Volumes[1].Identity
+	if _, err := s.Preview(h.actor, volume); err == nil {
+		t.Fatal("wrong volume generation admitted")
+	}
+	live, err := s.Report(h.actor, second.Target)
+	if err != nil || len(live.Volumes) != 2 || live.Volumes[1].Identity == "" {
+		t.Fatal("missing live generation", err)
+	}
+	volume.VolumeIdentity = live.Volumes[1].Identity
 	bad := image
 	bad.Target = h.source
 	if _, err := s.Preview(h.actor, bad); !errors.Is(err, access.ErrInvalid) {
