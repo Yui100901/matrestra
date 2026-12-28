@@ -7,7 +7,8 @@
       "003_lifecycle.sql",
       "004_archives.sql",
       "005_audit_page.sql",
-      "006_host_roles.sql"
+      "006_host_roles.sql",
+      "007_space_states.sql"
     ]
   },
   {
@@ -23,7 +24,8 @@
       "008_authenticator.sql",
       "009_installation.sql",
       "010_recovery.sql",
-      "011_session_source.sql"
+      "011_session_source.sql",
+      "012_primary_space.sql"
     ]
   },
   {
@@ -41,7 +43,8 @@
     "migrations": [
       "001_mail.sql",
       "002_verification_queue.sql",
-      "003_inbox.sql"
+      "003_inbox.sql",
+      "004_external_jobs.sql"
     ],
     "page": {
       "title": "通知中心",

@@ -4970,6 +4970,48 @@ export interface SpaceDetail {
 export interface SpaceDetailQuery {
   id: string;
 }
+export interface SpaceWork {
+  queued: number;
+  leased: number;
+  events: number;
+  receipts: number;
+  review: number;
+  running: number;
+  approvals: number;
+  subscriptions: number;
+  plans: number;
+  devices: number;
+}
+export interface SpaceLifecycle {
+  id: string;
+  state: string;
+  revision: number;
+  changedAt: number;
+  primary: boolean;
+  canPause: boolean;
+  canArchive: boolean;
+  canResume: boolean;
+  work: SpaceWork;
+  stamp: string;
+}
+export interface SpaceImpact {
+  before: SpaceLifecycle;
+  after: string;
+  action: string;
+}
+export interface SpaceTransition {
+  id: string;
+  action: string;
+  stamp: string;
+}
+export interface SpaceTransitionReview {
+  change: SpaceTransition;
+  proof: Proof;
+}
+export interface SpaceTransitionApply {
+  change: SpaceTransition;
+  token: string;
+}
 export interface CreateSpace {
   slug: string;
   name: string;
@@ -5790,6 +5832,10 @@ export interface Requests {
   switchSpace: SwitchSpace;
   renameSpace: RenameSpace;
   spaceDetail: SpaceDetailQuery;
+  spaceLifecycle: SpaceDetailQuery;
+  spacePreview: SpaceTransition;
+  spaceReview: SpaceTransitionReview;
+  spaceApply: SpaceTransitionApply;
   createSpace: CreateSpace;
   audit: undefined;
   auditSearch: AuditQuery;
@@ -6192,6 +6238,10 @@ export interface Responses {
   switchSpace: Done;
   renameSpace: Done;
   spaceDetail: SpaceDetail;
+  spaceLifecycle: SpaceLifecycle;
+  spacePreview: SpaceImpact;
+  spaceReview: Ticket;
+  spaceApply: SpaceLifecycle;
   createSpace: Space;
   audit: Array<AuditEntry>;
   auditSearch: AuditPage;
@@ -6594,6 +6644,10 @@ export const endpoints = {
   switchSpace: { method: "POST", path: "/api/v1/me/switch" }, // Done
   renameSpace: { method: "POST", path: "/api/v1/spaces/rename" }, // Done
   spaceDetail: { method: "POST", path: "/api/v1/spaces/detail" }, // SpaceDetail
+  spaceLifecycle: { method: "POST", path: "/api/v1/spaces/lifecycle" }, // SpaceLifecycle
+  spacePreview: { method: "POST", path: "/api/v1/spaces/lifecycle/preview" }, // SpaceImpact
+  spaceReview: { method: "POST", path: "/api/v1/spaces/lifecycle/review" }, // Ticket
+  spaceApply: { method: "POST", path: "/api/v1/spaces/lifecycle/apply" }, // SpaceLifecycle
   createSpace: { method: "POST", path: "/api/v1/spaces" }, // Space
   audit: { method: "GET", path: "/api/v1/iam/audit" }, // Array<AuditEntry>
   auditSearch: { method: "POST", path: "/api/v1/iam/audit/search" }, // AuditPage
