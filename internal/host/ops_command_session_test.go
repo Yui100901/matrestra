@@ -195,6 +195,11 @@ func TestOpsCommandSessionRejectsRiskAndLostStopReceipt(t *testing.T) {
 		}
 	}
 	invalid := ch
+	invalid.FileSource = &api.OpsFileSource{Mode: "reload", Path: "service.ini"}
+	if _, err := r.svc.Preview(r.actor, invalid); !errors.Is(err, access.ErrInvalid) {
+		t.Fatal("file reload cannot bypass its digest check via a session", err)
+	}
+	invalid = ch
 	invalid.Action = "save"
 	if _, err := r.svc.Preview(r.actor, invalid); err == nil {
 		t.Fatal("scheduled session")

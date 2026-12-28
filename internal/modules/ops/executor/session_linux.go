@@ -53,6 +53,7 @@ func commandSession(reader *bufio.Reader, output io.Writer) error {
 	if err != nil || len(header) < 3 || header[0] != '!' || len(header) > (64<<10)+2 ||
 		target.Request(bytes.NewReader(header[1:]), &req) != nil || req.Kind != "command" || req.Check ||
 		req.Path != "" || req.Content != "" || req.BackupRun != "" || req.RestoreRun != "" || req.RestoreDigest != "" ||
+		req.ReloadPath != "" || req.Validation != "" || req.ContentDigest != "" || req.Baseline != "" ||
 		!constraints.ValidArgs(req.Args) || req.Timeout < 1 || req.Timeout > 8 {
 		return target.ErrUnsafe
 	}

@@ -25,6 +25,7 @@ func TestRestoreOnlyUnmodifiedWrite(t *testing.T) {
 		}
 	}
 	req := wire.Request{Kind: "write", Root: root, Path: "config", Content: "first", Expected: "missing", BackupRun: "one"}
+	req.ContentDigest = digest([]byte(req.Content))
 	created := run(t, req, false)
 	if !created.Backup || created.Status != "success" {
 		t.Fatal(created)
@@ -41,6 +42,7 @@ func TestRestoreOnlyUnmodifiedWrite(t *testing.T) {
 	}
 	write(name, "original")
 	req.Content, req.Expected, req.BackupRun = "replacement", digest([]byte("original")), "two"
+	req.ContentDigest = digest([]byte(req.Content))
 	updated := run(t, req, false)
 	if !updated.Backup || updated.Before != req.Expected || updated.Status != "success" {
 		t.Fatal(updated)

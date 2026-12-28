@@ -12,6 +12,9 @@ import (
 // The project is looked up from the stored graph, never from an entry
 // parameter or the client-provided layer. Unassigned graphs cannot use it.
 func (s *Service) checkEnvironment(ctx context.Context, tx *sql.Tx, a access.Subject, id string, d api.GraphDraft, entry, source string) error {
+	if err := s.checkBuildArguments(ctx, tx, a, id, d, entry); err != nil {
+		return err
+	}
 	var project string
 	for _, n := range d.Nodes {
 		if len(n.Environment) == 0 || entry != "" && entry != n.ID {

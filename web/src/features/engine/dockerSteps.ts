@@ -1,4 +1,5 @@
-import type { ContainerHost, GraphDraft, GraphInput, GraphNode } from '../../api/generated'
+import { argumentProblem } from './dockerArguments.ts'
+import type { BuildArgument, ContainerHost, GraphDraft, GraphInput, GraphNode } from '../../api/generated'
 import { nodeOf } from './model.ts'
 import { productOptions } from '../../api/productPorts.ts'
 import type { ChainScope } from './ProjectScope'
@@ -10,7 +11,7 @@ export const imageSteps = [
   ['containers.export', '导出镜像'], ['containers.import', '导入镜像'],
 ] as const
 
-export type DockerfileSettings = { context: string; dockerfile: string }
+export type DockerfileSettings = { context: string; dockerfile: string; buildArgs?: BuildArgument[] }
 export const defaultDockerfile: DockerfileSettings = { context: '.', dockerfile: 'Dockerfile' }
 
 export function validBuildPaths({ context, dockerfile }: DockerfileSettings) {
@@ -69,7 +70,7 @@ export function dockerInputs(type: string, project: Project, left?: GraphNode): 
 // image step before its end and expose the resulting digest by name as well.
 export function withImage(draft: GraphDraft, projectId: string, product: string, host?: ContainerHost, settings?: DockerfileSettings): GraphDraft {
   const [start, build, end] = draft.nodes as [GraphNode, GraphNode, GraphNode]
-  const image = { ...nodeOf('image', settings ? 'containers.dockerfile' : 'containers.build', 490, 0), inputs: [
+  const image = { ...(settings?.buildArgs?.length ? { buildArgs: settings.buildArgs } : {}), ...nodeOf('image', settings ? 'containers.dockerfile' : 'containers.build', 490, 0), inputs: [
     ...dockerBinding(projectId, host), ...recipe(settings), ...(product ? [{ name: 'artifact', from: build.id, port: product }] : []),
   ] }
   return {
@@ -84,7 +85,7 @@ export function withImage(draft: GraphDraft, projectId: string, product: string,
 export function imageFromArtifact(projectId: string, host?: ContainerHost, settings?: DockerfileSettings): GraphDraft {
   const start = { ...nodeOf('start', 'engine.start', 0, 0),
     parameters: [{ name: 'artifact', label: settings ? '目录产物' : '可执行产物', kind: 'artifact', required: true }] }
-  const image = { ...nodeOf('image', settings ? 'containers.dockerfile' : 'containers.build', 245, 0), inputs: [
+  const image = { ...(settings?.buildArgs?.length ? { buildArgs: settings.buildArgs } : {}), ...nodeOf('image', settings ? 'containers.dockerfile' : 'containers.build', 245, 0), inputs: [
     ...dockerBinding(projectId, host), ...recipe(settings), { name: 'artifact', from: start.id, port: 'artifact' },
   ] }
   const end = { ...nodeOf('end', 'engine.end', 490, 0),
@@ -114,6 +115,7 @@ export function imagePlan(nodes: GraphNode[], project: Project) {
           v.inputs?.some(i => i.name === 'target' && i.value === value('target'))))
         issue = '请选择镜像产物定义，并绑定同机的镜像构建步骤和可选推送步骤。'
     }
+    if (n.type === 'containers.dockerfile' && argumentProblem(n.buildArgs)) issue = argumentProblem(n.buildArgs)
     if (host && n.type === 'containers.push' && !host.registryVersion) issue = '推送镜像需要先配置仓库凭据。'
     if (host && n.type === 'containers.pull' && !host.registry) issue = '拉取镜像需要先配置镜像仓库。'
     if (n.type === 'containers.dockerfile' && !n.inputs?.some(i => (i.name === 'context' || i.name === 'dockerfile') && i.from) &&

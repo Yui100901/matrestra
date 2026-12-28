@@ -79,7 +79,7 @@ func recordSegment(ctx context.Context, tx *sql.Tx, a access.Subject, part api.O
 func sameGroupOperation(prior, next snapshot) bool {
 	a, b := prior.Change.Definition, next.Change.Definition
 	if prior.Config != next.Config || a.Kind != b.Kind || a.Command != b.Command || a.Preset != b.Preset ||
-		a.Path != b.Path || a.Baseline != b.Baseline || a.Content != b.Content {
+		a.Path != b.Path || a.Baseline != b.Baseline || a.Content != b.Content || a.Validation != b.Validation {
 		return false
 	}
 	if a.Kind == "command" {

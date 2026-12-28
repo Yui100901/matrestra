@@ -109,6 +109,7 @@ func newStagedContainerLab(t *testing.T, stage, destinationStage string, extras 
 }
 
 type dockerFixture struct {
+	args map[string]string
 	control.Engine
 	source                                                string
 	captures, restores, inspections, deployments, imports int

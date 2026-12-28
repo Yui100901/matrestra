@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Input, Select, Tag } from 'antd'
-import type { OpsChange, OpsDefinition, OpsPreview, OpsResult, OpsSavedTarget, OpsSummary } from '../../api/generated'
+import type { OpsChange, OpsDefinition, OpsFileSource, OpsPreview, OpsResult, OpsSavedTarget, OpsSummary } from '../../api/generated'
 import { Failure } from '../../api/client'
 import { newRequestId } from '../../api/requestId'
 import NextStep from '../../patterns/NextStep'
@@ -20,6 +20,8 @@ import SavedTargets, { resolveTarget, TargetDelta } from './SavedTargets'
 import Settings from './Settings'
 import ServerLink from './ServerLink'
 import { FileComparison, type FileBaseline, validContent } from './FileSource'
+import FileFollowUp from './FileFollowUp'
+import { fileProblem, matchesFilePreview } from './fileChanges'
 import Order from './Order'
 import Plan, { Ticks } from './Plan'
 import RunHistory from './RunHistory'
@@ -59,6 +61,8 @@ export default function Ops({ account, client }: Context) {
   const [choosing, choose] = useState(false)
   const [batch, size] = useState('1')
   const [baseline, compare] = useState<FileBaseline>()
+  const [fileDraft, setFileDraft] = useState<{ source: OpsFileSource; ids: string[] }>()
+  const fileSource = draft ? fileDraft?.source : undefined
   const [review, confirm] = useState<OpsPreview & { session?: string }>()
   const initialRun = targetParam(params, 'run')
   const invalid = initialRun === null || selected === null || (selected !== undefined && initialRun !== undefined)
@@ -121,7 +125,8 @@ export default function Ops({ account, client }: Context) {
   const matches = draft && fixed && matchesSelection(draft, fixed)
   const hosts = nodes.data?.some(v => v.kind === 'server' && !v.retired)
   const create = () => start(fresh(kinds[0]))
-  function start(v: OpsDefinition, source?: FileBaseline, rule?: OpsSavedTarget) {
+  function start(v: OpsDefinition, source?: FileBaseline, rule?: OpsSavedTarget, file?: OpsFileSource) {
+    setFileDraft(file && { source: file, ids: v.nodes })
     remember(rule && { rule, ids: v.nodes })
     compare(source)
     clear()
@@ -194,7 +199,7 @@ export default function Ops({ account, client }: Context) {
   const batches = batch.split(/[,，]/).map(v => Number(v.trim()))
   const split = draft && batches.every(n => Number.isInteger(n) && n > 0 && n <= 8) && batches.reduce((a, b) => a + b, 0) === draft.nodes.length
   const samePath = !baseline || draft?.kind === 'write' && draft.path === baseline.path && draft.nodes.every(id => baseline.hashes.has(id))
-  const valid = samePath && (draft?.kind !== 'write' || validContent(draft.content)) && draft?.name.trim() && split && draft.nodes.length <= 32 && (!draft.snapshotId || matches) &&
+  const valid = samePath && (draft?.kind !== 'write' || validContent(draft.content) && !fileProblem(draft.content, draft.validation)) && draft?.name.trim() && split && draft.nodes.length <= 32 && (!draft.snapshotId || matches) &&
     draft.threshold <= draft.nodes.length && (draft.kind !== 'command' || !!draft.command) &&
     (!['read', 'write'].includes(draft.kind) || draft.path) && (!draft.missed || !!timing.data?.starts.length)
   const scheduled = draft?.id && list.data?.plans.find(p => p.definition.id === draft.id)?.definition.cron
@@ -227,12 +232,13 @@ export default function Ops({ account, client }: Context) {
   }
   function prepare(action: string, restore?: OpsResult, broadcast?: BroadcastRequest) {
     if (review || draft && !checked && !broadcast || broadcast && missingReceipt) return
+    if (fileSource && (action !== 'run' || broadcast || restore || !valid || missingReceipt)) return
     uncertain(false)
     failedCheck('')
     const definition = broadcast ? broadcast.definition : restore && detail ? { ...fresh('write'), name: '恢复配置文件', path: detail.definition.path,
       nodes: [restore.node], baseline: restore.after, restoreRun: detail.summary.id } :
       draft ? { ...draft, batches } : action === 'retire' && detail ? detail.definition : fresh()
-    const input: OpsChange = { action, definition, session: broadcast?.session, requestId: broadcast ? broadcast.requestId : restore ? newRequestId() :
+    const input: OpsChange = { action, definition, fileSource, session: broadcast?.session, requestId: broadcast ? broadcast.requestId : restore ? newRequestId() :
       action === 'run' || action === 'save' && !draft?.id ? requestId : undefined,
       savedTarget: draft && origin && fullRule(definition) && (action === 'run' || action === 'save' && definition.cron)
         ? { id: origin.rule.id, revision: origin.rule.revision } : undefined,
@@ -242,6 +248,12 @@ export default function Ops({ account, client }: Context) {
       const plan = await client.call('opsPreview', input).catch(err => {
         if (err instanceof Failure && err.code === 'conflict' && restore) {
           failedCheck('文件、备份或服务器信息已变化，未执行恢复。请核对当前文件和最新分发记录。')
+          window.scrollTo(0, 0)
+          return undefined
+        }
+        if (err instanceof Failure && err.code === 'conflict' && fileSource) {
+          failedCheck(fileSource.mode === 'compare' ? '目标文件或读取任务已变化，请重新读取和对比。未提交本次写入。' :
+            '来源任务、文件或服务器接入已变化。请取消草稿，刷新来源任务后重新核对。')
           window.scrollTo(0, 0)
           return undefined
         }
@@ -262,6 +274,11 @@ export default function Ops({ account, client }: Context) {
       }
       if (draft && baseline && plan.targets.some(v => baseline.hashes.get(v.node) !== v.before)) {
         failedCheck('目标文件自上次对比后已变化，请重新读取和对比。未提交本次写入。')
+        return
+      }
+      if (fileSource && !matchesFilePreview(input, plan)) {
+        failedCheck('预检未能确认原任务、文件摘要或所选服务器。请刷新后重新核对。未提交本次操作。')
+        window.scrollTo(0, 0)
         return
       }
       if (restore || plan.requiresConfirmation || plan.requiresProof) confirm({ ...plan, session: broadcast?.session })
@@ -360,16 +377,20 @@ export default function Ops({ account, client }: Context) {
         </div>}
         {baseline && <Alert type={samePath ? 'info' : 'warning'} title={'参考来源 · ' + baseline.source}
           description={samePath ? '已固定原始对比摘要，目标文件变化后会阻断本次写入。' : '对比草稿只允许修改原路径和已选服务器的文件，请取消并重新选择。'} />}
-        <Definition preview={timing} catalog={check.data && draft.kind === 'command' ? (check.data.commands ?? []) : undefined} value={draft} change={updateDraft} batch={batch} size={size} allowed={account.scoped} nodes={nodes.data || []} page={list.data}
+        {fileSource?.mode === 'retry' && <Alert type="info" title="重新预览分发"
+          description="仅向勾选的失败或冲突服务器写入原内容。预检会读取当前摘要，请核对变化后再确认。" />}
+        {fileSource?.mode === 'reload' && <Alert type="warning" title="重载命令草稿"
+          description={'请手动选择授权命令。确认执行前会再次核对 ' + fileSource.path + ' 的写后摘要，文件变化将阻断命令。'} />}
+        <Definition fileFollowUp={!!fileSource} preview={timing} catalog={check.data && draft.kind === 'command' ? (check.data.commands ?? []) : undefined} value={draft} change={updateDraft} batch={batch} size={size} allowed={account.scoped} nodes={(nodes.data ?? []).filter(v => !fileDraft || fileDraft.ids.includes(v.id))} page={list.data}
           source={<>
-            {!baseline && !draft.snapshotId && <TargetSources servers={nodes.data ?? []} plans={list.data.plans} saved={list.data.savedTargets ?? []} apply={(ids, rule) => {
+            {!fileSource && !draft.snapshotId && <TargetSources servers={nodes.data ?? []} plans={list.data.plans} saved={list.data.savedTargets ?? []} apply={(ids, rule) => {
               remember(rule && { rule, ids })
               const counts = splitHosts(ids.length)
               edit({ ...draft, nodes: ids, batches: counts, threshold: Math.min(draft.threshold, ids.length) })
               size(counts.join(','))
             }} />}
             <div className={s.actions}>
-              {canGroup && <Button disabled={busy} onClick={() => { clear(); choose(true) }}>{draft.segment ? '重新选择分段' : '从分组生成'}</Button>}
+              {!fileSource && canGroup && <Button disabled={busy} onClick={() => { clear(); choose(true) }}>{draft.segment ? '重新选择分段' : '从分组生成'}</Button>}
               {draft.snapshotId && !roundId && <Button disabled={busy} onClick={() => {
                 edit({ ...draft, snapshotId: undefined, segment: undefined, nodes: [], threshold: 1 })
                 size('1')
@@ -406,15 +427,15 @@ export default function Ops({ account, client }: Context) {
           </div>)}
         </div>}
         {detached && <Alert type="info" title="原方案来自分组。请先保存手选清单，再执行更新后的方案。" />}
-        {draft.kind === 'command' && !!draft.nodes.length && draft.nodes.length <= 32 && !draft.missed && !roundId &&
+        {!fileSource && draft.kind === 'command' && !!draft.nodes.length && draft.nodes.length <= 32 && !draft.missed && !roundId &&
           <Broadcast key={draft.nodes.join(',')} client={client} servers={nodes.data ?? []} value={{ ...draft, batches }}
             disabled={busy || !!review || missingReceipt || !split || !!detached || !!draft.snapshotId && !matches}
             preview={v => prepare('run', undefined, v)} />}
-        <div className={s.muted}>{roundId ? '沿用本轮的操作内容，仅预检和执行当前选择的分段。' :
+        <div className={s.muted}>{fileSource ? '本次只执行一次。预检不会写入文件或执行命令。' : roundId ? '沿用本轮的操作内容，仅预检和执行当前选择的分段。' :
           <>保存和执行前都会只读预检主机。{draft.missed ? '保存后将按定时设置执行。' : '保存方案不会派发执行任务。'}立即执行只运行一次，不会保存或启用计划。</>}</div>
         <div className={s.actions}>
-          {!roundId && <Button loading={busy} disabled={!valid || !checked} onClick={() => prepare('save')}>{saveLabel}</Button>}
-          <Button loading={busy} type="primary" disabled={!valid || !checked || !!detached} onClick={() => prepare('run')}>{draft.kind === 'read' ? '立即读取' : '预检执行'}</Button>
+          {!fileSource && !roundId && <Button loading={busy} disabled={!valid || !checked} onClick={() => prepare('save')}>{saveLabel}</Button>}
+          <Button loading={busy} type="primary" disabled={!valid || !checked || !!detached || !!fileSource && missingReceipt} onClick={() => prepare('run')}>{draft.kind === 'read' ? '立即读取' : '预检执行'}</Button>
           <Button disabled={busy} onClick={() => { clear(); failedCheck(''); if (shortcut) replaceQuery(clearShortcut); edit(undefined); window.scrollTo(0, 0) }}>取消</Button>
         </div>
       </div>}
@@ -442,6 +463,10 @@ export default function Ops({ account, client }: Context) {
               <HostTarget data={detail} />
               <ServerLink id={detail.summary.hostNode} run={detail.summary.id} label="在服务器详情查看" />
             </>}
+            {detail.fileSource && <div className={s.actions}>
+              <PageLink to="ops" params={{ run: detail.fileSource.run.id }} label="查看来源任务" />
+              <span className={s.code}>{detail.fileSource.path} · 来源修订 {detail.fileSource.run.revision}</span>
+            </div>}
             {detail.definition.restoreRun && <div className={s.actions}>
               <PageLink to="ops" params={{ run: detail.definition.restoreRun }} label="查看原分发记录" />
               <span className={s.code}>{detail.definition.path}</span>
@@ -453,12 +478,22 @@ export default function Ops({ account, client }: Context) {
             {detail.summary.session && !detail.outputHidden && canSelect && kinds.includes('command') && detail.definition.kind === 'command' &&
               <CommandSession key={detail.summary.id + '/session'} client={client} detail={detail} servers={nodes.data ?? []}
                 disabled={busy || !!review || missingReceipt} preview={v => prepare('run', undefined, v)} />}
-            {!detail.summary.session && completed && canSelect && kinds.includes('command') && detail.definition.kind === 'command' &&
+            {!detail.summary.session && !detail.fileSource && completed && canSelect && kinds.includes('command') && detail.definition.kind === 'command' &&
               <Broadcast key={detail.summary.id + '/broadcast'} client={client} servers={nodes.data ?? []} value={manualCopy(detail.definition, ' 续发')}
                 disabled={busy || !!review || missingReceipt} preview={v => prepare('run', undefined, v)} />}
-            {detail.definition.kind === 'read' && detail.summary.status !== 'running' && <FileComparison key={detail.summary.id + '/files'} data={detail}
+            {detail.definition.kind === 'read' && detail.summary.status !== 'running' && <FileComparison key={detail.summary.id + '/files/' + detail.summary.revision} data={detail}
               prepare={canSelect && kinds.includes('write') ? (ids, content, source) => start({ ...fresh('write'), nodes: ids, content,
-                name: '配置分发 · ' + source.path.slice(-30), path: source.path, batches: splitHosts(ids.length) }, source) : undefined} />}
+                name: '配置分发 · ' + source.path.slice(-30), validation: source.validation || undefined, path: source.path, batches: splitHosts(ids.length) }, source, undefined,
+                { mode: 'compare', path: source.path, reference: source.reference, run: { id: detail.summary.id, revision: detail.summary.revision } }) : undefined} />}
+            {detail.definition.kind === 'write' && detail.summary.status !== 'running' &&
+              <FileFollowUp key={detail.summary.id + '/follow/' + detail.summary.revision} data={detail} disabled={busy || !!review || missingReceipt}
+                canWrite={canSelect && kinds.includes('write')} canCommand={kinds.includes('command')} open={(mode, ids) => {
+                  const { path, content, baseline, validation } = detail.definition
+                  const draft = mode === 'retry' ? { ...fresh('write'), name: '重新分发 · ' + path.slice(-30), path, content, baseline, validation } :
+                    { ...fresh('command'), name: '重载配置 · ' + path.slice(-30), command: '' }
+                  start({ ...draft, nodes: ids, batches: splitHosts(ids.length) }, undefined, undefined,
+                    { mode, path, run: { id: detail.summary.id, revision: detail.summary.revision } })
+                }} />}
             <BatchResults key={detail.summary.id} data={detail} render={result} client={client}
               servers={nodes.data ?? []} disabled={busy || !!review || missingReceipt}
               begin={canSelect && kinds.includes('command') ? ids => start({ ...fresh(), nodes: ids, command: '',

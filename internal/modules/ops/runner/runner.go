@@ -68,8 +68,14 @@ func (c Config) Invoke(client remote.Session, call app.Call) (api.OpsResult, err
 				return api.OpsResult{}, remote.ErrRemote
 			}
 			request.RestoreRun, request.RestoreDigest = d.RestoreRun, call.RestoreDigest
-		} else if d.Kind == "write" && !call.Check {
-			request.BackupRun = call.RunID
+		} else if d.Kind == "write" {
+			if !constraints.ValidFile(d.Content, d.Validation) {
+				return api.OpsResult{}, remote.ErrRemote
+			}
+			request.Validation, request.ContentDigest = d.Validation, constraints.FileDigest(d.Content)
+			if !call.Check {
+				request.BackupRun = call.RunID
+			}
 		}
 		if !constraints.Relative(d.Path) {
 			return api.OpsResult{}, remote.ErrRemote
@@ -82,10 +88,14 @@ func (c Config) Invoke(client remote.Session, call app.Call) (api.OpsResult, err
 		if !constraints.ValidArgs(request.Args) || request.Timeout < 1 || request.Timeout > 8 {
 			return api.OpsResult{}, remote.ErrRemote
 		}
-		if call.Progress != nil && !call.Check {
+		if call.ReloadPath != "" {
+			if call.Progress != nil || !constraints.Relative(call.ReloadPath) || call.Before != "missing" && !constraints.ValidDigest(call.Before) {
+				return api.OpsResult{}, remote.ErrRemote
+			}
+			request.ReloadPath = call.ReloadPath
+		} else if call.Progress != nil && !call.Check {
 			return streamCommand(client, request, call.Progress)
-		}
-		if simple(d.Command, d.Preset, request.Args, request.Timeout) {
+		} else if simple(d.Command, d.Preset, request.Args, request.Timeout) {
 			result, err := diagnose(client, d.Command, call.Check)
 			if err != remote.ErrUnavailable {
 				return result, err

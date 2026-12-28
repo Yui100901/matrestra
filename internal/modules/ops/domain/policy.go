@@ -1,12 +1,10 @@
 package domain
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 	"unicode"
-	"unicode/utf8"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/ops/domain/constraints"
@@ -20,14 +18,10 @@ const (
 )
 
 var ID = constraints.ID
-var digest = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 func Relative(p string) bool { return constraints.Relative(p) }
 
 func clean(body string) bool {
-	if len(body) > 16384 || !utf8.ValidString(body) {
-		return false
-	}
 	for _, line := range strings.Split(body, "\n") {
 		if sanitize.Redact(line) != line {
 			return false
@@ -40,7 +34,7 @@ func Valid(v api.OpsDefinition, commands []string, lifecycle bool, now time.Time
 		return false
 	}
 	if segment := v.Segment; segment != nil {
-		if v.SnapshotID == "" || !ID.MatchString(segment.GroupID) || !digest.MatchString(segment.Stamp) ||
+		if v.SnapshotID == "" || !ID.MatchString(segment.GroupID) || !constraints.ValidDigest(segment.Stamp) ||
 			segment.Eligible <= MaxHosts || segment.Eligible > 500 || segment.Count != (segment.Eligible+MaxHosts-1)/MaxHosts ||
 			segment.Index < 1 || segment.Index > segment.Count || segment.Size != len(v.Nodes) ||
 			segment.Size != min(MaxHosts, segment.Eligible-(segment.Index-1)*MaxHosts) ||
@@ -65,10 +59,13 @@ func Valid(v api.OpsDefinition, commands []string, lifecycle bool, now time.Time
 	if total != len(v.Nodes) {
 		return false
 	}
-	if v.RestoreRun != "" && (!ID.MatchString(v.RestoreRun) || v.ID != "" || v.Revision != 0 || len(v.Nodes) != 1 || v.Kind != "write" || v.Cron != "" || v.Content != "" || v.SnapshotID != "" || !digest.MatchString(v.Baseline)) {
+	if v.RestoreRun != "" && (!ID.MatchString(v.RestoreRun) || v.ID != "" || v.Revision != 0 || len(v.Nodes) != 1 || v.Kind != "write" || v.Cron != "" || v.Content != "" || v.SnapshotID != "" || !constraints.ValidDigest(v.Baseline)) {
 		return false
 	}
-	if v.Baseline != "" && !digest.MatchString(v.Baseline) {
+	if v.Validation != "" && (v.Kind != "write" || v.RestoreRun != "") {
+		return false
+	}
+	if v.Baseline != "" && !constraints.ValidDigest(v.Baseline) {
 		return false
 	}
 	switch v.Kind {
@@ -77,7 +74,7 @@ func Valid(v api.OpsDefinition, commands []string, lifecycle bool, now time.Time
 			return false
 		}
 	case "read", "write":
-		if !Relative(v.Path) || !clean(v.Content) {
+		if !Relative(v.Path) || !constraints.ValidFile(v.Content, v.Validation) || !clean(v.Content) {
 			return false
 		}
 	case "restart", "offline":

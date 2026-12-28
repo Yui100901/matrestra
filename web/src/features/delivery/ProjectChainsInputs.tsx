@@ -13,10 +13,11 @@ import s from '../../patterns/Fields.module.css'
 
 type Props = {
   client: Client; projectId: string; port: GraphPort; value?: string
+  inline?: boolean
   change: (v?: string) => void; busy: boolean; executable?: boolean; directory?: boolean; onlyRepository?: (id: string) => void
 }
 
-export function ProjectChainsInputs({ client, projectId, port, value, change, busy, executable, onlyRepository, directory = port.name === 'workspace' }: Props) {
+export function ProjectChainsInputs({ client, projectId, port, value, change, busy, executable, onlyRepository, inline, directory = port.name === 'workspace' }: Props) {
   const repo = port.kind === 'repository'
   const [offset, move] = useState(0)
   const [search, find] = useState('')
@@ -90,7 +91,7 @@ export function ProjectChainsInputs({ client, projectId, port, value, change, bu
           const lock = await client.call('repoLock', { projectId, revision }).catch(checkoutFailure)
           locked(lock.id)
         })}>拉取并选择最新提交</Button>}
-      {repo && source.data && !source.data.set.items.length &&
+      {repo && !inline && source.data && !source.data.set.items.length &&
         <a href={'/console/projects?tab=delivery&project=' + encodeURIComponent(projectId) + '&panel=repos'} target="_blank" rel="noopener noreferrer">登记仓库</a>}
       {!exact && (!!offset || (repo ? history.data?.more : artifacts.data?.more)) && <>
         <Button size="small" disabled={disabled || !offset} onClick={() => move(offset - 50)}>上一批</Button>

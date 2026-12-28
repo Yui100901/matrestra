@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"reflect"
 	"strings"
 	"time"
@@ -20,6 +21,21 @@ type dockerfileBuilder interface {
 	BuildDockerfile(context.Context, *domain.BuildContext, string, func(string) error) (string, error)
 }
 
+type graphArgumentSource interface {
+	BuildArguments(context.Context, *sql.Tx, access.Subject, string, []api.BuildArgument) (map[string]string, error)
+}
+
+func (s *Service) dockerfileArguments(ctx context.Context, tx *sql.Tx, t contract.Task, project string) (map[string]string, error) {
+	if len(t.BuildArgs) == 0 {
+		return nil, nil
+	}
+	v, ok := s.Graph.(graphArgumentSource)
+	if !ok {
+		return nil, access.ErrDenied
+	}
+	return v.BuildArguments(ctx, tx, t.Actor, project, t.BuildArgs)
+}
+
 // Running project-defined Dockerfile instructions also requires permission to
 // build. An independent project server has no deployment's reference grant,
 // so require project automation explicitly in addition to its server checks.
@@ -30,6 +46,9 @@ func (s *Service) dockerfileGrant(ctx context.Context, tx *sql.Tx, t contract.Ta
 	}
 	scope := projects.Scope(o.ProjectID)
 	checks := []access.ObjectCheck{{Point: "delivery.build", Target: scope}}
+	if len(t.BuildArgs) > 0 {
+		checks = append(checks, access.ObjectCheck{Point: "projects.settings", Target: scope})
+	}
 	if strings.HasPrefix(o.Host.TargetID, serverPrefix) {
 		checks = append(checks, access.ObjectCheck{Point: "projects.automate", Target: scope})
 	}
@@ -52,10 +71,17 @@ func (s *Service) planDockerfile(ctx context.Context, tx *sql.Tx, t contract.Tas
 		meta.Product.Kind != "directory" || !domain.Digest("sha256:"+meta.Digest) || t.Run.Source == "UPSTREAM" && meta.RunID != t.Run.Parent {
 		return step{}, access.ErrDenied
 	}
+	values, err := s.dockerfileArguments(ctx, tx, t, o.ProjectID)
+	if err != nil {
+		return step{}, err
+	}
 	o.BuildGrant = grant
 	o.Digest = "sha256:" + meta.Digest
 	o.Dockerfile = &api.DockerfileReceipt{Context: root, Dockerfile: file, Log: []string{"正在复验目录原件和构建上下文"}}
-	return step{op: o, policy: p, artifact: meta, directory: walk}, nil
+	for _, arg := range t.BuildArgs {
+		o.Dockerfile.Arguments = append(o.Dockerfile.Arguments, arg.Name)
+	}
+	return step{op: o, policy: p, artifact: meta, directory: walk, buildArgs: values}, nil
 }
 
 func (s *Service) canReadDockerfile(ctx context.Context, tx *sql.Tx, a access.Subject, o operation) bool {
@@ -80,12 +106,18 @@ func buildFailure(err error) string {
 
 func (s *Service) runDockerfile(ctx context.Context, t contract.Task, d step) (api.ContainerOperation, error) {
 	o := &d.op
+	args := d.buildArgs
+	defer clear(args)
 	guard := func(ctx context.Context, tx *sql.Tx) error {
 		if err := s.stepGuard(t, *o)(ctx, tx); err != nil {
 			return err
 		}
 		grant, err := s.dockerfileGrant(ctx, tx, t, *o)
 		if err != nil || grant != o.BuildGrant {
+			return access.ErrDenied
+		}
+		current, err := s.dockerfileArguments(ctx, tx, t, o.ProjectID)
+		if err != nil || !maps.Equal(current, args) {
 			return access.ErrDenied
 		}
 		live, _, err := s.Delivery.VerifiedBuildDirectory(ctx, tx, t.Actor, api.ArtifactRef{ID: o.ArtifactID, ProjectID: o.ProjectID})
@@ -118,6 +150,7 @@ func (s *Service) runDockerfile(ctx context.Context, t contract.Task, d step) (a
 	input, err := domain.PrepareBuild(ctx, d.directory, receipt.Context, receipt.Dockerfile)
 	if err == nil {
 		defer input.Close()
+		input.Arguments = args
 		o.Bytes = input.Bytes
 		receipt.ContextDigest, receipt.FileDigest, receipt.Entries = input.Digest, input.FileDigest, input.Entries
 		note("上下文已校验，正在连接指定 Docker 引擎")

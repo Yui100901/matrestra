@@ -73,7 +73,8 @@ export default function Tasks(props: Context) {
 function ExecutionTasks(props: Context) {
   const { memory, params } = useNavigation()
   const follow = params.get('source') === 'actions' && params.get('state') === 'pending'
-  const ops = params.get('source') === 'ops'
+  const showOps = available(props.account, sources[4])
+  const ops = showOps && params.get('source') === 'ops'
   const requested = params.get('state') ?? ''
   const [state, filter] = useState(memory.filters?.filter ?? (follow ? 'pending' : ops && Object.hasOwn(states, requested) ? requested : ''))
   const [selected, pick] = useState(memory.filters?.kind ?? (follow ? 'actions' : ops ? 'ops' : ''))
@@ -117,7 +118,7 @@ function ExecutionTasks(props: Context) {
         <div className={s.actions}>{requests.filter(v => v.info).map(({ source, info }) =>
           <span className={s.muted} key={source.id}>{source.label} · {info}</span>)}</div>
         {selected === 'actions' && <span className={s.muted}>仅列出需要人工核对的单台动作。已登记的结论可在「完成」中查看，群控请到群组控制查阅。</span>}
-        {selected === 'ops' && <span className={s.muted}>仅列出我的单机命令、分批运维和定时执行。已暂停或需要核对回执的任务在「待处理」中。</span>}
+        {showOps && selected === 'ops' && <span className={s.muted}>仅列出我发起的单机命令、批量操作和定时任务。已暂停或需要核对回执的任务在「待处理」中。</span>}
         {!selected && <span className={s.muted}>每个来源最多显示最近 30 条匹配记录。选定一个来源可以翻页。</span>}
         {problems.map(v => <Alert type="warning" key={v.source.id} title={v.source.label + ' · ' + v.error}
           action={<Button onClick={v.reload}>重试读取</Button>} />)}

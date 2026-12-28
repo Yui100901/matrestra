@@ -142,6 +142,7 @@ export interface ComposeRelease {
   services: Array<ComposeStatus>;
 }
 export interface DockerfileReceipt {
+  arguments?: Array<string>;
   context: string;
   dockerfile: string;
   contextDigest: string;
@@ -723,14 +724,19 @@ export interface AssistantPlan {
   graphId: string;
   graphRevision: number;
 }
+export interface SettingRef {
+  id: string;
+  version: number;
+}
+export interface BuildArgument {
+  name: string;
+  setId: string;
+  setting: SettingRef;
+}
 export interface BuildProduct {
   name: string;
   kind: string;
   path: string;
-}
-export interface SettingRef {
-  id: string;
-  version: number;
 }
 export interface GraphPort {
   product?: BuildProduct | null;
@@ -761,6 +767,7 @@ export interface GraphInput {
   port?: string;
 }
 export interface GraphNode {
+  buildArgs?: Array<BuildArgument>;
   id: string;
   type: string;
   version: number;
@@ -1433,7 +1440,7 @@ export interface ServiceRepository {
   alias: string;
   path: string;
 }
-export interface ProjectService {
+export interface ProjectServiceResult {
   tags?: Array<string>;
   repositories?: Array<ServiceRepository>;
   serviceType?: string;
@@ -1445,6 +1452,7 @@ export interface ProjectService {
   service: string;
   name: string;
   revision: number;
+  firstTargetId?: string;
 }
 export interface ProjectUse {
   projectId: string;
@@ -1561,6 +1569,19 @@ export interface ServiceRelease {
   revision: number;
   active?: ActivatedRelease | null;
   latest?: DeliveryActivity | null;
+}
+export interface ProjectService {
+  tags?: Array<string>;
+  repositories?: Array<ServiceRepository>;
+  serviceType?: string;
+  description?: string;
+  addresses?: Array<ProjectServiceAddress>;
+  products?: Array<string>;
+  remove?: boolean;
+  projectId: string;
+  service: string;
+  name: string;
+  revision: number;
 }
 export interface DeployTarget {
   remove?: boolean;
@@ -2309,6 +2330,7 @@ export interface OpsDefinition {
   preset?: string;
   path: string;
   content: string;
+  validation?: string;
   baseline: string;
   cron: string;
   zone: string;
@@ -2519,6 +2541,12 @@ export interface OpsSettingsApply {
   policy: OpsServerPolicy;
   token: string;
 }
+export interface OpsFileSource {
+  mode: string;
+  run: OpsRef;
+  path: string;
+  reference?: string;
+}
 export interface OpsAffectedRun {
   id: string;
   revision: number;
@@ -2535,6 +2563,7 @@ export interface OpsSchedule {
   missed: string;
 }
 export interface OpsTarget {
+  sourceDigest?: string;
   restoreDigest?: string;
   node: string;
   name: string;
@@ -2549,6 +2578,7 @@ export interface OpsTarget {
   changed: boolean;
 }
 export interface OpsPreview {
+  fileSource?: OpsFileSource | null;
   requiresConfirmation: boolean;
   affected?: Array<OpsAffectedRun>;
   planRevision?: number;
@@ -2567,6 +2597,7 @@ export interface OpsPreview {
 }
 export interface OpsChange {
   session?: string;
+  fileSource?: OpsFileSource | null;
   savedTarget?: OpsRef | null;
   requestId?: string;
   action: string;
@@ -2583,6 +2614,11 @@ export interface OpsReview {
 export interface OpsApply {
   id: string;
   token?: string;
+}
+export interface OpsFileAction {
+  node: string;
+  mode: string;
+  reason: string;
 }
 export interface OpsHostIdentity {
   user: string;
@@ -2608,6 +2644,8 @@ export interface OpsResult {
 }
 export interface OpsDetail {
   outputHidden?: boolean;
+  fileActions?: Array<OpsFileAction>;
+  fileSource?: OpsFileSource | null;
   host?: OpsHostIdentity | null;
   summary: OpsSummary;
   definition: OpsDefinition;
@@ -3943,6 +3981,7 @@ export interface GraphVersion {
   name: string;
 }
 export interface GraphRecord {
+  canRestore?: boolean;
   replaced?: ReplacedDraft | null;
   actions: Array<string>;
   projectId?: string;
@@ -3962,6 +4001,14 @@ export interface SaveGraph {
   name: string;
   revision: number;
   draft: GraphDraft;
+}
+export interface RestoreGraph {
+  id: string;
+  version: number;
+  projectId?: string;
+  revision: number;
+  latest: number;
+  digest: string;
 }
 export interface GraphTemplateOption {
   value: string;
@@ -6554,6 +6601,7 @@ export interface Requests {
   graphList: undefined;
   graphDetail: GraphRef;
   graphSave: SaveGraph;
+  graphRestore: RestoreGraph;
   graphTemplateEntries: GraphTemplateQuery;
   graphTemplatePreview: GraphTemplatePlan;
   graphTemplateAppend: GraphTemplateApply;
@@ -6854,7 +6902,7 @@ export interface Responses {
   migrationApply: JobMigration;
   deliveryProductDefinitions: ProductDefinitions;
   deliveryProductApply: ProductDefinition;
-  projectServiceApply: ProjectService;
+  projectServiceApply: ProjectServiceResult;
   protectionPage: ProtectionPage;
   protectionSave: ProtectionConfig;
   protectionStart: ProtectionJob;
@@ -7016,6 +7064,7 @@ export interface Responses {
   graphList: Array<GraphSummary>;
   graphDetail: GraphRecord;
   graphSave: GraphSummary;
+  graphRestore: GraphSummary;
   graphTemplateEntries: Array<GraphTemplateEntry>;
   graphTemplatePreview: GraphTemplatePreview;
   graphTemplateAppend: GraphSummary;
@@ -7316,7 +7365,7 @@ export const endpoints = {
   migrationApply: { method: "POST", path: "/api/v1/delivery/migrations/apply" }, // JobMigration
   deliveryProductDefinitions: { method: "POST", path: "/api/v1/delivery/products" }, // ProductDefinitions
   deliveryProductApply: { method: "POST", path: "/api/v1/delivery/products/apply" }, // ProductDefinition
-  projectServiceApply: { method: "POST", path: "/api/v1/delivery/services/apply" }, // ProjectService
+  projectServiceApply: { method: "POST", path: "/api/v1/delivery/services/apply" }, // ProjectServiceResult
   protectionPage: { method: "POST", path: "/api/v1/delivery/protection" }, // ProtectionPage
   protectionSave: { method: "POST", path: "/api/v1/delivery/protection/save" }, // ProtectionConfig
   protectionStart: { method: "POST", path: "/api/v1/delivery/protection/start" }, // ProtectionJob
@@ -7478,6 +7527,7 @@ export const endpoints = {
   graphList: { method: "GET", path: "/api/v1/engine" }, // Array<GraphSummary>
   graphDetail: { method: "POST", path: "/api/v1/engine/detail" }, // GraphRecord
   graphSave: { method: "POST", path: "/api/v1/engine/save" }, // GraphSummary
+  graphRestore: { method: "POST", path: "/api/v1/engine/restore" }, // GraphSummary
   graphTemplateEntries: { method: "POST", path: "/api/v1/engine/templates/entries" }, // Array<GraphTemplateEntry>
   graphTemplatePreview: { method: "POST", path: "/api/v1/engine/templates/preview" }, // GraphTemplatePreview
   graphTemplateAppend: { method: "POST", path: "/api/v1/engine/templates/append" }, // GraphSummary

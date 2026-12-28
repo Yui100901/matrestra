@@ -1,10 +1,10 @@
 import ServiceRepositories, { validServicePath } from './ServiceRepositories'
 import HostCheck from './HostCheck'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Alert, Button, Input, InputNumber, Select, Tag } from 'antd'
 import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined } from '@ant-design/icons'
 import type { Client } from '../../api/client'
-import type { DeployConfig, ProjectDetail, ProjectService, ProjectServiceAddress, ProjectUse } from '../../api/generated'
+import type { DeployConfig, ProjectDetail, ProjectService, ProjectServiceAddress, ProjectServiceResult, ProjectUse } from '../../api/generated'
 import { newRequestId } from '../../api/requestId'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
@@ -31,8 +31,12 @@ function webAddress(raw: string) {
   } catch { return false }
 }
 
-export function TargetPreview({ client, config, ready }: { client: Client; config: DeployConfig; ready: boolean }) {
+export function TargetPreview({ client, config, ready, verified }: {
+  client: Client; config: DeployConfig; ready: boolean; verified?: (key: string) => void
+}) {
   const { data, error, reload } = useQuery(client, 'targetPreview', config, ready)
+  const key = ready && data ? JSON.stringify(config) : ''
+  useEffect(() => { verified?.(key) }, [verified, key])
   if (!ready) return null
   if (error) return <Alert type="warning" title="暂时无法绑定此服务器"
     description={<><span>{error}</span><HostCheck client={client} machine={config.machine} deploy retry={reload} /></>} />
@@ -120,29 +124,34 @@ function AddressFields({ rows, set, detail, client, manualOnly }: {
   </Panel>
 }
 
-export default function ServiceEditor({ client, initial, detail, saved, close, registrationOnly }: {
-  client:Client; initial:ProjectService; detail:ProjectDetail; saved:() => void; close:() => void
+export default function ServiceEditor({ client, initial, detail, saved, close, registrationOnly, chain }: {
+  client:Client; initial:ProjectService; detail:ProjectDetail; saved:(result:ProjectServiceResult, machine?:ProjectUse) => void; close:() => void
   registrationOnly?:boolean
+  chain?: { refresh: () => void; busy: boolean; failed: boolean }
 }) {
   const [edit, set] = useState<ProjectService>({ ...initial, serviceType:initial.serviceType || 'API' })
   const [custom, customize] = useState(!!initial.service)
-  const products = useQuery(client, 'deliveryProductDefinitions', { id:initial.projectId })
+  const products = useQuery(client, 'deliveryProductDefinitions', { id:initial.projectId }, !chain)
   const [machine, select] = useState<string>()
+  const [verified, verify] = useState('')
   const [requestId] = useState(newRequestId)
   const action = useAction()
   const { params } = useNavigation()
   const environment = params.get('environment')
   const options = machines(detail).filter(v => !environment || v.use.environment === environment)
   const selected: ProjectUse | undefined = registrationOnly ? undefined : options.find(o => o.value === machine)?.use
+  const config = selected && { id:'', revision:0, projectId:initial.projectId, service:edit.service, name:edit.name.trim(), machine:selected }
   const addresses = edit.addresses ?? []
   const invalid = addresses.findIndex(row => !row.name.trim() || !webAddress(row.url.trim()))
   const duplicate = new Set(addresses.map(v => v.url.trim())).size < addresses.length
   const keyOK = serviceKey.test(edit.service)
-  const valid = !edit.repositories?.some(v => !validServicePath(v.path)) && !!edit.name.trim() && keyOK && invalid < 0 && !duplicate && (!machine || selected)
+  const valid = !edit.repositories?.some(v => !validServicePath(v.path)) && !!edit.name.trim() && keyOK && invalid < 0 && !duplicate &&
+    (!machine || !!selected) && (!chain || !!config && !chain.busy && !chain.failed && verified === JSON.stringify(config))
   const save = () => action.run(async () => {
-    await client.call('projectServiceApply', { ...edit, name:edit.name.trim(),
+    if (!valid) return
+    const result = await client.call('projectServiceApply', { ...edit, name:edit.name.trim(),
       ...(selected && { machine:selected, requestId }) })
-    saved()
+    saved(result, selected)
   })
   useDraft(true)
   return <div className={s.stack}>
@@ -153,7 +162,7 @@ export default function ServiceEditor({ client, initial, detail, saved, close, r
             onChange={e => {
               const name = e.target.value
               const alias = name.trim().toLowerCase().replace(/[\s-]+/g,'_')
-              set({ ...edit, name, ...(!custom && registrationOnly && { service:serviceKey.test(alias) ? alias : '' }) })
+              set({ ...edit, name, ...(!custom && (registrationOnly || chain) && { service:serviceKey.test(alias) ? alias : '' }) })
             }} /></label>
           <label className={s.field}>服务标识<Input aria-label="服务标识" value={edit.service} placeholder="orders_api" maxLength={40}
             disabled={!!edit.revision || !!initial.service} onChange={e => {customize(true);set({ ...edit, service:e.target.value })}} /></label>
@@ -161,6 +170,7 @@ export default function ServiceEditor({ client, initial, detail, saved, close, r
             options={Object.entries(serviceTypes).map(([value,label]) => ({ value,label }))} /></label>
         </div>
         <div className={s.muted}>标识用作部署目录名，保存后固定。以小写字母开头，可含数字和下划线。</div>
+        {!chain && <>
         <label className={s.field}>说明<Input.TextArea aria-label="服务说明" autoSize={{ minRows:2, maxRows:6 }} value={edit.description}
           maxLength={500} onChange={e => set({ ...edit, description:e.target.value })} /></label>
         <label className={s.field}>服务标签<Select aria-label="服务标签" mode="tags" value={edit.tags ?? []}
@@ -172,22 +182,29 @@ export default function ServiceEditor({ client, initial, detail, saved, close, r
           onChange={products => set({ ...edit, products })} placeholder="可选，按部署优先顺序选择"
           options={products.data?.items.map(({product:p}) => ({ value:p.name, label:p.name + ' · ' + (p.kind === 'image' ? '镜像' : p.path) }))} /></label>
         {products.error && <Alert type="warning" title={products.error} action={<Button onClick={products.reload}>重试</Button>} />}
+        </>}
         {!registrationOnly && !initial.revision && !initial.service && <div className={s.stack}>
-          <label className={s.field}>首个实例<Select aria-label="首个部署服务器" allowClear showSearch={{ optionFilterProp:'label' }}
-            placeholder="可选，保存后也可绑定多台服务器" options={options} value={machine} onChange={select} /></label>
-          {!options.length && <div className={s.actions}><span className={s.muted}>此环境暂无可选服务器。可先保存服务，再选择服务器关联。</span>
+          <label className={s.field}>{chain ? '环境与部署服务器' : '首个实例'}<Select aria-label="首个部署服务器" allowClear showSearch={{ optionFilterProp:'label' }}
+            placeholder={chain ? '选择项目中允许自动化的服务器' : '可选，保存后也可绑定多台服务器'} options={options}
+            value={!chain || selected ? machine : undefined} onChange={select} disabled={chain?.busy} /></label>
+          {chain ? <div className={s.actions}>
+            <Button size="small" loading={chain.busy} onClick={() => { select(undefined); chain.refresh() }}>刷新可选服务器</Button>
+            <PageLink to="servers" label="前往服务器管理" newTab />
+            {!options.length && <PageLink to="projects" params={{project:initial.projectId, tab:'resources'}} label="查看项目资源授权" newTab />}
+            {machine && !selected && <span role="alert">原服务器或授权已变化，请重新选择。</span>}
+            {!options.length && <span>当前没有符合条件的服务器，请核对项目环境、资源关联与自动化权限。</span>}
+          </div> : !options.length && <div className={s.actions}><span className={s.muted}>此环境暂无可选服务器。可先保存服务，再选择服务器关联。</span>
             <PageLink to="servers" label="前往服务器管理" newTab /></div>}
-          {selected && <TargetPreview client={client} ready={keyOK && !!edit.name.trim()}
-            config={{ id:'', revision:0, projectId:initial.projectId, service:edit.service, name:edit.name.trim(), machine:selected }} />}
+          {config && <TargetPreview client={client} ready={keyOK && !!edit.name.trim()} config={config} verified={chain && verify} />}
         </div>}
       </div>
     </Panel>
-    <AddressFields client={client} detail={detail} rows={addresses} set={addresses => set({ ...edit, addresses })} manualOnly={registrationOnly} />
+    {!chain && <AddressFields client={client} detail={detail} rows={addresses} set={addresses => set({ ...edit, addresses })} manualOnly={registrationOnly} />}
     {invalid >= 0 && <Alert type="warning" title={'请补全第 ' + (invalid + 1) + ' 条地址的名称和 HTTP(S) 地址，移除登录凭据。'} />}
     {duplicate && <Alert type="warning" title="访问地址不能重复。" />}
-    {action.error && <Alert type="error" title={action.error} description={machine ? '请核对服务器配置，或清除首个实例后先保存服务。' : undefined} />}
+    {action.error && <Alert type="error" title={action.error} description={chain ? '请核对服务标识、服务器用途和项目权限。若提交结果不明，请先查看项目服务。' : machine ? '请核对服务器配置，或清除首个实例后先保存服务。' : undefined} />}
     <div className={s.actions}>
-      <Button type="primary" loading={action.busy} disabled={!valid} onClick={() => void save()}>保存服务</Button>
+      <Button type="primary" loading={action.busy} disabled={!valid} onClick={() => void save()}>{chain ? '保存并选用实例' : '保存服务'}</Button>
       <Button disabled={action.busy} onClick={close}>取消</Button>
     </div>
   </div>

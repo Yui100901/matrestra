@@ -141,6 +141,8 @@ func TestSessionRejectsOtherActions(t *testing.T) {
 	for _, v := range []string{
 		`{"Kind":"restart","Args":["/usr/bin/systemctl","--no-block","reboot"],"Timeout":3}`,
 		`{"Kind":"command","Check":true,"Args":["/usr/bin/date"],"Timeout":1}`,
+		`{"Kind":"command","ReloadPath":"service.ini","Args":["/usr/bin/date"],"Timeout":1}`,
+		`{"Kind":"command","Validation":"json","Args":["/usr/bin/date"],"Timeout":1}`,
 		`{"Kind":"command","Args":["date"],"Timeout":1}`,
 		`{"Kind":"command","Args":["/usr/bin/date"],"Timeout":9}`,
 		`{"Kind":"command","Args":["/usr/bin/date"],"Timeout":1,"Input":"extra"}`,
