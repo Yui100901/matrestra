@@ -2,6 +2,9 @@ import { lazy, Suspense, useState } from 'react'
 import { Alert, Button, Checkbox, Input, Radio, Select, Tag } from 'antd'
 import { BranchesOutlined, CodeOutlined, DeploymentUnitOutlined, HistoryOutlined, PlayCircleOutlined, PlusOutlined } from '@ant-design/icons'
 import type { BuildProfile, GraphDraft, Project, ProjectService, StepSpec } from '../../api/generated'
+import { ProductChoice } from '../engine/ArtifactBuildPicker'
+import { exposeProducts, withBundle, type ExtraProduct } from './artifactBundles'
+import type { BuildProduct } from '../../api/generated'
 import { productOptions } from '../../api/productPorts'
 import { newRequestId } from '../../api/requestId'
 import { LoadState, Panel } from '../../ui'
@@ -83,6 +86,9 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
   const [runtimeDeploy, chooseTarget] = useState(false)
   const [product, output] = useState<string>()
   const [directoryRecipe, chooseDockerfile] = useState(false)
+  const [primary, define] = useState<BuildProduct>()
+  const [moreProducts, addProducts] = useState<ExtraProduct[]>([])
+  const [exports, expose] = useState<string[]>([])
   const [paths, setPaths] = useState(defaultDockerfile)
   const [host, chooseHost] = useState<string>()
   const [after, follow] = useState<DockerAction>()
@@ -121,7 +127,13 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
   const ordered = destination && deploy && !runtimeDeploy ? [destination, ...extra.flatMap(id => other.filter(v => v.id === id))] : []
   const base: GraphDraft = standalone ? dockerEntry() : recipe === 'SIMPLE' ? delay() : recipe === 'HISTORY_IMAGE' ? imageFromArtifact(project.id, docker, fileSettings) :
     first ? firstRelease(selection, ordered, size) : batches(fragment(selection), ordered, size)
-  const template = recipe === 'BUILD_IMAGE' ? withImage(base, project.id, selected, docker, fileSettings) : base
+  const bundle = recipe === 'HISTORY_DEPLOY' && !runtimeDeploy
+  const bundleTargets = destination ? targets.filter(t => t.stage === destination.stage &&
+    t.machine.environment === destination.machine.environment && !ordered.some(v => v.id === t.id)) : []
+  const bundleInvalid = bundle && moreProducts.length > 0 && (!primary || moreProducts.some(v =>
+    !v.product || !bundleTargets.some(t => pin(t) === v.target)) || new Set(moreProducts.map(v => v.target)).size !== moreProducts.length)
+  if (recipe === 'BUILD_ONLY') exposeProducts(base, profileItem?.products?.filter(p => exports.includes(p.name)) ?? [])
+  const template = bundle ? withBundle(base, primary, moreProducts) : recipe === 'BUILD_IMAGE' ? withImage(base, project.id, selected, docker, fileSettings) : base
   const form = operation && { ...options, action: operation, source: image ? 'previous' as const : options.source }
   const expanded = form && dockerPreset({ draft: template, index: template.edges.length - 1, catalog: steps,
     host: docker, project: project.id, form, expose: true, reader })
@@ -133,19 +145,19 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
       if (!first) n.label = sources.length ? '开始' : '手动开始'
       for (const p of n.parameters ?? []) {
         if (p.kind === 'repository') p.default = lock
-        if (p.kind === 'artifact') p.default = p.name === 'workspace' ? workspaceArtifact : history
+        if (p.kind === 'artifact' && !p.name.startsWith('artifact_')) p.default = p.name === 'workspace' ? workspaceArtifact : history
       }
     }
     if (n.type === 'engine.wait') n.inputs = [{ name: 'seconds', value: '1' }]
   }
-  const dirty = !!after || workspace || !!workspaceArtifact || directoryRecipe || paths !== defaultDockerfile ||
+  const dirty = !!primary || !!moreProducts.length || !!exports.length || !!after || workspace || !!workspaceArtifact || directoryRecipe || paths !== defaultDockerfile ||
     runtimeBuild || runtimeDeploy || name != null || recipe !== initialRecipe || product != null || hasRepository !== repo ||
     profileItem !== initialProfile || destination !== initialTarget || !!lock || !!history || !!sources.length || !!host || !!extra.length
   const discard = useDraft(dirty)
   const needsBuild = build && !profileItem && !runtimeBuild
   const needsTarget = deploy && !destination && !runtimeDeploy
   const needsProduct = build && (deploy || image) && !selected
-  const allowed = !badPaths && !!label.trim() && available[recipe] && (!expanded || !!expanded.draft) && draft.nodes.length <= 256 && !busy
+  const allowed = !bundleInvalid && !badPaths && !!label.trim() && available[recipe] && (!expanded || !!expanded.draft) && draft.nodes.length <= 256 && !busy
   function save(preflight: boolean) {
     if (!allowed) return
     void run(async () => {
@@ -177,7 +189,7 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
         {build && <div className={s.field}>构建配置<Select aria-label="执行链构建配置" value={profileItem ? profile : undefined}
           allowClear placeholder="可在画布中补充" disabled={busy} showSearch={{ optionFilterProp: 'label' }}
           options={profiles.map(v => ({ value: pin(v), label: v.name + ' · ' + scope.machineName(v.machine) + ' · 修订 ' + v.revision }))}
-          onChange={v => { buildWith(v || ''); output(undefined) }} /></div>}
+          onChange={v => { buildWith(v || ''); output(undefined); expose([]) }} /></div>}
         {build && <div className={s.field}>构建产物<Select aria-label="执行链构建产物" value={selected || undefined} disabled={!products.length || busy}
           placeholder={dockerfile ? '选择目录产物' : image ? '选择可执行文件' : deploy ? '部署时必选' : '可选'} options={products} allowClear onChange={v => output(v || '')} /></div>}
         {(image || standalone) && <div className={s.field}>Docker 服务器
@@ -206,7 +218,7 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
       </div>}
       {(build || deploy) && <div className={s.actions}>
         {build && <Checkbox checked={runtimeBuild} onChange={e => chooseBuild(e.target.checked)} disabled={busy}>运行时选择构建配置</Checkbox>}
-        {deploy && <Checkbox checked={runtimeDeploy} onChange={e => chooseTarget(e.target.checked)} disabled={busy}>运行时选择部署服务</Checkbox>}
+        {deploy && <Checkbox checked={runtimeDeploy} onChange={e => chooseTarget(e.target.checked)} disabled={busy || bundle && !!moreProducts.length}>运行时选择部署服务</Checkbox>}
         {(runtimeBuild && build || runtimeDeploy && deploy) && <span className={s.muted}>
           已选项作为默认值。手动启动时可按名称重新选择。{runtimeDeploy && deploy && '运行时选择限单实例，取消后可配置分批部署。'}
         </span>}
@@ -214,8 +226,39 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
       {deploy && destination && !runtimeDeploy && <ProjectChainsTargets key={target} client={client} scope={scope} first={destination} more={extra}
         change={add} size={size} resize={resize} busy={busy}
         groups={has(account, 'nodes.read') && (has(account, 'nodes.groups') || has(account, 'nodes.approve'))} />}
+      {bundle && destination && <div className={s.stack}>
+        <ProductChoice client={client} projectId={project.id} label="首项项目产物" value={primary}
+          disabled={busy} change={v => { define(v); setHistory(undefined) }} />
+        {moreProducts.map((item, i) => {
+          const set = (patch: Partial<ExtraProduct>) => addProducts(moreProducts.map((v, j) => i === j ? { ...v, ...patch } : v))
+          return <div key={i} className={s.note}>
+            <div className={s.fields}>
+              <ProductChoice client={client} projectId={project.id} label={'项目产物 ' + (i + 2)} value={item.product}
+                disabled={busy} change={product => set({ product })} />
+              <div className={s.field}>部署服务 {i + 2}
+                <Select aria-label={'部署服务 ' + (i + 2)} disabled={busy} showSearch={{ optionFilterProp: 'label' }}
+                  placeholder="选择同环境的另一实例" value={item.target || undefined} onChange={target => set({ target })}
+                  options={bundleTargets.filter(t => !moreProducts.some((v, j) => i !== j && v.target === pin(t)))
+                    .map(t => ({ value: pin(t), label: targetLabel(t, scope) }))} />
+              </div>
+            </div>
+            <Button size="small" disabled={busy} onClick={() => addProducts(moreProducts.filter((_, j) => i !== j))}>移除第 {i + 2} 项</Button>
+          </div>
+        })}
+        <div className={s.actions}>
+          <Button disabled={busy || moreProducts.length >= 31 || moreProducts.length >= bundleTargets.length}
+            onClick={() => addProducts([...moreProducts, { target: '' }])}>再部署一项产物</Button>
+          <span>可在运行时按同次构建填入。每项部署成功后继续下一项。</span>
+        </div>
+        {bundleInvalid && <Alert type="warning" title="请为每项选择项目产物和同环境内不同的部署实例。" />}
+      </div>}
+      {recipe === 'BUILD_ONLY' && !!profileItem?.products?.length && <div className={s.field}>供下游使用的具名产物
+        <Select aria-label="供下游使用的具名产物" mode="multiple" maxCount={selected ? 30 : 31} disabled={busy}
+          value={exports.filter(name => profileItem.products?.some(p => p.name === name))}
+          options={profileItem.products.map(p => ({ value: p.name, label: p.name + ' · ' + p.path }))} onChange={expose} />
+      </div>}
       {build && <div className={s.actions}>
-        {scope.renderProfile?.(profileItem, v => { buildWith(v); output(undefined) })}
+        {scope.renderProfile?.(profileItem, v => { buildWith(v); output(undefined); expose([]) })}
         <span>构建工作区</span>
         <Radio.Group aria-label="构建工作区" value={buildSource} disabled={busy} onChange={e => selectSource(e.target.value)}>
           <Radio value="repository">仓库提交</Radio>
@@ -224,7 +267,7 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
         </Radio.Group>
         {!hasRepository && <ProjectLink project={project.id} panel="repos" label="登记项目仓库" />}
       </div>}
-      {[...new Map(draft.nodes.flatMap(n => n.parameters ?? []).filter(p => ['repository', 'artifact'].includes(p.kind)).map(p => [p.name, p])).values()].map(p => <div className={s.field} key={p.name}>
+      {[...new Map(draft.nodes.flatMap(n => n.parameters ?? []).filter(p => ['repository', 'artifact'].includes(p.kind) && !p.name.startsWith('artifact_')).map(p => [p.name, p])).values()].map(p => <div className={s.field} key={p.name}>
         默认{p.kind === 'repository' ? '仓库提交' : p.name === 'workspace' ? '工作目录' : dockerfile ? '目录产物' : '部署产物'}（可留空，运行时选择）
         {scope.renderResource(p, p.default ?? undefined, p.kind === 'repository' ? setLock : p.name === 'workspace' ? setWorkspaceArtifact : setHistory,
           busy, image && !dockerfile && p.name !== 'workspace', undefined, p.name === 'workspace' || dockerfile)}

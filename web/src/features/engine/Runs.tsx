@@ -1,5 +1,7 @@
 import CopyableID from '../../patterns/CopyableID'
 import { useContext, useEffect, useState } from 'react'
+import ArtifactBuildPicker from './ArtifactBuildPicker'
+import { deployInputs } from './artifactBuilds'
 import { pin, ProjectScope, targetLabel } from './ProjectScope'
 import { deliveryInput, fromEntry, projectPlan, resolvedDelivery, resourceSelections } from './projectPlan'
 import { hostLabel, imagePlan } from './dockerSteps'
@@ -70,6 +72,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
   const manual = entries.filter(n => n.sources?.includes('MANUAL'))
   const current = manual.find(n => n.id === entry) ?? manual[0]
   const selectedNodes = version && current ? fromEntry(version.plan.draft, current.id) : []
+  const products = current ? deployInputs(current, selectedNodes) : []
   const plan = project && current ? projectPlan(resolvedDelivery(selectedNodes, current, inputs), project) : []
   const images = project ? imagePlan(selectedNodes, project) : []
   const blocked = !!verified?.blocked || !!plan.length && (project?.loading || plan.some(v => v.issue)) ||
@@ -134,6 +137,9 @@ export default function Runs({ context: { client }, base, close, tab }: {
       <PinnedInputs client={client} nodes={[current]} />
       {project?.renderVariables(current.parameters ?? [], { inputs, disabled: busy || confirm,
         fill: values => { change(values); update(true); reset(requestKey()) } })}
+      {project?.canReadArtifacts && !!products.length && <ArtifactBuildPicker key={project.id + current.id + base.latest}
+        client={client} projectId={project.id} ports={products} inputs={inputs} disabled={busy || confirm}
+        fill={values => { if (!busy && !confirm) { change(values); update(true); reset(requestKey()) } }} />}
       <Parameters key={current.id} source="MANUAL" ports={current.parameters ?? []} inputs={inputs}
         renderResource={(p, v, update) => {
           if (!project) return null
