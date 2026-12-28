@@ -23,7 +23,7 @@ export function ImageProductSelect({ client, projectId, value, change, disabled,
     {value && data && !options?.some(v => v.value === value) && <span role="alert">镜像定义已变化，请重新选择。</span>}
     {error && <span className={s.problem}>{error}</span>}
     <div className={s.actions}>
-      <PageLink to="projects" params={{ project: projectId, tab: 'delivery', panel: 'artifacts' }} label="管理产物登记" newTab />
+      <PageLink to="projects" params={{ project: projectId, tab: 'delivery', panel: 'artifacts' }} label="管理项目镜像定义" newTab />
       <Button size="small" disabled={disabled} onClick={reload}>刷新镜像定义</Button>
     </div>
   </div>
