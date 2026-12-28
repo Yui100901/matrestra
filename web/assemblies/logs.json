@@ -44,7 +44,8 @@
     "id": "services",
     "migrations": [
       "001_services.sql",
-      "002_networks.sql"
+      "002_networks.sql",
+      "003_incident_history.sql"
     ],
     "page": {
       "title": "服务监控",

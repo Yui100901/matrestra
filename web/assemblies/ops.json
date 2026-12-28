@@ -44,7 +44,8 @@
     "id": "services",
     "migrations": [
       "001_services.sql",
-      "002_networks.sql"
+      "002_networks.sql",
+      "003_incident_history.sql"
     ],
     "page": {
       "title": "服务监控",
@@ -92,7 +93,11 @@
       "002_probe.sql",
       "003_collection.sql",
       "004_metrics.sql",
-      "005_inspection.sql"
+      "005_inspection.sql",
+      "006_maintenance_links.sql",
+      "007_metric_history.sql",
+      "008_mount_alerts.sql",
+      "009_group_inspections.sql"
     ],
     "page": {
       "title": "SSH 接入",
@@ -105,7 +110,8 @@
       "001_ops.sql",
       "002_host.sql",
       "003_policies.sql",
-      "004_saved_targets.sql"
+      "004_saved_targets.sql",
+      "005_plan_versions.sql"
     ],
     "page": {
       "title": "分批运维",
