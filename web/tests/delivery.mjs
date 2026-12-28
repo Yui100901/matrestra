@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { resumeInventory, switchUnits } from './delivery-inventory.mjs'
 import { namedProducts } from './delivery-products.mjs'
 import { deliveryFlow } from './delivery-flow.mjs'
 import { execFileSync } from 'node:child_process'
@@ -100,6 +101,7 @@ async function migration(page, url, project) {
   await page.goto(url + '/console/projects?project=' + project.id + '&tab=delivery&panel=migrations')
   await text(page, '暂无作业盘点').waitFor()
   await button(page, '登记作业').click()
+  await resumeInventory(page)
   await field(page, '作业名称').fill('catalog-package')
   await field(page, '作业负责人').fill('example team')
   await choose(page, '交付类型', '构建并跨机分发')
@@ -112,7 +114,9 @@ async function migration(page, url, project) {
   await choose(page, '凭据用途', '仓库读取')
   await text(page, '试算交付容量').click()
   await button(page, '添加试算产物').click()
-  await field(page, '产物 1 字节数').fill('8388608')
+  await switchUnits(page)
+  await choose(page, '产物 1 字节数单位', 'MiB')
+  await field(page, '产物 1 字节数').fill('8')
   await field(page, '产物 1 条目数').fill('2048')
   await button(page, '添加试算产物').click()
   assert.equal((await calculate(page)).blocked, false)
@@ -137,6 +141,12 @@ async function migration(page, url, project) {
   await page.getByText(/作业秘密与导出产物互斥/).waitFor()
   await noOverflow(page)
   await saveOnce(page, '保存盘点', 'delivery/migrations/apply')
+  // Neither job had an ID when edited. Only an explicit restore can take
+  // the earlier partial inventory out of the list.
+  await button(page, '恢复暂存').click()
+  assert.equal(await field(page, '作业名称').inputValue(), 'preserve-other-job')
+  await button(page, '暂存并返回').click()
+  await button(page, '放弃暂存').click()
   await button(page, '查看盘点').click()
   await text(page, '交接受阻').waitFor()
   await text(page, '容量试算结果').waitFor()

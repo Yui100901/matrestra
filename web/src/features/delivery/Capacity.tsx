@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { Alert, Button, Checkbox, InputNumber } from 'antd'
+import { Alert, Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import { Client, Failure } from '../../api/client'
 import type { BuildProduct, DeliveryCapacity, DeliveryCheck, DeliveryEstimate, JobInventory, RepoLock } from '../../api/generated'
+import { byteUnits, displayBytes, parseBytes, type ByteUnit } from './capacityUnits'
 import { useQuery } from '../../patterns/useQuery'
 import s from '../../patterns/Fields.module.css'
 
@@ -96,6 +97,37 @@ export function EstimateSummary({ value: e }: { value: DeliveryEstimate }) {
   </div>
 }
 
+function Bytes({ label, value, exact, edit }: {
+  label: string; value?: number | null; exact?: string; edit: (v?: number, exact?: string) => void
+}) {
+  const [unit, setUnit] = useState<ByteUnit>('B')
+  const [typing, type] = useState<{ text: string; bytes: string | null }>()
+  const stored = exact ?? (value == null ? '' : String(value))
+  const active = typing && (typing.bytes ?? '') === stored
+  const invalid = active && typing.bytes === null
+  const raw = active ? typing.text : displayBytes(stored, unit)
+  return <div className={s.field}>
+    <span>{label.replace('字节数', '大小')}</span>
+    <div className={s.actions}>
+      <Input className={s.grow} aria-label={label} inputMode="decimal" value={raw} placeholder="待实测" status={invalid ? 'error' : undefined}
+        onChange={e => {
+          const text = e.target.value
+          const bytes = parseBytes(text, unit)
+          type({ text, bytes })
+          if (!bytes) edit()
+          else if (Number.isSafeInteger(Number(bytes))) edit(Number(bytes))
+          else edit(undefined, bytes)
+        }} />
+      <Select aria-label={label + '单位'} value={unit} disabled={invalid}
+        options={Object.keys(byteUnits).map(value => ({ value, label: value === 'B' ? '字节' : value }))}
+        onChange={v => { type(undefined); setUnit(v) }} />
+    </div>
+    {invalid ? <span className={s.problem} role="alert">请输入可换算为整数字节的非负数。该项暂按未知处理，可清空跳过。</span>
+      : <span className={s.code}>{stored ? numbers.format(BigInt(stored)) + ' 字节 · ' +
+          displayBytes(stored, unit === 'MiB' ? 'GiB' : 'MiB') + (unit === 'MiB' ? ' GiB' : ' MiB') : '未填写，按未知处理'}</span>}
+  </div>
+}
+
 function Count({ label, value, exact, edit, fixed }: {
   label: string; value?: number | null; exact?: string; edit: (v?: number, exact?: string) => void; fixed?: boolean
 }) {
@@ -145,21 +177,21 @@ export default function Capacity({ client, projectId, lock, declared, inventory 
     <details>
       <summary>试算交付容量</summary>
       <div className={s.stack}>
-        <div>填写已知的整数，未知留空。1 MiB 为 1,048,576 字节。试算不会拉取仓库或执行脚本。</div>
+        <div>文件与条目数填整数，大小可换算单位，未知留空。1 GiB = 1,024 MiB。试算不会拉取仓库或执行脚本。</div>
         <div className={s.muted}>多仓库、子模块和拉取后的 LFS 文件合并计算。请填完整 tar 大小，含文件头、填充和结尾。检出目录只决定放置位置。</div>
         {lock && <div className={s.actions}>
           <Button onClick={() => edit({ archiveBytes: lock.bytes, sourceFiles: lock.files, archiveBytesExact: undefined, sourceFilesExact: undefined }, lock.id)}>引用最近一次锁定</Button>
           <span className={s.muted}>修订 {lock.revision} · {new Date(lock.createdAt).toLocaleString()}，{lockId === lock.id ? '已引用，修改源码数值后按手工填写试算' : '仅供对照'}</span>
         </div>}
         <div className={s.fields}>
-          <Count label="源码归档字节数" value={estimate.archiveBytes} exact={estimate.archiveBytesExact}
+          <Bytes label="源码归档字节数" value={estimate.archiveBytes} exact={estimate.archiveBytesExact}
             edit={(archiveBytes, archiveBytesExact) => edit({ archiveBytes, archiveBytesExact })} />
           <Count label="源码文件数" value={estimate.sourceFiles} exact={estimate.sourceFilesExact}
             edit={(sourceFiles, sourceFilesExact) => edit({ sourceFiles, sourceFilesExact })} />
         </div>
         {products.map((p, i) => <div key={i} className={s.fields}>
           {declared?.[i]?.name && <strong className={s.code}>{declared[i]!.name}</strong>}
-          <Count label={'产物 ' + (i + 1) + ' 字节数'} value={p.bytes} exact={p.bytesExact}
+          <Bytes label={'产物 ' + (i + 1) + ' 字节数'} value={p.bytes} exact={p.bytesExact}
             edit={(bytes, bytesExact) => edit({ products: products.with(i, { ...p, bytes, bytesExact }) })} />
           <Count label={'产物 ' + (i + 1) + ' 条目数'} fixed={declared?.[i]?.kind === 'file'} value={p.entries} exact={p.entriesExact}
             edit={(entries, entriesExact) => edit({ products: products.with(i, { ...p, entries, entriesExact }) })} />
