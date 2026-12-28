@@ -116,9 +116,11 @@ export function selected(value: string): string[] | null {
 export function safePort(p: GraphPort) {
   return !/^matrestra_/i.test(p.name) && (p.kind === 'credential' || !/(?:password|passwd|token|secret|authorization|api[_-]?key|credential|private[_-]?key)$/i.test(p.name))
 }
+export function validText(value: string, limit: number) {
+  return Array.from(value).length <= limit && !/[\x00\r\n]|-----BEGIN .*PRIVATE KEY|(?:password|token|passwd|secret|authorization|api[_-]?key)\s*[:=]\s*\S|:\/\/[^/\s]+:[^/\s]+@/i.test(value)
+}
 export function valid(p: GraphPort, value: string) {
-  if (!safePort(p) || (p.required && !value.trim())) return false
-  if (Array.from(value).length > 1024 || /[\x00\r\n]|-----BEGIN .*PRIVATE KEY|(?:password|token|passwd|secret|authorization|api[_-]?key)\s*[:=]\s*\S|:\/\/[^/\s]+:[^/\s]+@/i.test(value)) return false
+  if (!safePort(p) || (p.required && !value.trim()) || !validText(value, 1024)) return false
   if (p.kind === 'credential') return /^[a-zA-Z0-9_-]{1,80}@[1-9][0-9]{0,15}$/.test(value)
   if (p.kind === 'repository' || p.kind === 'artifact') return /^[A-Z2-7]{26}$/.test(value)
   if (p.kind === 'integer') return /^(?:0|-?[1-9][0-9]{0,18})$/.test(value) && BigInt.asIntN(64, BigInt(value)) === BigInt(value)

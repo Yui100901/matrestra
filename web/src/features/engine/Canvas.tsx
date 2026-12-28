@@ -1,9 +1,12 @@
-import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent, PointerEvent } from 'react'
 import { Button, Tooltip } from 'antd'
 import { ApartmentOutlined, BranchesOutlined, CheckOutlined, ClockCircleOutlined, CodeOutlined, DeploymentUnitOutlined, ExclamationCircleOutlined, ForkOutlined, MinusOutlined, PlusOutlined, PlayCircleOutlined } from '@ant-design/icons'
 import type { GraphDraft, GraphNode, StepSpec } from '../../api/generated'
 import { coord, specFor, title } from './model'
+import { portSelection } from './connections'
+import type { Connection } from './connections'
+import Wires from './Wires'
 import { runStatus } from '../../patterns/runStatus'
 import c from './Editor.module.css'
 
@@ -33,13 +36,14 @@ type Props = {
   marked?: Set<string>; toggle?: (id: string) => void
   states?: ReadonlyMap<string, string>
   update?: (node: GraphNode) => void; invalid?: Set<string>; fitKey?: number
+  wire?: Connection; selectWire?: (selection?: Connection) => void; deleteWire?: () => void
 }
-export default function Canvas({ draft, catalog, selected, choose, update, invalid, fitKey, marked, toggle, states }: Props) {
+export default function Canvas({ draft, catalog, selected, choose, update, invalid, fitKey, marked, toggle, states, wire, selectWire, deleteWire }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const drag = useRef<Drag | null>(null)
   const [view, pan] = useState<View>(defaultView)
   const [moving, position] = useState<GraphNode>()
-  const marker = useId()
+  const pending = wire && (!wire.from || !wire.to)
   const measured = useRef({ width: 0, height: 0 })
   const nodes = new Map(draft.nodes.map(n => [n.id, moving?.id === n.id ? moving : n]))
   function fit() {
@@ -106,11 +110,19 @@ export default function Canvas({ draft, catalog, selected, choose, update, inval
       const n = { ...d.node, x: coord(d.node.x + dx / d.view.zoom), y: coord(d.node.y + dy / d.view.zoom) }
       if (!done) position(n)
       else if (n.x !== d.node.x || n.y !== d.node.y) update?.(n)
-    } else pan({ ...d.view, x: d.view.x + dx, y: d.view.y + dy })
+    } else {
+      pan({ ...d.view, x: d.view.x + dx, y: d.view.y + dy })
+      if (done && wire && Math.hypot(dx, dy) < 3) selectWire?.()
+    }
     if (done) cancel()
   }
   function cancel() { drag.current = null; position(undefined) }
   function keys(e: KeyboardEvent, n?: GraphNode) {
+    if (e.key === 'Delete' && deleteWire && (e.target === root.current || (e.target as Element).closest('g[aria-pressed=true]'))) {
+      e.preventDefault(); e.stopPropagation(); deleteWire()
+      root.current?.focus({ preventScroll: true })
+      return
+    }
     if (!e.key.startsWith('Arrow')) return
     e.stopPropagation()
     e.preventDefault()
@@ -132,6 +144,24 @@ export default function Canvas({ draft, catalog, selected, choose, update, inval
     const n = selected && nodes.get(selected)
     if (n) reveal(n)
   }, [selected])
+  function port(n: GraphNode, side: 'from' | 'to') {
+    if (!selectWire) return null
+    const output = side === 'from'
+    const label = (output ? '出口 ' : '入口 ') + n.id
+    const left = n.x + (output ? 184 : 0), top = n.y + 42
+    return <button type="button" className={c.port} data-port={side} aria-label={label} title={label}
+      aria-pressed={!wire?.edge && wire?.[side] === n.id} data-ready={!!pending && !wire?.[side]}
+      style={{ left, top }} onPointerDown={e => e.stopPropagation()}
+      onFocus={e => {
+        const el = root.current
+        if (!el || !e.currentTarget.matches(':focus-visible')) return
+        // A port can be reachable even when its node is partly offscreen.
+        // Do not move the other endpoint out from under the pointer.
+        const x = left * view.zoom + view.x, y = top * view.zoom + view.y
+        if (x < 8 || x > el.clientWidth - 8 || y < 8 || y > drawingHeight(el) - 8) reveal(n)
+      }}
+      onClick={() => selectWire(portSelection(wire, side, n.id))} />
+  }
   return <div className={c.canvas}>
     <div className={c.zoom} role="group" aria-label="画布缩放">
       <Button aria-label="缩小画布" icon={<MinusOutlined />} disabled={view.zoom <= .2} onClick={() => zoom(1 / 1.2)} />
@@ -139,40 +169,31 @@ export default function Canvas({ draft, catalog, selected, choose, update, inval
       <Button aria-label="放大画布" icon={<PlusOutlined />} disabled={view.zoom >= 2} onClick={() => zoom(1.2)} />
       <Button onClick={fit}>适应画布</Button>
     </div>
-    <Tooltip title={'滚轮或拖动空白处平移，Ctrl + 滚轮缩放。' + (update ? '选中节点可拖动或用方向键移动，按住 Shift 加快。' : '')}>
+    <Tooltip title={'滚轮或拖动空白处平移，Ctrl + 滚轮缩放。' + (update ? '节点可拖动或用方向键移动。点击出口与入口连线，Esc 取消。' : '')}>
       <span className={c.count} tabIndex={0}>{nodes.size} 个节点 · {draft.edges.length} 条连线</span>
     </Tooltip>
     <div ref={root} tabIndex={0} role="region" aria-label="执行图画布" className={c.surface}
       style={{ backgroundSize: Math.max(4, 20 * view.zoom) + 'px ' + Math.max(4, 20 * view.zoom) + 'px', backgroundPosition: view.x + 'px ' + view.y + 'px' }}
-      onPointerDown={e => down(e)} onPointerMove={e => move(e)} onPointerUp={e => move(e, true)} onPointerCancel={cancel} onKeyDown={e => keys(e)}>
+      onPointerDown={e => down(e)} onPointerMove={e => move(e)} onPointerUp={e => move(e, true)} onPointerCancel={cancel}
+      onKeyDown={e => keys(e)}>
       {!nodes.size && !update && <div className={c.placeholder}>此执行图暂无节点。</div>}
       <div className={c.layer} style={{ transform: 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.zoom + ')' }}>
-        <svg className={c.wires} aria-hidden="true">
-          <defs><marker id={marker} markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8 z" fill="currentColor" /></marker></defs>
-          {draft.edges.map((edge, i) => {
-            const a = nodes.get(edge.from), b = nodes.get(edge.to)
-            if (!a || !b) return null
-            const x = a.x + 189, y = a.y + 42, u = b.x - 6, v = b.y + 42
-            const t = Math.max(30, Math.abs(u - x) / 2)
-            const close = Math.abs(u - x) < 22 && Math.abs(y - v) > 14
-            const path = close ? 'M' + x + ' ' + y + ' L' + u + ' ' + v : u >= x ? 'M' + x + ' ' + y + ' C' + (x + t) + ' ' + y + ' ' + (u - t) + ' ' + v + ' ' + u + ' ' + v :
-              'M' + x + ' ' + y + ' h24 V' + (Math.max(y, v) + 72) + ' H' + (u - 26) + ' V' + v + ' H' + u
-            return <g key={i}><path d={path} stroke={edge.from === selected ? 'var(--accent)' : 'currentColor'} strokeWidth="1.7" fill="none" markerEnd={'url(#' + marker + ')'} />
-              {edge.when && <text x={(x + u) / 2} y={close || u >= x ? (y + v) / 2 - 8 : Math.max(y, v) + 65} textAnchor="middle">{edge.when}</text>}
-            </g>
-          })}
-        </svg>
+        <Wires edges={draft.edges} nodes={nodes} selected={selected} wire={wire} selectWire={selectWire} surface={root} />
         {Array.from(nodes.values()).map(n => {
           const status = states?.get(n.id)
           const error = states ? ['failed', 'review', 'timeout'].includes(status ?? '') : invalid?.has(n.id) || !specFor(n, catalog)
-          return <button type="button" className={c.node} key={n.id} style={{ left: n.x, top: n.y }}
-            aria-label={(states ? '运行节点 ' : '节点 ') + n.id} aria-pressed={marked ? marked.has(n.id) : n.id === selected}
-            data-kind={n.type} data-error={!!error} data-status={status}
-            onPointerDown={e => down(e, n)} onClick={() => toggle ? toggle(n.id) : choose?.(n.id)} onFocus={() => reveal(n)} onKeyDown={e => keys(e, n)}>
-            <span className={c.icon}>{error ? <ExclamationCircleOutlined /> : icon(n.type)}</span>
-            <strong>{title(n, catalog)}</strong><small>{states ? (status ? runStatus(status) : '未执行') + ' · ' + n.id :
-              n.id + ' · v' + n.version + (n.type === 'engine.start' && !n.sources?.length ? ' · 暂停' : '')}</small>
-          </button>
+          return <Fragment key={n.id}>
+            <button type="button" className={c.node} data-ports={!!selectWire} style={{ left: n.x, top: n.y }}
+              aria-label={(states ? '运行节点 ' : '节点 ') + n.id} aria-pressed={marked ? marked.has(n.id) : n.id === selected}
+              data-kind={n.type} data-error={!!error} data-status={status}
+              onPointerDown={e => down(e, n)} onClick={() => toggle ? toggle(n.id) : choose?.(n.id)} onFocus={() => reveal(n)} onKeyDown={e => keys(e, n)}>
+              <span className={c.icon}>{error ? <ExclamationCircleOutlined /> : icon(n.type)}</span>
+              <strong>{title(n, catalog)}</strong><small>{states ? (status ? runStatus(status) : '未执行') + ' · ' + n.id :
+                n.id + ' · v' + n.version + (n.type === 'engine.start' && !n.sources?.length ? ' · 暂停' : '')}</small>
+            </button>
+            {n.type !== 'engine.start' && port(n, 'to')}
+            {n.type !== 'engine.end' && port(n, 'from')}
+          </Fragment>
         })}
       </div>
     </div>

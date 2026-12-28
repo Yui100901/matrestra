@@ -1,7 +1,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import { Alert, Button, Dropdown, Grid, Input, Modal, Select } from 'antd'
 import { ArrowLeftOutlined, DownOutlined, PlusOutlined, RedoOutlined, UndoOutlined } from '@ant-design/icons'
-import type { GraphDraft, GraphIssue, GraphPlan, GraphRecord, GraphRule, GraphSummary, PublishedGraph, StepSpec } from '../../api/generated'
+import type { GraphDraft, GraphEdge, GraphIssue, GraphPlan, GraphRecord, GraphRule, GraphSummary, PublishedGraph, StepSpec } from '../../api/generated'
 import { newRequestId } from '../../api/requestId'
 import { Failure } from '../../api/client'
 import CopyableID from '../../patterns/CopyableID'
@@ -11,6 +11,9 @@ import { useAction } from '../../patterns/useAction'
 import type { Context } from '../account/Workspace'
 import EditorModal from '../../patterns/EditorModal'
 import Canvas from './Canvas'
+import ConnectionInspector from './ConnectionInspector'
+import { writeConnection } from './connections'
+import type { Connection } from './connections'
 import Compare from './Compare'
 import Inspector from './Inspector'
 import { useEnvironmentReview } from './EnvironmentReview'
@@ -52,9 +55,11 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
   const [requestId, renew] = useState(newRequestId)
   const [base, saved] = useState(initialRecord)
   const [h, set] = useState(() => initial(initialRecord))
-  const [selected, choose] = useState(destination?.id ?? '')
+  const [selection, choose] = useState<string | Connection>(destination?.id ?? '')
+  const selected = typeof selection === 'string' ? selection : ''
+  const wire = typeof selection === 'string' ? undefined : selection
   const sidebar = useRef<HTMLElement>(null)
-  useEffect(() => { sidebar.current?.scrollTo(0, 0) }, [selected])
+  useEffect(() => { sidebar.current?.scrollTo(0, 0) }, [selection])
   const [step, select] = useState<string>()
   const [fit, frame] = useState(0)
   const [template, pick] = useState<number>()
@@ -89,11 +94,28 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
   }, [firstRelease, initialRecord.latest])
   function change(value: Parameters<typeof transition>[1]) {
     if (busy || !canEdit) return
+    if (wire) choose('')
     set(v => transition(v, value)); report([]); announce(''); clear()
   }
   function edit(next: GraphDraft, resize = false) {
     change({ name, draft: next })
     if (resize) frame(v => v + 1)
+  }
+  function applyWire(next: GraphDraft, edge?: GraphEdge) {
+    if (busy || !canEdit || next === draft) return
+    edit(next)
+    if (edge) choose({ from: edge.from, to: edge.to, edge })
+  }
+  function selectWire(value?: Connection) {
+    if (busy || !canEdit) return
+    if (value?.from && value.to && !value.edge) {
+      const edge = { from: value.from, to: value.to }
+      const next = writeConnection(draft, edge)
+      // An ordinary connection is complete. A branch needs an explicit
+      // condition, and invalid pairs stay local to the inspector.
+      if (next !== draft) return applyWire(next, edge)
+    }
+    choose(value ?? '')
   }
   function leave() {
     if (dirty) discard(close, '返回目录将丢失当前执行图的未保存修改。', '放弃并返回')
@@ -109,6 +131,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
     announce('草稿已保存 · 修订 ' + r.revision)
   }
   function command(work: () => Promise<void>) {
+    if (wire) choose('')
     announce('')
     void run(async () => {
       try { await work() }
@@ -179,6 +202,11 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
     ...base.latest && !project ? [{ key: 'runs', label: '运行与规则', disabled: busy, onClick: () => activity(true) }] : [],
   ]
   return <div className={c.frame} data-workspace="canvas" onKeyDown={event => {
+    if (event.key === 'Escape' && wire && !event.defaultPrevented && !(event.target as Element).closest('[role=dialog], [aria-expanded=true]')) {
+      event.stopPropagation()
+      choose('')
+      return
+    }
     if (!canEdit || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') return
     if ((event.target as Element).closest('input, textarea, [contenteditable], [role=dialog]')) return
     event.preventDefault()
@@ -227,6 +255,8 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
     <div className={c.editor}>
       <div className={c.plane}>
         <Canvas draft={draft} catalog={catalog} selected={selected} choose={choose} invalid={invalid} fitKey={fit}
+          wire={wire} selectWire={canEdit && !busy ? selectWire : undefined}
+          deleteWire={wire?.edge && canEdit && !busy ? () => applyWire(writeConnection(draft, undefined, wire.edge)) : undefined}
           update={canEdit && !busy ? node => edit(replace(draft, node.id, node)) : undefined} />
         {empty && canEdit && <div className={c.welcome} role="group" aria-label="开始编排">
           <strong>从开始节点出发</strong>
@@ -239,6 +269,8 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
         </div>}
       </div>
       <section className={c.sidebar} aria-label="步骤与节点属性" ref={sidebar}>
+        {wire && canEdit && !busy && <ConnectionInspector key={JSON.stringify([wire.from, wire.to, wire.edge?.when, !!wire.edge])}
+          draft={draft} selection={wire} catalog={catalog} choose={choose} apply={applyWire} />}
         {canEdit && <PresetSteps draft={draft} selected={n} catalog={catalog} busy={busy} edit={(next, id) => { edit(next, true); choose(id) }} />}
         {canEdit && project && <ProjectTemplates client={client} project={project} name={name} draft={draft} selected={n} catalog={catalog}
           addFlow={!empty ? addFlow : undefined}
@@ -262,8 +294,10 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
         <label className={s.field}>节点导航<Select aria-label="节点导航" value={n?.id} placeholder="选择节点查看属性"
           options={draft.nodes.map(v => ({ label: title(v, catalog) + ' · ' + v.id, value: v.id }))} onChange={choose} /></label>
         {n ? <Inspector key={n.id} context={context} draft={draft} node={n} catalog={catalog}
-          edit={next => edit(next, next.nodes.length > draft.nodes.length)} choose={choose} readOnly={!canEdit || busy} /> :
-          <div className={s.note}>在画布上选择节点，或从节点导航定位，查看端口、参数和连线。</div>}
+          edit={next => edit(next, next.nodes.length > draft.nodes.length)} choose={choose}
+          selectEdge={edge => selectWire({ from: edge.from, to: edge.to, edge })} readOnly={!canEdit || busy} /> :
+          !wire && <div className={s.note}>在画布上选择节点，或从节点导航定位，查看端口、参数和连线。
+            {canEdit && !empty && '点击节点右侧出口和目标左侧入口即可连线，点选连线可修改条件或删除。'}</div>}
         {base.id && <div className={s.muted}>执行图标识 <CopyableID value={base.id} label="复制执行图标识" /></div>}
       </section>
     </div>

@@ -44,6 +44,24 @@
 .layer { width: 0; height: 0; transform-origin: 0 0; position: absolute; top: 0; left: 0; }
 .wires { position: absolute; top: 0; left: 0; width: 1px; height: 1px; overflow: visible; pointer-events: none; color: var(--muted); }
 .wires text { font-weight: 600; font-size: 13px; stroke: var(--subtle); stroke-width: 5px; paint-order: stroke; fill: var(--ink); }
+.wire { outline: none; }
+.hit { fill: none; stroke: transparent; stroke-width: 18px; pointer-events: stroke; cursor: pointer; }
+.line { stroke: currentColor; stroke-width: 1.7px; }
+.wire[role=button] text { pointer-events: all; cursor: pointer; }
+.wire[data-highlight=true] .line, .wire:hover .line, .wire:focus-visible .line { stroke: var(--accent); }
+.wire[aria-pressed=true] .line, .wire:hover .line, .wire:focus-visible .line { stroke-width: 3px; }
+.wire[aria-pressed=true] text, .wire:hover text, .wire:focus-visible text { fill: var(--accent); }
+.wire:focus-visible .hit, .wire[aria-pressed=true] .hit { stroke: color-mix(in srgb, var(--accent) 13%, transparent); }
+.preview { stroke: var(--accent); stroke-width: 2px; stroke-dasharray: 5 4; }
+.connection {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0;
+  padding: 12px; border-radius: var(--radius); border: 1px solid var(--line); border-top: 3px solid var(--accent);
+}
+.connection > :first-child { padding: 0 0 10px; gap: 6px; }
+.connection > :first-child strong { flex-basis: auto; }
+.endpoints { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.endpoints > button, .edgeLink { min-width: 0; height: auto; white-space: normal; overflow-wrap: anywhere; text-align: left; }
+.edgeLink { flex: 1; justify-content: flex-start; }
 .node {
   position: absolute; display: grid; gap: 6px; grid-template-columns: 25px minmax(0, 1fr);
   padding: 12px; width: 184px; height: 84px; align-content: center; align-items: center;
@@ -54,6 +72,21 @@
 .node::before { left: -6px; }
 .node::after { right: -6px; }
 .node[data-kind="engine.start"]::before, .node[data-kind="engine.end"]::after { display: none; }
+.node[data-ports=true]::before, .node[data-ports=true]::after { display: none; }
+.port {
+  position: absolute; width: 26px; height: 28px; padding: 0; border: none; background: none; cursor: crosshair;
+  transform: translate(-50%, -50%); display: grid; place-items: center; touch-action: none; border-radius: 50%;
+}
+.port::after {
+  content: ''; width: 12px; height: 12px; box-sizing: border-box; border: 2px solid var(--muted);
+  border-radius: 50%; background: white;
+}
+.port[data-port=from]::after { border-color: var(--accent); }
+.port[data-ready=true]::after, .port:hover::after, .port:focus-visible::after, .port[aria-pressed=true]::after {
+  border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.port:hover::after, .port:focus-visible::after, .port[aria-pressed=true]::after { background: var(--accent); }
+.port:focus-visible { outline: 2px solid var(--accent); }
 .node:hover, .node[aria-pressed=true] { border-color: var(--accent); }
 .node[aria-pressed=true] { box-shadow: 0 0 0 2px var(--accent); }
 .node[data-error=true] { border-color: var(--danger); }
