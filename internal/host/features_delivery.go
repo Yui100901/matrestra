@@ -67,6 +67,10 @@ func mountDelivery(ctx context.Context, r chi.Router, rt access.Runtime, init st
 	init.ports.engine.CheckArtifact = s.CheckGraphArtifact
 	init.ports.engine.ArtifactSource = s.ArtifactSource
 	init.ports.delivery = s
+	if init.credentialSources != nil && init.credentialChecks != nil {
+		init.credentialSources["delivery"] = s.CredentialConsumers
+		init.credentialChecks["repository"] = s.VerifyCredentialConsumer
+	}
 	s.Register(init.worker)
 	init.search.Register("delivery", s.FindRepositories, "repository")
 	init.search.Register("delivery", s.FindBuilds, "build")

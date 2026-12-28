@@ -19,20 +19,24 @@ import (
 )
 
 type catalogSource = func(context.Context, *sql.Tx, access.Subject, api.Resource) ([]api.CatalogRelation, error)
+type credentialSource = func(context.Context, *sql.Tx, access.Subject, api.Credential, bool, *api.VaultUsage) error
+type credentialCheck = func(context.Context, api.VaultLocation) (string, error)
 
 // startup is valid only during registration. Services keep derived keys,
 // never the installer key, and share one instance with their job handlers.
 type startup struct {
-	backups     *store.InstanceBackups
-	master      []byte
-	worker      *work.Worker
-	public      chi.Router
-	ports       *featurePorts
-	checks      moduleChecks
-	spaceChecks lifecycle.SpaceChecks
-	spaceHooks  func(module.SpaceHooks)
-	search      *search.Registry
-	related     map[string]catalogSource
+	backups           *store.InstanceBackups
+	master            []byte
+	worker            *work.Worker
+	public            chi.Router
+	ports             *featurePorts
+	checks            moduleChecks
+	spaceChecks       lifecycle.SpaceChecks
+	spaceHooks        func(module.SpaceHooks)
+	search            *search.Registry
+	related           map[string]catalogSource
+	credentialSources map[string]credentialSource
+	credentialChecks  map[string]credentialCheck
 }
 
 // All management groups use the same origin, space and session checks.
@@ -44,6 +48,8 @@ func mountFeatures(ctx context.Context, r chi.Router, accounts *app.Service, ini
 	init.ports = &featurePorts{}
 	rt := access.Runtime{Bus: init.worker.Bus, Authority: accounts}
 	init.related = make(map[string]catalogSource)
+	init.credentialSources = make(map[string]credentialSource)
+	init.credentialChecks = make(map[string]credentialCheck)
 	init.search = &search.Registry{Runtime: rt}
 	for _, mount := range featureMounts {
 		if err := mount(ctx, r.With(iamhttp.Protect(accounts)), rt, init); err != nil {

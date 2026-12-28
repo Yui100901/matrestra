@@ -430,6 +430,8 @@ var Endpoints = []Endpoint{
 	{"vaultApply", "POST", "/api/v1/vault/apply", Credential{}, VaultApply{}},
 	{"vaultReferences", "GET", "/api/v1/vault/references", []VaultReference{}, nil},
 	{"vaultProbe", "POST", "/api/v1/vault/probe", Done{}, VaultUse{}},
+	{"vaultUsage", "POST", "/api/v1/vault/usage", VaultUsage{}, VaultUsageQuery{}},
+	{"vaultVerifyConsumer", "POST", "/api/v1/vault/usage/check", VaultConsumerResult{}, VaultConsumerCheck{}},
 
 	{"health", "GET", "/healthz", Health{}, nil},
 	{"ready", "GET", "/readyz", Health{}, nil},

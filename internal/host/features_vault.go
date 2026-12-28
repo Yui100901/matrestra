@@ -17,6 +17,7 @@ func mountVault(ctx context.Context, r chi.Router, rt access.Runtime, init start
 	if err != nil {
 		return err
 	}
+	vault.Consumers, vault.Checks = init.credentialSources, init.credentialChecks
 	vaulthttp.Mount(r, vault)
 	return nil
 }

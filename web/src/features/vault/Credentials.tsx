@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Button, Input } from 'antd'
 import type { Credential, VaultImpact } from '../../api/generated'
+import type { Client } from '../../api/client'
+import CredentialUsage from './CredentialUsage'
 import { LoadState, Panel, Status } from '../../ui'
 import CopyableID from '../../patterns/CopyableID'
 import { useNavigation } from '../../patterns/Navigation'
@@ -56,7 +58,8 @@ export function CredentialList({ data, error, retry }: {
   </Panel>
 }
 
-export function CredentialDetail({ detail, owner, blocked, act, rotateFile }: {
+export function CredentialDetail({ client, detail, owner, blocked, act, rotateFile }: {
+  client: Client
   detail: VaultImpact; owner: (id: string) => string; blocked: boolean
   rotateFile: () => void
   act: (action: 'rotate' | 'pause' | 'withdraw', reference?: string) => void
@@ -81,6 +84,7 @@ export function CredentialDetail({ detail, owner, blocked, act, rotateFile }: {
         </div>
       </div>
     </Panel>
+    {['connection', 'delivery'].includes(item.purpose) && <CredentialUsage client={client} key={item.id + '/' + item.revision} item={item} />}
     <Panel title="引用与影响">
       {!detail.consumers.length && <span className={s.muted}>尚无引用。</span>}
       {detail.consumers.map(r => <div className={s.row} key={r.referenceId}>

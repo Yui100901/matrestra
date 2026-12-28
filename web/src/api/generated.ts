@@ -5787,6 +5787,43 @@ export interface VaultUse {
   kind: string;
   target: string;
 }
+export interface VaultConsumer {
+  kind: string;
+  id: string;
+  revision: number;
+  nodeRevision?: number;
+  alias?: string;
+  recordId?: string;
+  name: string;
+  version: number;
+  state: string;
+  at?: number;
+  canVerify?: boolean;
+}
+export interface VaultUsage {
+  sources: Array<string>;
+  current: Array<VaultConsumer>;
+  history: Array<VaultConsumer>;
+}
+export interface VaultUsageQuery {
+  id: string;
+  revision: number;
+}
+export interface VaultConsumerResult {
+  checkedAt: number;
+  status: string;
+}
+export interface VaultLocation {
+  kind: string;
+  id: string;
+  revision: number;
+  nodeRevision?: number;
+  alias?: string;
+}
+export interface VaultConsumerCheck {
+  credential: VaultUsageQuery;
+  location: VaultLocation;
+}
 export interface Health {
   status: string;
 }
@@ -6841,6 +6878,8 @@ export interface Requests {
   vaultApply: VaultApply;
   vaultReferences: undefined;
   vaultProbe: VaultUse;
+  vaultUsage: VaultUsageQuery;
+  vaultVerifyConsumer: VaultConsumerCheck;
   health: undefined;
   ready: undefined;
   modules: undefined;
@@ -7308,6 +7347,8 @@ export interface Responses {
   vaultApply: Credential;
   vaultReferences: Array<VaultReference>;
   vaultProbe: Done;
+  vaultUsage: VaultUsage;
+  vaultVerifyConsumer: VaultConsumerResult;
   health: Health;
   ready: Health;
   modules: Array<ModuleStatus>;
@@ -7775,6 +7816,8 @@ export const endpoints = {
   vaultApply: { method: "POST", path: "/api/v1/vault/apply" }, // Credential
   vaultReferences: { method: "GET", path: "/api/v1/vault/references" }, // Array<VaultReference>
   vaultProbe: { method: "POST", path: "/api/v1/vault/probe" }, // Done
+  vaultUsage: { method: "POST", path: "/api/v1/vault/usage" }, // VaultUsage
+  vaultVerifyConsumer: { method: "POST", path: "/api/v1/vault/usage/check" }, // VaultConsumerResult
   health: { method: "GET", path: "/healthz" }, // Health
   ready: { method: "GET", path: "/readyz" }, // Health
   modules: { method: "GET", path: "/api/v1/modules" }, // Array<ModuleStatus>
