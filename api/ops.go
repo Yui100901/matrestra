@@ -187,12 +187,21 @@ type OpsDetail struct {
 	History    []OpsResult      `json:"history"`
 }
 type OpsTick struct {
-	PlanID string `json:"planId"`
-	Name   string `json:"name"`
-	Due    int64  `json:"due"`
-	At     int64  `json:"at"`
-	Status string `json:"status"`
-	RunID  string `json:"runId"`
+	Revision int64  `json:"revision,omitempty"`
+	PlanID   string `json:"planId"`
+	Name     string `json:"name"`
+	Due      int64  `json:"due"`
+	At       int64  `json:"at"`
+	Status   string `json:"status"`
+	RunID    string `json:"runId"`
+}
+type OpsTickQuery struct {
+	Plan   OpsRef `json:"plan"`
+	Before int64  `json:"before"`
+}
+type OpsTickPage struct {
+	Items []OpsTick `json:"items"`
+	More  bool      `json:"more"`
 }
 type OpsPlanQuery struct {
 	Plan   OpsRef `json:"plan"`

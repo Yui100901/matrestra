@@ -2060,6 +2060,7 @@ export interface OpsSummary {
   due: number;
 }
 export interface OpsTick {
+  revision?: number;
   planId: string;
   name: string;
   due: number;
@@ -2295,6 +2296,14 @@ export interface OpsPlanQuery {
   plan: OpsRef;
   before: number;
   id: string;
+}
+export interface OpsTickPage {
+  items: Array<OpsTick>;
+  more: boolean;
+}
+export interface OpsTickQuery {
+  plan: OpsRef;
+  before: number;
 }
 export interface LogCursor {
   token: string;
@@ -5886,6 +5895,7 @@ export interface Requests {
   opsApply: OpsApply;
   opsDetail: OpsRef;
   opsPlanRuns: OpsPlanQuery;
+  opsPlanTicks: OpsTickQuery;
   logRenew: LogCursor;
   logSources: undefined;
   logReview: LogReview;
@@ -6316,6 +6326,7 @@ export interface Responses {
   opsApply: OpsReceipt;
   opsDetail: OpsDetail;
   opsPlanRuns: OpsPlanPage;
+  opsPlanTicks: OpsTickPage;
   logRenew: Done;
   logSources: LogSources;
   logReview: Ticket;
@@ -6746,6 +6757,7 @@ export const endpoints = {
   opsApply: { method: "POST", path: "/api/v1/ops/apply" }, // OpsReceipt
   opsDetail: { method: "POST", path: "/api/v1/ops/detail" }, // OpsDetail
   opsPlanRuns: { method: "POST", path: "/api/v1/ops/plan-runs" }, // OpsPlanPage
+  opsPlanTicks: { method: "POST", path: "/api/v1/ops/plan-ticks" }, // OpsTickPage
   logRenew: { method: "POST", path: "/api/v1/logs/renew" }, // Done
   logSources: { method: "GET", path: "/api/v1/logs" }, // LogSources
   logReview: { method: "POST", path: "/api/v1/logs/review" }, // Ticket

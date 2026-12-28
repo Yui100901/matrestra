@@ -170,6 +170,7 @@ var Endpoints = []Endpoint{
 	{"opsApply", "POST", "/api/v1/ops/apply", OpsReceipt{}, OpsApply{}},
 	{"opsDetail", "POST", "/api/v1/ops/detail", OpsDetail{}, OpsRef{}},
 	{"opsPlanRuns", "POST", "/api/v1/ops/plan-runs", OpsPlanPage{}, OpsPlanQuery{}},
+	{"opsPlanTicks", "POST", "/api/v1/ops/plan-ticks", OpsTickPage{}, OpsTickQuery{}},
 
 	{"logRenew", "POST", "/api/v1/logs/renew", Done{}, LogCursor{}},
 

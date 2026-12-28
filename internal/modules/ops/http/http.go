@@ -26,6 +26,7 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("opsApply"), httpx.Post(s.Apply))
 	r.Post(api.Path("opsDetail"), httpx.Post(s.Detail))
 	r.Post(api.Path("opsPlanRuns"), httpx.Post(s.PlanRuns))
+	r.Post(api.Path("opsPlanTicks"), httpx.Post(s.PlanTicks))
 	r.Post(api.Path("opsVersions"), httpx.Post(s.Versions))
 	r.Post(api.Path("opsVersion"), httpx.Post(s.Version))
 }

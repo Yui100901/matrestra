@@ -11,6 +11,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	iamhttp "github.com/Yui100901/matrestra/internal/modules/iam/http"
+	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
 	nodeshttp "github.com/Yui100901/matrestra/internal/modules/nodes/http"
 	opshttp "github.com/Yui100901/matrestra/internal/modules/ops/http"
 )
@@ -63,4 +64,41 @@ func TestOpsWorkflowConsole(t *testing.T) {
 	if after.Summary != before.Summary || len(h.calls) != 3 {
 		t.Fatal("unexpected dispatch", after.Summary)
 	}
+	// Produce both a skipped tick and a real run. Replace its only target
+	// before revoking that target, leaving the revised plan visible.
+	h.fail, h.unknown = "", ""
+	h.now = h.now.Truncate(time.Minute).Add(time.Minute)
+	d = api.OpsDefinition{Name: "旧范围定时方案", Kind: "command", Command: "uptime", Threshold: 1,
+		Nodes: h.servers[:1], Batches: []int{1}, Cron: "* * * * *", Zone: "UTC", Missed: "skip"}
+	applyOps(t, h.svc, h.actor, api.OpsChange{Action: "save", Definition: d})
+	h.worker.Cycle(t.Context())
+	h.now = h.now.Add(2 * time.Minute)
+	h.advanceSchedule(t)
+	list := h.advanceSchedule(t)
+	if len(list.Ticks) != 2 || list.Ticks[0].RunID == "" || list.Ticks[1].Status != "missed" {
+		t.Fatal("missing old ticks", list.Ticks)
+	}
+	d = h.plan(t)
+	d.Name, d.Nodes = "换版后的方案", h.servers[1:2]
+	applyOps(t, h.svc, h.actor, api.OpsChange{Action: "save", Definition: d})
+	check := func(stage string) {
+		t.Helper()
+		cmd := exec.CommandContext(ctx, "node", "tests/ops-ticks.mjs")
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "TEST_OPS_URL="+srv.URL, "TEST_OPS_LOGIN="+operatorProof().Password,
+			"TEST_OPS_RUN="+list.Ticks[0].RunID, "TEST_OPS_PLAN="+d.ID, "TEST_OPS_PHASE="+stage)
+		if data, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("console %s %s: %v\n%s", tag, stage, err, data)
+		}
+	}
+	check("visible")
+	me, err := h.s.Me(h.actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := h.s.Withdraw(h.admin, withdraw(h.binding)); err != nil {
+		t.Fatal(err)
+	}
+	h.bind(t, me.Member, h.create(t, "new-scope", "ops.read", "nodes.read"), nodes.Scope(api.Node{ID: d.Nodes[0], Kind: "server"}))
+	check("restricted")
 }
