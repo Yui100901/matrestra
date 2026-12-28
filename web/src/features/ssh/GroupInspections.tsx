@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, InputNumber, Modal, Select, Tag } from 'antd'
 import type { Client } from '../../api/client'
-import type { NodeGroup, SSHGroupInspection, SSHGroupInspectionRequest, SSHGroupReport, SSHInspectionSnapshot, SSHMetrics, SSHServerSample } from '../../api/generated'
+import type { NodeGroup, SSHGroupInspection, SSHGroupInspectionRequest, SSHGroupReport, SSHMetrics, SSHServerSample } from '../../api/generated'
 import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
 import { Panel } from '../../ui'
-import { differences, facts, fieldNames } from './Inspections'
+import { facts, fieldNames } from './inspectionFacts'
+import GroupInspectionReport from './GroupInspectionReport'
 import { bytes } from './ServerInfo'
 import s from '../../patterns/Fields.module.css'
 
@@ -67,20 +68,11 @@ function GroupEditor({ client, state, report, rows, close, done }: {
   </Modal>
 }
 
-function groupRow(report: SSHGroupReport, state: SSHGroupInspection, id: string): SSHInspectionSnapshot | undefined {
-  const item = report.items.find(v => v.serverId === id)
-  if (!item) return
-  const baseline = state.baselines.find(v => v.version === report.version)
-  return { id: report.id, scheduled: report.scheduled, createdAt: report.createdAt,
-    collection: item.collection, sample: item.sample, baselineId: baseline?.reportId, baseline: baseline?.sample, baselineFields: baseline?.fields }
-}
-
 export default function GroupInspections({ client, rows, group, refresh }: Props) {
   const { busy, error, run } = useAction()
   const [editing, edit] = useState<{ state: SSHGroupInspection; report?: SSHGroupReport }>()
   const [selected, show] = useState('')
   const [progress, update] = useState(0)
-  const [changed, filter] = useState(false)
   const name = (id: string) => rows.find(v => v.id === id)?.name ?? id
   const query = { groupId: group.id, groupRevision: group.revision }
   const view = useQuery(client, 'sshGroupInspection', { ...query, action: 'view' }, true,
@@ -136,25 +128,11 @@ export default function GroupInspections({ client, rows, group, refresh }: Props
             <Select aria-label="分组盘点报告" className={s.grow} value={report.id} onChange={show}
               options={state.reports.map(v => ({ value: v.id, label: time(v.createdAt) + (v.scheduled ? ' · 定时' : ' · 手动') +
                 (state.baselines.some(b => b.version === v.version) ? ' · 基线 v' + v.version : ' · 当时未设基线') }))} />
-            <Checkbox checked={changed} onChange={e => filter(e.target.checked)}>仅偏离和未知项</Checkbox>
             {state.canManage && state.version === report.version && report.items.some(v => v.sample) &&
               <Button onClick={() => edit({ state, report })}>{current ? '更新分组基线' : '建立分组基线'}</Button>}
           </div>
-          {report.items.map(item => {
-            const history = state.reports.slice(state.reports.indexOf(report)).map(r => groupRow(r, state, item.serverId))
-              .filter((v): v is SSHInspectionSnapshot => !!v)
-            const fields = differences(history[0]!, history.slice(1))
-            return <details key={item.serverId}>
-              <summary>{name(item.serverId)} · {item.sample ? fields.filter(v => v.drift).length + ' 项偏离' : '无有效样本'} · {time(item.collection.attemptedAt)}</summary>
-              {fields.filter(v => !changed || v.drift || v.unknown).map(v => <div key={v.key} className={s.row}>
-                <div className={s.grow}>{v.key} · {v.value}
-                  <div className={s.muted}>上次 {v.previous} · 基线 {v.baseline}</div>
-                </div>
-                {v.drift && <Tag color="red">偏离</Tag>}
-                {v.unknown && <Tag>未知</Tag>}
-              </div>)}
-            </details>
-          })}
+          <GroupInspectionReport key={report.id} client={client} group={group} state={state} rows={rows}
+            reportId={report.id} refresh={view.reload} />
         </> : <span className={s.muted}>整组盘点会保留最近 12 份分组报告，供确认配置基线和查看偏离。</span>}
       </>}
       {editing && editing.state === state && state.canManage && <GroupEditor {...editing} client={client} rows={rows} close={() => edit(undefined)}

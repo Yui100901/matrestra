@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Modal, Select, Tag } from 'antd'
-import type { SSHInspectionRequest, SSHInspectionSnapshot, SSHMetrics, SSHServerSample } from '../../api/generated'
+import type { SSHInspectionRequest, SSHInspectionSnapshot, SSHMetrics } from '../../api/generated'
 import type { Client } from '../../api/client'
 import { useAction } from '../../patterns/useAction'
 import { PageLink } from '../../patterns/Navigation'
 import { Panel } from '../../ui'
 import { bytes } from './ServerInfo'
+import { compareFacts, displayFact, fieldNames } from './inspectionFacts'
 import MaintenanceEditor from './MaintenanceEditor'
 import s from '../../patterns/Fields.module.css'
 
@@ -14,50 +15,11 @@ type Props = { client: Client; rows: Row[]; refresh: () => void; referenceId?: s
 type Dialog = { action: string; rows: Row[]; title: string; snapshotId?: string }
 const time = (n?: number) => n ? new Date(n).toLocaleString() : '未知'
 const status: Record<string, string> = { running: '采集中', ready: '采样完成', partial: '部分缺失', timeout: '超时', unreachable: '连接失败', authentication_failed: '认证失败' }
-export const fieldNames: Record<string, string> = { system: '系统', kernel: '内核', arch: '架构', cpuModel: '处理器', cpus: '核数', memoryBytes: '内存',
-  swapBytes: '交换空间', cgroup: 'cgroup', docker: 'Docker 软件包', compose: 'Compose 软件包', disks: '挂载容量' }
-const approved = (key: string, fields?: string[]) => !fields?.length || fields.some(v => v === 'disks' ? key.startsWith('挂载 ') : key === fieldNames[v])
-
-export function facts(sample?: SSHServerSample | null): Record<string, string | undefined> {
-  return {
-    系统: sample?.system, 内核: sample?.kernel, 架构: sample?.arch, 处理器: sample?.cpuModel,
-    核数: sample?.cpus?.toString(), 内存: sample?.memoryBytes?.toString(),
-    交换空间: sample?.swapBytes?.toString(), cgroup: sample?.cgroup, 'Docker 软件包': sample?.docker, 'Compose 软件包': sample?.compose,
-    ...Object.fromEntries((sample?.disks ?? []).map(d => ['挂载 ' + d.mount, d.totalBytes.toString()])),
-  }
-}
-
 export function differences(current: SSHInspectionSnapshot, earlier: SSHInspectionSnapshot[], reference?: SSHInspectionSnapshot) {
-  const value = facts(current.sample), prior = facts(), expected = current.baseline ?? reference?.sample
-  const baseline = facts(expected)
-  const driftSince: Record<string, number> = {}
-  const known = new Set<string>()
-  const history = earlier.map(row => ({ row, fields: facts(row.sample) }))
-  for (const { row, fields } of history) {
-    if (!row.sample) continue
-    // A partial reading for one fact cannot erase an earlier valid value.
-    for (const [key, text] of Object.entries(fields)) {
-      if (text && !prior[key]) prior[key] = text
-    }
-  }
-  if (current.baselineId) for (const { row, fields } of history) {
-    if (row.baselineId !== current.baselineId) break
-    if (!row.sample) continue
-    const priorBaseline = facts(row.baseline)
-    for (const [key, text] of Object.entries(fields)) {
-      if (!text || known.has(key)) continue
-      if (!approved(key, row.baselineFields) || priorBaseline[key] !== baseline[key] || text === baseline[key]) known.add(key)
-      else driftSince[key] = row.collection.sampledAt ?? row.createdAt
-    }
-  }
-  const format = (k: string, text?: string) => text == null ? '未知' : k === '内存' || k === '交换空间' || k.startsWith('挂载 ') ? bytes(Number(text)) : text
-  return [...new Set([...Object.keys(value), ...Object.keys(prior), ...Object.keys(baseline)])].map(k => ({
-    key: k, value: format(k, value[k]), previous: format(k, prior[k]), baseline: approved(k, current.baselineFields) ? format(k, baseline[k]) : '未纳入',
-    unknown: approved(k, current.baselineFields) && (!value[k] || !!expected && !baseline[k]),
-    drift: approved(k, current.baselineFields) && !!value[k] && !!baseline[k] && value[k] !== baseline[k],
-    since: current.baselineId && approved(k, current.baselineFields) && !!value[k] && !!baseline[k] && value[k] !== baseline[k]
-      ? driftSince[k] ?? current.collection.sampledAt ?? current.createdAt : undefined,
-    changed: !!value[k] && !!prior[k] && value[k] !== prior[k],
+  return compareFacts(current, earlier, reference).map(v => ({
+    key: v.key, value: displayFact(v.key, v.actual, bytes), previous: displayFact(v.key, v.previous, bytes),
+    baseline: v.included ? displayFact(v.key, v.expected, bytes) : '未纳入',
+    unknown: v.unknown, drift: v.drift, since: v.since, changed: v.changed,
   }))
 }
 
