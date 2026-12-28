@@ -28,8 +28,8 @@ import Rules from './Rules'
 import RelatedLogs from '../../patterns/RelatedLogs'
 import s from '../../patterns/Fields.module.css'
 
-export default function Runs({ context: { client }, base, close, tab }: {
-  context: Context; base: GraphRecord; close: () => void; tab?: string
+export default function Runs({ context: { client }, base, close, tab, compareVersion }: {
+  context: Context; base: GraphRecord; close: () => void; tab?: string; compareVersion?: (version: number) => void
 }) {
   const { params } = useNavigation()
   const project = useContext(ProjectScope)
@@ -283,6 +283,9 @@ export default function Runs({ context: { client }, base, close, tab }: {
         <div className={s.grow}><strong>v{v.version} · {v.name}</strong> · 草稿修订 {v.revision} · {new Date(v.publishedAt).toLocaleString()}
           <div>版本摘要 <CopyableID value={v.digest} label="复制版本摘要" /></div>
         </div>
+        {compareVersion && !pinned && <Button disabled={busy || editing || changed} onClick={() => compareVersion(v.version)}>
+          {base.canRestore ? '比较与恢复' : '比较版本'} v{v.version}
+        </Button>}
       </div>) },
     ]} />
     {current && version && <Review open={confirm} title="核对手动运行" action="确认启动" disabled={busy || blocked}

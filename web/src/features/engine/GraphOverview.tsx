@@ -12,6 +12,8 @@ import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { runStatus } from '../../patterns/runStatus'
 import Runs from './Runs'
 import Compare from './Compare'
+import RestoreVersion, { useRestoration } from './RestoreVersion'
+import { sameDraft } from './versionRestore'
 import s from '../../patterns/Fields.module.css'
 
 type Props = { context: Context; graph: GraphRecord }
@@ -36,21 +38,37 @@ function Rename({ context, graph, close, saved }: Props & { close: () => void; s
   </EditorModal>
 }
 
-export function Versions({ context: { client }, graph, initial }: Props & { initial: number }) {
-  const [left, from] = useState(initial ? Math.max(0, initial - 1) : graph.latest)
+export function Versions({ context: { client }, graph, initial, baseline, flow }: Props & {
+  initial: number; baseline?: number; flow: ReturnType<typeof useRestoration>
+}) {
+  const [left, from] = useState(baseline ?? (initial ? Math.max(0, initial - 1) : graph.latest))
   const [right, to] = useState(initial)
+  const [review, check] = useState(false)
   const previous = useQuery(client, 'graphVersion', { id: graph.id, version: left }, left > 0)
   const target = useQuery(client, 'graphVersion', { id: graph.id, version: right }, right > 0)
   const versions = graph.versions.map(v => ({ value: v.version, label: 'v' + v.version + ' · 修订 ' + v.revision + ' · ' + v.name }))
   const error = previous.error || target.error
+  const source = right ? target.data : previous.data
+  const version = source?.release.version
+  const identical = source && sameDraft(source.plan.draft, graph.draft)
+  if (review && source) return <RestoreVersion client={client} source={source} graph={graph} close={() => check(false)} flow={flow} />
   return <Panel title="版本比较">
     <div className={s.stack}>
+      {flow.result?.id === graph.id && flow.result.revision === graph.revision && <Alert type="success"
+        title={'已将 v' + flow.result.version + ' 恢复到草稿修订 ' + graph.revision + '，发布版仍为 v' + graph.latest}
+        description="没有启动运行。请打开草稿核对配置。" />}
       <div className={s.fields}>
         <label className={s.field}>对照版本<Select aria-label="对照版本" value={left} onChange={from}
           options={[{ value: 0, label: '空白起点' }, ...versions]} /></label>
         <label className={s.field}>目标版本<Select aria-label="目标版本" value={right} onChange={to}
           options={[{ value: 0, label: '当前草稿 · 修订 ' + graph.revision }, ...versions]} /></label>
       </div>
+      {graph.canRestore && source && !error && (identical
+        ? <span className={s.muted}>v{version} 与当前草稿配置一致，无需恢复。</span>
+        : source.available ? <div className={s.actions}>
+          <Button onClick={() => check(true)}>恢复 v{version} 到草稿</Button>
+          <span className={s.muted}>先比较将替换的内容，确认后再写入新修订。</span>
+        </div> : <Alert type="warning" title="该版本的步骤或摘要不可用，无法恢复。" />)}
       {error ? <Alert type="error" title={error} action={<Button onClick={() => {
         if (previous.error) previous.reload()
         if (target.error) target.reload()
@@ -63,6 +81,7 @@ export function Versions({ context: { client }, graph, initial }: Props & { init
 export default function GraphOverview({ context, id }: { context: Context; id: string }) {
   const { params, hasReturn, replaceQuery } = useNavigation()
   const detail = useQuery(context.client, 'graphDetail', { id, version: 0 })
+  const flow = useRestoration(detail.reload)
   const history = useQuery(context.client, 'graphHistory', { id, version: 0 }, !!detail.data?.latest)
   const [rename, show] = useState(false)
   const [panel, open] = useState(params.has('rule') ? 'rules' : params.has('run') ? 'runs' : '')
@@ -115,7 +134,7 @@ export default function GraphOverview({ context, id }: { context: Context; id: s
         </> : <span className={s.muted}>首次发布后可查看发布历史、运行记录和触发规则。</span>}
       </div>
     </Panel>
-    {compare != null && <Versions key={compare} {...props} initial={compare} />}
+    {compare != null && <Versions key={compare} {...props} initial={compare} flow={flow} />}
     {latest && <Panel title="发布版本">
       {graph.versions.map(v => <div className={s.row} key={v.version}>
         <div className={s.grow}>
@@ -128,6 +147,7 @@ export default function GraphOverview({ context, id }: { context: Context; id: s
       </div>)}
     </Panel>}
     {rename && <Rename {...props} close={() => show(false)} saved={() => { show(false); detail.reload() }} />}
-    {panel && <Runs context={context} base={graph} close={close} tab={panel} />}
+    {panel && <Runs context={context} base={graph} close={close} tab={panel}
+      compareVersion={version => { close(); select(version) }} />}
   </div>
 }

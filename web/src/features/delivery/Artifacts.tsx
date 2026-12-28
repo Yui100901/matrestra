@@ -1,5 +1,6 @@
 import { useNavigation } from '../../patterns/Navigation'
 import { ProjectLink } from './ProjectLink'
+import { excludedWorkspace, WorkspaceArchive } from './WorkspaceArchive'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Popconfirm, Tag } from 'antd'
 import ArtifactRetention from './ArtifactRetention'
@@ -96,7 +97,9 @@ export default function Artifacts({ client, project, id }: { client: Client, pro
     </Panel>
     {selected && <Panel title={selected.product.name + ' · 验证记录'}>
       <div className={s.stack}>
-        <Alert type={selected.valid ? 'success' : 'error'} title={selected.valid ? '原件与登记摘要一致' : '原件异常，已阻止部署和清理'} />
+        <Alert type={selected.valid ? 'success' : 'error'} title={selected.valid ? '原件与登记摘要一致' :
+          selected.invalidReason === 'workspace_excluded' ? excludedWorkspace : '原件异常，已阻止部署和清理'} />
+        <WorkspaceArchive artifact={selected} rearchive={!selected.valid} />
         <div className={s.note}>
           <div className={s.code}>位置 {selected.location} · {selected.product.path} · {selected.entries} 项</div>
           <div>运行 <CopyableID value={selected.runId} label="复制运行编号" /> · 构建 <CopyableID value={selected.buildId} label="复制构建编号" /></div>

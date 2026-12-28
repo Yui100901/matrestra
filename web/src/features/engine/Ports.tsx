@@ -61,7 +61,11 @@ export function Ports({ label, ports, set, entry }: {
       {entry && !SettingBinding && p.setting && <span>配置引用不可用，无法发布此参数。</span>}
       {entry && !p.setting && <>
         <Checkbox checked={p.default != null} onChange={e => change({ ...p, default: e.target.checked ? first(p) : undefined })}>设置默认值</Checkbox>
-        {p.default != null && <Value port={p} label={label + i + '默认值'} value={p.default} set={v => change({ ...p, default: v })} />}
+        {p.default != null && (project && p.kind === 'repository'
+          ? project.renderResource(p, p.default || undefined, value => change({ ...p, default: value ?? '' }), false)
+          : <Value port={p} label={label + i + '默认值'} value={p.default} set={v => change({ ...p, default: v })} />)}
+        {p.kind === 'repository' && project?.addRepository && <Button size="small"
+          onClick={() => project.addRepository?.(value => change({ ...p, default: value }))}>添加项目仓库并设置默认提交</Button>}
         <label className={s.field}>可覆盖来源<Select aria-label={label + i + '覆盖来源'} mode="multiple" options={named(channels)}
           placeholder="沿用入口允许来源" value={p.overrides ?? []} onChange={overrides => change({ ...p, overrides })} /></label>
       </>}
@@ -162,6 +166,7 @@ export function Bindings({ client, n, ports, nodes, catalog, update }: {
           </>}
           <div className={s.actions}>
             {build ? project.renderProfile?.(profile, value => set({ name: p.name, value })) :
+              project.addService ? <Button size="small" onClick={() => project.addService?.(v => set({ name: p.name, value: pin(v) }))}>添加项目服务</Button> :
               <a href={'/console/projects?tab=delivery&project=' + encodeURIComponent(project.id) + '&panel=services'}
                 target="_blank" rel="noopener noreferrer">在新标签页管理部署服务</a>}
             <Button size="small" onClick={project.refresh}>刷新项目资源</Button>
@@ -187,6 +192,9 @@ export function Bindings({ client, n, ports, nodes, catalog, update }: {
           {!portName(binding?.port) && <span>请输入以小写字母开头的产物名称，可含数字和下划线。</span>}</label>}
         {binding?.value != null && (project?.renderResource(p, binding.value || undefined, value => set({ name: p.name, value: value || '' }), false, image, undefined, directory)
           || <Value port={p} label={'固定值 ' + p.name} value={binding.value} set={value => set({ name: p.name, value })} />)}
+        {project?.addRepository && n.type === 'delivery.shell' && p.name === 'repository' && !binding?.from &&
+          !inputs.some(i => i.name === 'workspace') && <Button size="small"
+            onClick={() => project.addRepository?.(value => set({ name: p.name, value }))}>添加项目仓库并固定提交</Button>}
       </div>
     })}
     {inputs.map((v, i) => !ports.some(p => p.name === v.name) && <div className={s.row} key={i}>

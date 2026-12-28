@@ -36,7 +36,7 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("migrationApply"), httpx.Post(s.ApplyMigration))
 	r.Post(api.Path("deliveryProductDefinitions"), httpx.Post(s.ProductDefinitions))
 	r.Post(api.Path("deliveryProductApply"), httpx.Post(s.ApplyProductDefinition))
-	r.Post(api.Path("projectServiceApply"), httpx.Post(s.ApplyProjectService))
+	r.Post(api.Path("projectServiceApply"), httpx.Post(s.SaveProjectService))
 	r.Post(api.Path("deployTargets"), httpx.Post(s.TargetList))
 	r.Post(api.Path("deliveryPortal"), httpx.Post(s.Portal))
 	r.Post(api.Path("deliveryFavorite"), httpx.Post(s.Favorite))

@@ -59,6 +59,9 @@ func (s *Service) readOriginal(ctx context.Context, tx *sql.Tx, space string, re
 		v.Meta.CreatedAt != at || v.Meta.Location != "delivery/"+ref.ID || !domain.Products([]api.BuildProduct{v.Meta.Product}) {
 		return original{}, access.ErrConflict
 	}
+	if _, err := domain.WorkspacePaths([]api.BuildProduct{v.Meta.Product}, v.Meta.ExcludePaths); err != nil {
+		return original{}, access.ErrConflict
+	}
 	if blob.Inline(data) {
 		if json.Unmarshal(data, &v.Content) != nil || !v.Content.Matches(v.Meta) {
 			return original{Meta: v.Meta}, access.ErrConflict
@@ -160,7 +163,14 @@ func (s *Service) Verify(ctx context.Context, in api.ArtifactRef) (api.ArtifactE
 	if err != nil {
 		return api.ArtifactEntry{}, err
 	}
-	valid := usable && first.check(ctx, s, actor.Space, nil) == nil
+	valid := false
+	if usable {
+		err := first.check(ctx, s, actor.Space, nil)
+		valid = err == nil
+		if errors.Is(err, domain.ErrWorkspaceExcluded) {
+			out.InvalidReason = "workspace_excluded"
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return api.ArtifactEntry{}, err
 	}

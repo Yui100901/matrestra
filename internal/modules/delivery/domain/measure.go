@@ -31,6 +31,27 @@ func Inspect(r io.Reader, kind string, sink io.Writer) (Measurement, error) {
 	return inspect(r, kind, sink, nil)
 }
 
+// InspectProduct validates the transferred bytes, never a second filtered
+// view. Receiving even one excluded entry invalidates the whole workspace.
+func InspectProduct(r io.Reader, product api.BuildProduct, exclude []string, dst io.Writer) (Measurement, error) {
+	filter, err := WorkspacePaths([]api.BuildProduct{product}, exclude)
+	if err != nil {
+		return Measurement{}, err
+	}
+	if filter == nil {
+		return Inspect(r, product.Kind, dst)
+	}
+	if dst != nil {
+		return Measurement{}, ErrFrame
+	}
+	return InspectDirectory(r, func(e Entry, _ io.Reader) error {
+		if filter.Excludes(e.Path) {
+			return ErrWorkspaceExcluded
+		}
+		return nil
+	})
+}
+
 // InspectDirectory authenticates the complete tree, including entries the
 // visitor chooses to skip. Consumers must wait for a successful result and
 // verify the measurement before publishing any data derived from the tree.

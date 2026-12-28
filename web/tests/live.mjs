@@ -93,7 +93,7 @@ export async function choose(page, name, value, search = value) {
 }
 
 export async function noOverflow(page) {
-  const issues = await page.evaluate(() => {
+  const measure = () => page.evaluate(() => {
     const problems = []
     if (document.documentElement.scrollWidth > innerWidth) problems.push('page')
     for (const el of document.querySelectorAll('section, [role=dialog], main, header')) {
@@ -101,6 +101,15 @@ export async function noOverflow(page) {
     }
     return problems
   })
+  // Chromium can acknowledge a viewport change before ResizeObserver, menus
+  // and the React layout commit settle. Only resample a failed measurement.
+  // A persistent overflow still reports the exact elements that overflowed.
+  const deadline = Date.now() + 2500
+  let issues = await measure()
+  while (issues.length && Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 50))
+    issues = await measure()
+  }
   assert.deepEqual(issues, [])
 }
 
