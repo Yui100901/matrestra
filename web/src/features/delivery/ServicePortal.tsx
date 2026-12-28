@@ -7,12 +7,13 @@ import { Panel } from '../../ui'
 import { useQuery } from '../../patterns/useQuery'
 import { useAction } from '../../patterns/useAction'
 import { PageLink } from '../../patterns/Navigation'
+import AddressShortcut, { useReadings, type Readings } from './AddressShortcut'
 import s from '../../patterns/Fields.module.css'
 import css from './Delivery.module.css'
 
 const empty: PortalQuery = { projectId:'', tag:'', search:'', favorites:false, offset:0 }
 
-function Shortcut({ item, toggle, busy }: { item:PortalService; toggle:()=>void; busy:boolean }) {
+function Shortcut({ item, toggle, busy, readings }: { item:PortalService; toggle:()=>void; busy:boolean; readings?: Readings }) {
   const title = (item.favorite ? '取消收藏' : '收藏') + '「' + item.name + '」'
   return <article className={css.service} aria-label={item.projectName + ' · ' + item.name}>
     <div className={s.actions}>
@@ -24,11 +25,8 @@ function Shortcut({ item, toggle, busy }: { item:PortalService; toggle:()=>void;
       <PageLink to="projects" params={{ project:item.projectId, tab:'delivery', panel:'services', focusService:item.service }} label={item.projectName} />
       {item.tags.map(tag => <Tag key={tag}>{tag}</Tag>)}
     </div>
-    <div className={css.shortcuts}>{item.addresses.map(a => {
-      const url = URL.parse(a.url)
-      return url && !url.username && !url.password && ['http:','https:'].includes(url.protocol) ?
-        <a key={a.url} title={url.href} href={url.href} target="_blank" rel="noopener noreferrer">{a.name} ↗</a> : null
-    })}</div>
+    <div className={css.shortcuts}>{item.addresses.map(a =>
+      <AddressShortcut key={a.url} item={a} readings={readings} />)}</div>
   </article>
 }
 
@@ -40,6 +38,7 @@ export default function ServicePortal({ client, accessCheck }: Context) {
   const size = starsOnly ? 6 : 12
   const list = useQuery(client,'deliveryPortal',{ ...query, favorites:starsOnly },true,String(accessCheck)+'/'+refresh)
   const { data, error, reload } = list
+  const readings = useReadings(client, String(accessCheck), data?.items)
   const { run, busy, error:changeError, clear } = useAction()
   const filter = (patch:Partial<PortalQuery>) => { clear(); set(q => ({...q, ...patch, offset:0})) }
   const toggle = (v:PortalService) => run(async () => {
@@ -78,7 +77,7 @@ export default function ServicePortal({ client, accessCheck }: Context) {
       {error && <Alert type="warning" title={error} action={<Button size="small" onClick={reload}>重试</Button>} />}
       {data && !data.total && <span className={s.muted}>{starsOnly ? '暂无匹配的收藏，在服务卡片上点击星标即可收藏。' : '没有匹配的服务。'}</span>}
       {data && <div className={css.cards}>
-        {data.items.map(v => <Shortcut item={v} busy={busy} toggle={() => void toggle(v)} key={v.projectId + '/' + v.service} />)}
+        {data.items.map(v => <Shortcut item={v} readings={readings.matches} busy={busy} toggle={() => void toggle(v)} key={v.projectId + '/' + v.service} />)}
       </div>}
       {data && data.total > size && <Pagination size="small" simple total={data.total} pageSize={size} current={1+query.offset/size}
         onChange={page => set(q => ({ ...q, offset:(page-1)*size }))} showSizeChanger={false} />}

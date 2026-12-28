@@ -4,9 +4,11 @@ import (
 	"context"
 	"crypto/x509"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -105,6 +107,38 @@ func TestServiceMonitoringLifecycle(t *testing.T) {
 	}
 	d := run()
 	directory("unhealthy", 0, true) // The first failure is below threshold.
+	t.Run("project address batch", func(t *testing.T) {
+		q := api.ServiceAddressFilter{Targets: []string{good.URL, "https://unmatched.example", bad.URL}}
+		before := hits.Load()
+		page, err := s.Matches(reader, q)
+		if err != nil || len(page.Items) != 1 || len(page.Items[0].Locations) != 2 {
+			t.Fatal("matches", page, err)
+		}
+		locations := page.Items[0].Locations
+		if locations[0].MatchIndex == nil || *locations[0].MatchIndex != 2 || locations[0].Health != "unhealthy" ||
+			locations[1].MatchIndex == nil || *locations[1].MatchIndex != 0 || locations[1].Health != "healthy" {
+			t.Fatal("request order", locations)
+		}
+		raw, err := json.Marshal(page)
+		if err != nil || strings.Contains(string(raw), good.URL) || strings.Contains(string(raw), bad.URL) || hits.Load() != before {
+			t.Fatal("private URL or extra probe", err)
+		}
+		q.Targets = q.Targets[:1]
+		if p, err := s.Matches(reader, q); err != nil || len(p.Items) != 1 || len(p.Items[0].Locations) != 1 || p.Items[0].Health != "healthy" {
+			t.Fatal("unmatched locations", p, err)
+		}
+		if p, err := s.Matches(h.admin, q); !errors.Is(err, access.ErrDenied) || len(p.Items) > 0 {
+			t.Fatal("unauthorized", p, err)
+		}
+		if p, err := s.Matches(reader, api.ServiceAddressFilter{Target: good.URL}); err != nil || len(p.Items) != 1 || len(p.Items[0].Locations) != 1 || p.Items[0].Locations[0].MatchIndex != nil {
+			t.Fatal("single address", p, err)
+		}
+		for _, bad := range []api.ServiceAddressFilter{{}, {Target: good.URL, Targets: q.Targets}, {Targets: []string{"file:///tmp"}}, {Targets: []string{good.URL, good.URL}}, {Targets: make([]string, 129)}} {
+			if _, err := s.Matches(reader, bad); !errors.Is(err, access.ErrInvalid) {
+				t.Fatal("invalid matches", bad, err)
+			}
+		}
+	})
 	if d.Latest[0].Cause != "status" || d.Latest[1].ExpiresAt == 0 || d.Latest[1].Cause != "" || d.Incidents[0].State != "pending" {
 		t.Fatal(d.Latest, d.Incidents)
 	}

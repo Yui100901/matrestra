@@ -113,14 +113,17 @@ type ServiceEvent struct {
 	Muted      bool   `json:"muted"`
 }
 type ServiceAddressFilter struct {
-	Target string `json:"target"`
+	Target  string   `json:"target,omitempty"`
+	Targets []string `json:"targets,omitempty"`
 }
 type ServiceAddressSummary struct {
-	ID     string              `json:"id"`
-	Label  string              `json:"label"`
-	Source string              `json:"source"`
-	Health string              `json:"health"`
-	Latest *ServiceObservation `json:"latest,omitempty"`
+	// Only set for a batch of caller-supplied targets. The URL stays private.
+	MatchIndex *int                `json:"matchIndex,omitempty"`
+	ID         string              `json:"id"`
+	Label      string              `json:"label"`
+	Source     string              `json:"source"`
+	Health     string              `json:"health"`
+	Latest     *ServiceObservation `json:"latest,omitempty"`
 }
 type ServiceSummary struct {
 	ID              string                  `json:"id"`
