@@ -4601,6 +4601,32 @@ export interface ModuleStatus {
   settings: Array<string>;
   checks?: Array<ModuleCheck>;
 }
+export interface InstanceBackup {
+  id: string;
+  createdAt: number;
+  bytes: number;
+  files: number;
+  modules: number;
+}
+export interface InstanceBackups {
+  items: Array<InstanceBackup>;
+  skipped: number;
+}
+export interface InstanceBackupReview {
+  operation: string;
+  id?: string;
+  proof: Proof;
+}
+export interface InstanceBackupCreate {
+  ticket: string;
+}
+export interface InstanceBackupRef {
+  id: string;
+}
+export interface InstanceBackupDownload {
+  id: string;
+  ticket: string;
+}
 export interface ModuleConfiguration {
   code: string;
   count?: number | null;
@@ -5459,6 +5485,11 @@ export interface Requests {
   health: undefined;
   ready: undefined;
   modules: undefined;
+  instanceBackups: undefined;
+  instanceBackupReview: InstanceBackupReview;
+  instanceBackupCreate: InstanceBackupCreate;
+  instanceBackupVerify: InstanceBackupRef;
+  instanceBackupDownload: InstanceBackupDownload;
   previewModule: ModulePreview;
   applyModule: ModuleConfirm;
   setup: undefined;
@@ -5849,6 +5880,11 @@ export interface Responses {
   health: Health;
   ready: Health;
   modules: Array<ModuleStatus>;
+  instanceBackups: InstanceBackups;
+  instanceBackupReview: Ticket;
+  instanceBackupCreate: InstanceBackup;
+  instanceBackupVerify: InstanceBackup;
+  instanceBackupDownload: Blob;
   previewModule: ModuleImpact;
   applyModule: ModuleState;
   setup: SetupStatus;
@@ -6239,6 +6275,11 @@ export const endpoints = {
   health: { method: "GET", path: "/healthz" }, // Health
   ready: { method: "GET", path: "/readyz" }, // Health
   modules: { method: "GET", path: "/api/v1/modules" }, // Array<ModuleStatus>
+  instanceBackups: { method: "GET", path: "/api/v1/instance/backups" }, // InstanceBackups
+  instanceBackupReview: { method: "POST", path: "/api/v1/instance/backups/review" }, // Ticket
+  instanceBackupCreate: { method: "POST", path: "/api/v1/instance/backups/create" }, // InstanceBackup
+  instanceBackupVerify: { method: "POST", path: "/api/v1/instance/backups/verify" }, // InstanceBackup
+  instanceBackupDownload: { method: "POST", path: "/api/v1/instance/backups/download" }, // Blob
   previewModule: { method: "POST", path: "/api/v1/modules/{id}/preview" }, // ModuleImpact
   applyModule: { method: "POST", path: "/api/v1/modules/apply" }, // ModuleState
   setup: { method: "GET", path: "/api/v1/setup" }, // SetupStatus

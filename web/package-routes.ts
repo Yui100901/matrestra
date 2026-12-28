@@ -36,7 +36,7 @@ const owners = new Map<string, string>([
   ['projects', 'projects'], ['ssh', 'ssh'], ['services', 'services'], ['logs', 'logs'], ['ops', 'ops'], ['delivery', 'delivery'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['mqtt', 'mqtt'], ['telemetry', 'telemetry'], ['events', 'events'], ['notices', 'notices'], ['actions', 'actions'], ['batches', 'batches'], ['scenes', 'scenes'], ['clients', 'clients'], ['vault', 'vault'],
   ['products', 'products'], ['licenses', 'licenses'], ['objects', 'notes'],
   ['iam', 'iam'], ['login', 'iam'], ['logout', 'iam'], ['me', 'iam'],
-  ['setup', 'iam'], ['spaces', 'iam'], ['modules', 'platform'], ['resources', 'platform'],
+  ['setup', 'iam'], ['spaces', 'iam'], ['modules', 'platform'], ['resources', 'platform'], ['instance', 'platform'],
 ])
 
 export function routesFor(mode: string) {

@@ -284,7 +284,7 @@ func (b *InstanceBackups) capture(ctx context.Context, tmp string, key []byte, r
 			return err
 		}
 		if err := validate(f); err != nil {
-			return err
+			return errors.Join(ErrSnapshot, err)
 		}
 		m.Digests[relative] = hex.EncodeToString(h.Sum(nil))
 		row.Bytes += size

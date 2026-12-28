@@ -654,6 +654,12 @@
 | web/src/features/delivery/ProjectServices.tsx | targetReview | #507 解绑实例前核对受影响的目标和项目 |
 | web/src/features/devices/MqttSettings.tsx | Password new-password | #513 配置接入密钥，不要求重输登录密码 |
 
+| 文件或函数 | 记号 | 用途及工单 |
+| --- | --- | --- |
+| web/src/features/account/InstanceBackups.tsx | Sensitive instanceBackupReview | 实例备份。安装超级管理员创建全实例副本或下载指定归档前重验身份。清单和隔离校验只读。 |
+| internal/host/instance_backups.go#review | Confirm | 实例备份。核实当前空间会话的安装根身份和模块权限，签发绑定创建操作或下载编号的一次性凭据。 |
+| internal/host/instance_backups.go#run | Consume | 实例备份。开始文件操作前事务内复查身份和凭据、记录审计，发出结果前再次检查会话。 |
+
 ## 更新与复验
 
 1. 在仓库根目录运行 `python3 -B -m unittest discover -s tools -p 'test_reauth.py'`。`tools/check.sh` 中现有的全量 unittest 发现也会执行它。

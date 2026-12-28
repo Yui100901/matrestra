@@ -102,6 +102,10 @@ func TestOnlineCapture(t *testing.T) {
 	if frozen, err := recovered.Frozen(ctx); err != nil || !frozen {
 		t.Fatal("restore not isolated", err)
 	}
+	_, verified, err := b.verified(ctx, id, k)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var count int
 	if err := recovered.Read().QueryRow("SELECT COUNT(*) FROM documents").Scan(&count); err != nil || count != 1 {
 		t.Fatal("inconsistent database", count, err)
@@ -111,6 +115,9 @@ func TestOnlineCapture(t *testing.T) {
 	}
 	if _, err := b.Verify(ctx, id, k); err == nil {
 		t.Fatal("corruption undetected")
+	}
+	if err := writeArchive(ctx, src, tar.NewWriter(io.Discard), verified, k); !errors.Is(err, ErrSnapshot) {
+		t.Fatal("packaged a member changed after verification", err)
 	}
 	if _, err := b.Export(ctx, id, k); err == nil {
 		t.Fatal("released corrupted archive")
