@@ -105,6 +105,9 @@ func (s *Service) reconcile(ctx context.Context, tx *sql.Tx, h api.ContainerHost
 
 func (s *Service) display(ctx context.Context, tx *sql.Tx, a access.Subject, o operation) api.ContainerOperation {
 	v := o.ContainerOperation
+	if v.Dockerfile != nil && !s.canReadDockerfile(ctx, tx, a, o) {
+		v.Dockerfile, v.ArtifactID, v.Digest, v.Bytes = nil, "", "", 0
+	}
 	v.Actions = []string{}
 	if v.State == "review" || v.State == "running" || v.State == "queued" || v.State == "inspecting" {
 		if active, err := s.Bus.ActiveJob(ctx, tx, a.Space, o.Job); err == nil && !active && s.reconcile(ctx, tx, v.Host) == nil {

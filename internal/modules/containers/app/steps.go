@@ -19,6 +19,7 @@ type step struct {
 	policy     Policy
 	artifact   api.Artifact
 	input      engine.Executable
+	directory  domain.BuildDirectory
 	data       []byte
 }
 
@@ -44,6 +45,8 @@ func (s *Service) planStep(ctx context.Context, tx *sql.Tx, t contract.Task, kin
 	o := newOperation(b, t.Job.ID, kind, s.Bus.Now())
 	o.Job, o.RunID, o.State = t.Job.ID, t.Run.ID, "running"
 	switch kind {
+	case "dockerfile":
+		return s.planDockerfile(ctx, tx, t, o, p, args)
 	case "build":
 		id := args["artifact"]
 		o.ArtifactID = id
@@ -223,6 +226,9 @@ func (s *Service) RunStep(ctx context.Context, t contract.Task, kind string) (ap
 	defer clear(d.data)
 	if err != nil {
 		return api.ContainerOperation{State: "failed"}, nil
+	}
+	if kind == "dockerfile" {
+		return s.runDockerfile(ctx, t, d)
 	}
 	guard := s.stepGuard(t, d.op)
 	var ciphertext []byte

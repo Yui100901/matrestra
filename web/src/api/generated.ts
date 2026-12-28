@@ -124,6 +124,14 @@ export interface ContainerHost {
   registry: string;
   registryVersion: number;
 }
+export interface DockerfileReceipt {
+  context: string;
+  dockerfile: string;
+  contextDigest: string;
+  fileDigest: string;
+  entries: number;
+  log: Array<string>;
+}
 export interface ImageTransferReceipt {
   source: ContainerTarget;
   sourceRepository: string;
@@ -163,6 +171,7 @@ export interface ContainerOperation {
   projectId: string;
   id: string;
   revision: number;
+  dockerfile?: DockerfileReceipt | null;
   transfer?: ImageTransferReceipt | null;
   batchId?: string;
   recreation?: ContainerRecreation | null;

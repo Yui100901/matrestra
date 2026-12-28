@@ -70,7 +70,7 @@ func (s *Service) ImageBuildOrigins(ctx context.Context, in api.ImageHistoryQuer
 		}
 		rows, err := tx.QueryContext(ctx, `SELECT snapshot FROM containers_operations
    WHERE space_id=? AND project_id=? AND state='success'
-   AND json_extract(CAST(snapshot AS TEXT),'$.kind')='build'
+   AND json_extract(CAST(snapshot AS TEXT),'$.kind') IN ('build','dockerfile')
    AND json_extract(CAST(snapshot AS TEXT),'$.image')=?
    ORDER BY created_at DESC,id DESC`, a.Space, in.Target.ProjectID, in.Image)
 		if err != nil {
@@ -86,8 +86,12 @@ func (s *Service) ImageBuildOrigins(ctx context.Context, in api.ImageHistoryQuer
 				return err
 			}
 			if json.Unmarshal(raw, &o) != nil || o.Binding.Actor.Space != a.Space || o.ProjectID != in.Target.ProjectID || o.Host.ProjectID != in.Target.ProjectID ||
-				o.Host != o.Binding.Host || o.Image != in.Image || o.State != "success" || o.Kind != "build" {
+				o.Host != o.Binding.Host || o.Image != in.Image || o.State != "success" || o.Kind != "build" && o.Kind != "dockerfile" {
 				return access.ErrConflict
+			}
+			if o.Kind == "dockerfile" && (o.Dockerfile == nil || !domain.Digest(o.Dockerfile.ContextDigest) ||
+				!domain.Digest(o.Dockerfile.FileDigest) || !s.canReadDockerfile(ctx, tx, a, o)) {
+				continue
 			}
 			// Older records without a verifiable artifact remain available through
 			// their original journal, but cannot suggest build parameters.
