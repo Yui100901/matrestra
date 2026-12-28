@@ -16,6 +16,7 @@ type OutputUse struct {
 // including explicit empty values and defaults. Credentials stay references.
 // Job.ID identifies an effect, Job.Generation only identifies its current lease.
 type Task struct {
+	RetryOf            *api.DeployRetryRef
 	Job                work.Job
 	Actor              access.Subject
 	Run                api.GraphRun

@@ -15,6 +15,7 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("serverDockerRecords"), httpx.Post(s.ServerDockerRecords))
 	mountRegistry(r, s)
 	mountArchives(r, s)
+	r.Post(api.Path("imageProductVersions"), httpx.Post(s.ImageProductVersions))
 	r.Post(api.Path("composeFreeze"), httpx.Post(s.FreezeCompose))
 	r.Post(api.Path("composeManifest"), httpx.Post(s.ComposeManifest))
 	r.Post(api.Path("containerList"), httpx.Post(s.List))

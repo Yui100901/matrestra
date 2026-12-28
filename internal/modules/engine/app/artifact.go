@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"slices"
 
 	"github.com/Yui100901/matrestra/internal/modules/engine/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
@@ -15,7 +16,8 @@ func (s *Service) GuardArtifact(ctx context.Context, tx *sql.Tx, t contract.Task
 		return nil
 	}
 	var ruleID string
-	err := tx.QueryRowContext(ctx, "SELECT rule_id FROM engine_triggers WHERE space_id=? AND run_id=? AND reason='started'", t.Actor.Space, t.Run.ID).Scan(&ruleID)
+	var revision int64
+	err := tx.QueryRowContext(ctx, "SELECT rule_id,revision FROM engine_triggers WHERE space_id=? AND run_id=? AND reason='started'", t.Actor.Space, t.Run.ID).Scan(&ruleID, &revision)
 	if err != nil {
 		return checked(err)
 	}
@@ -23,15 +25,25 @@ func (s *Service) GuardArtifact(ctx context.Context, tx *sql.Tx, t contract.Task
 	if err != nil {
 		return err
 	}
-	if r.Spec.Artifact == nil || !r.Enabled {
+	if !r.Enabled || r.Revision != revision || r.Spec.GraphID != t.Run.GraphID || r.Spec.Version != t.Run.Version || r.Spec.Entry != t.Run.Entry {
 		return access.ErrDenied
 	}
 	previous, err := load(ctx, tx, t.Actor.Space, t.Run.Parent)
 	if err != nil {
 		return err
 	}
-	v, ok := previous.State.Artifact(*r.Spec.Artifact)
-	if !ok || v.Value != id || previous.Status != "success" || previous.GraphID != r.Spec.Upstream.ID || previous.Version != r.Spec.Upstream.Version {
+	values, ok := previous.State.MappedArtifacts(r.Spec)
+	if !ok || previous.Status != "success" || previous.GraphID != r.Spec.Upstream.ID || previous.Version != r.Spec.Upstream.Version {
+		return access.ErrDenied
+	}
+	found := false
+	for _, v := range values {
+		if !slices.Contains(t.Parameters, v) {
+			return access.ErrDenied
+		}
+		found = found || v.Value == id
+	}
+	if !found {
 		return access.ErrDenied
 	}
 	return nil

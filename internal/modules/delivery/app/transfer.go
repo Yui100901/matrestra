@@ -42,6 +42,21 @@ func (s *Service) routeGuard(ctx context.Context, tx *sql.Tx, d deployment, t *c
 		if err := s.Graph.GuardArtifact(ctx, tx, *t, d.Artifact.ID); err != nil {
 			return original{}, err
 		}
+		if t.RetryOf != nil || t.Run.Source == "DEPLOY_RETRY" {
+			before, err := s.retryEvidence(ctx, tx, *t, d)
+			if err != nil {
+				return original{}, err
+			}
+			if before.After != d.Before {
+				return original{}, access.ErrConflict
+			}
+			if err = gateAllows(ctx, tx, graphResource(t.Actor.Space, t.Run.GraphID), t.Actor.Space, d.Input.ProjectID, d.Graph); err != nil {
+				return original{}, err
+			}
+			if err = gateAllows(ctx, tx, targetResource(d.Target), t.Actor.Space, d.Input.ProjectID, d.Graph); err != nil {
+				return original{}, err
+			}
+		}
 	}
 	if s.Bus.Now().UnixMilli() >= d.ExpiresAt {
 		return original{}, access.ErrDenied
@@ -260,7 +275,10 @@ func (s *Service) graphPlan(ctx context.Context, tx *sql.Tx, t contract.Task) (d
 }
 
 func (s *Service) AuthorizeDeploy(ctx context.Context, tx *sql.Tx, t contract.Task) error {
-	_, err := s.graphPlan(ctx, tx, t)
+	d, err := s.graphPlan(ctx, tx, t)
+	if err == nil && (t.RetryOf != nil || t.Run.Source == "DEPLOY_RETRY") {
+		_, err = s.retryEvidence(ctx, tx, t, d)
+	}
 	if errors.Is(err, access.ErrInvalid) {
 		return access.ErrDenied
 	}
@@ -273,6 +291,9 @@ func (s *Service) RunDeploy(ctx context.Context, t contract.Task) (api.Deploymen
 	if err := s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		var err error
 		d, err = s.graphPlan(ctx, tx, t)
+		if err == nil && (t.RetryOf != nil || t.Run.Source == "DEPLOY_RETRY") {
+			_, err = s.retryEvidence(ctx, tx, t, d)
+		}
 		return err
 	}); err != nil {
 		return failed, nil

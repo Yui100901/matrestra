@@ -105,6 +105,9 @@ func (s *Service) reconcile(ctx context.Context, tx *sql.Tx, h api.ContainerHost
 
 func (s *Service) display(ctx context.Context, tx *sql.Tx, a access.Subject, o operation) api.ContainerOperation {
 	v := o.ContainerOperation
+	if v.Registration != nil && !s.visibleImageProduct(ctx, tx, a, o) {
+		v.Registration = nil
+	}
 	if v.Dockerfile != nil && !s.canReadDockerfile(ctx, tx, a, o) {
 		v.Dockerfile, v.ArtifactID, v.Digest, v.Bytes = nil, "", "", 0
 	}

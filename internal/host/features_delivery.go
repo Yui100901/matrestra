@@ -63,6 +63,7 @@ func mountDelivery(ctx context.Context, r chi.Router, rt access.Runtime, init st
 			return []api.ModuleCheck{configured("git_sources", git), configured("build_hosts", build), configured("deploy_hosts", deploy)}, nil
 		}
 	}
+	init.ports.engine.CheckArtifact = s.CheckGraphArtifact
 	init.ports.delivery = s
 	s.Register(init.worker)
 	init.search.Register("delivery", s.FindRepositories, "repository")

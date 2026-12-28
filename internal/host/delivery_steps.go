@@ -58,6 +58,14 @@ func attachDelivery(ctx context.Context, s *delivery.Service, init startup) erro
 
 type deployStep struct{ service *delivery.Service }
 
+func (d deployStep) RetryDeployment(ctx context.Context, tx *sql.Tx, t contract.Task, peers []string) (api.Deployment, error) {
+	return d.service.RetryDeployment(ctx, tx, t, peers)
+}
+
+func (d deployStep) RetryCandidate(ctx context.Context, tx *sql.Tx, a access.Subject, ref api.DeployRetryRef, peers []string) bool {
+	return d.service.RetryCandidate(ctx, tx, a, ref, peers)
+}
+
 func (d deployStep) Authorize(ctx context.Context, tx *sql.Tx, op graphs.Operation) error {
 	return d.service.AuthorizeDeploy(ctx, tx, op.Task)
 }

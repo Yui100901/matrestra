@@ -27,6 +27,7 @@ type Vault interface {
 type Service struct {
 	environmentFiles cipher.AEAD
 	ResolveSet       func(context.Context, *sql.Tx, access.Subject, string, string, int64) ([]api.Setting, error)
+	Versions         VersionRuntime
 	CheckEnvironment func(context.Context, *sql.Tx, string, string, string) error
 	Machines
 	Graph Graphs

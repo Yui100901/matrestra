@@ -1,4 +1,4 @@
-import type { BuildProfile, DeployTarget, GraphDraft, GraphNode, GraphValue } from '../../api/generated'
+import type { BuildProfile, DeployTarget, GraphDraft, GraphNode, GraphPort, GraphValue } from '../../api/generated'
 import { portName } from '../../api/productPorts.ts'
 
 // A graph can contain several independent entries. Only review the part that
@@ -17,7 +17,7 @@ const origin = (n: GraphNode, name: string) => n.inputs?.find(i => i.name === na
 const pin = (v: BuildProfile | DeployTarget) => v.id + '@' + v.revision
 
 export type ResourceSelection = {
-  kind: string; id: string; labels: string[]; executable: boolean; directory?: boolean; platforms: string[]
+  products?: NonNullable<GraphPort['product']>[]; kind: string; id: string; labels: string[]; executable: boolean; directory?: boolean; platforms: string[]
 }
 
 function resourceBinding(node: GraphNode) {
@@ -66,7 +66,11 @@ export function resourceSelections(nodes: GraphNode[], entry: GraphNode, inputs:
     }
     selected.set(key, item)
   }
-  for (const p of entry.parameters ?? []) add(p.kind, value(p.name), p.label || p.name)
+  for (const p of entry.parameters ?? []) {
+    add(p.kind, value(p.name), p.label || p.name)
+    const item = selected.get('artifact/' + value(p.name))
+    if (item && p.product) (item.products ??= []).push(p.product)
+  }
   for (const node of nodes) {
     const kind = node.type === 'delivery.shell' ? 'repository' : 'artifact'
     if (!['delivery.shell', 'delivery.deploy', 'containers.build', 'containers.dockerfile'].includes(node.type)) continue

@@ -90,7 +90,8 @@
       "005_reviewed.sql",
       "006_tasks.sql",
       "007_settings.sql",
-      "008_project.sql"
+      "008_project.sql",
+      "009_single_retry.sql"
     ],
     "page": {
       "title": "执行图",

@@ -11,19 +11,27 @@ import { title } from './model'
 import Canvas from './Canvas'
 import { stepReason } from './runEvidence'
 import { imageSteps } from './dockerSteps'
+import RetryDeployment from './RetryDeployment'
+import { retrySource } from './retry'
 import s from '../../patterns/Fields.module.css'
 
 const abnormal = new Set(['failed', 'review', 'timeout'])
 const identifier = /^[A-Z2-7]{26}$/
 const route = (project: string, chain: string, run: string) => ({ project, tab: 'delivery', panel: 'chains', chain, run })
 
-export function ProjectRunLinks({ project, current, client }: { project: ChainScope; current: GraphRun; client: Client }) {
+export function ProjectRunLinks({ project, current, client, previous }: { project: ChainScope; current: GraphRun; client: Client; previous?: string }) {
   const parent = useQuery(client, 'graphProgress', { id: current.parent }, identifier.test(current.parent) &&
     ['UPSTREAM', 'FLOW_CALL'].includes(current.source))
   const run = parent.data?.run
   return <>
     <PageLink to="projects" params={{ ...route(project.id, current.graphId, current.id), version: String(current.version) }}
       label="本次运行固定链接" newTab />
+    {current.source === retrySource && identifier.test(current.parent) &&
+      <PageLink to="projects" params={{ ...route(project.id, current.graphId, current.parent), version: String(current.version) }}
+        label="查看原发布批次" newTab />}
+    {current.source === retrySource && previous && previous !== current.parent && identifier.test(previous) &&
+      <PageLink to="projects" params={{ ...route(project.id, current.graphId, previous), version: String(current.version) }}
+        label="查看上次补发" newTab />}
     {run && run.id === current.parent && project.graphs.some(g => g.id === run.graphId) &&
       <PageLink to="projects" params={route(project.id, run.graphId, run.id)} label="查看上级运行" newTab />}
   </>
@@ -63,8 +71,9 @@ function LinkedOutput({ project, node, name, value }: {
   return null
 }
 
-export default function ProjectRunSteps({ client, project, detail, base, draft }: {
+export default function ProjectRunSteps({ client, project, detail, base, draft, started }: {
   client: Client; project: ChainScope; detail: RunDetail; base: GraphRecord; draft?: GraphDraft
+  started: (operation: string, next: GraphRun) => void
 }) {
   const [map, display] = useState(false)
   const { params } = useNavigation()
@@ -129,6 +138,10 @@ export default function ProjectRunSteps({ client, project, detail, base, draft }
         </div>
         <div className={s.actions}>
           {(build || deploy) && attempts.map(a => project.renderAttempt(a, detail.run.id, build))}
+          {deploy && attempts.filter(a => a.retryRunId || a.retryCandidate).map(a =>
+            <RetryDeployment key={a.operation} client={client} project={project} run={detail.run}
+              target={step.inputs?.find(v => v.name === 'target')?.value ?? undefined}
+              current={detail.run.version === base.latest} attempt={a} started={started} />)}
           {image && attempts.map(a => <PageLink key={a.operation} to="images"
             params={{ project: project.id, operation: a.operation, view: 'records' }}
             label={(step?.type === 'containers.dockerfile' ? 'Dockerfile 构建日志' : '镜像操作') + ' · 第 ' + a.iteration + ' 次'} newTab />)}

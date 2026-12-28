@@ -30,7 +30,7 @@ export const kind: Record<string, string> = {
   protect_image:'保护镜像', unprotect_image:'解除镜像保护', protect_volume:'保护卷', unprotect_volume:'解除卷保护', remove_volume:'删除空闲卷',
   archive: '保存到服务器目录', create: '创建容器', start: '启动容器', stop: '停止容器', restart: '重启容器',
   capture: '应用打包', restore: '应用恢复', build: '构建镜像', dockerfile: 'Dockerfile 构建镜像', push: '推送镜像', pull: '拉取镜像',
-  tag: '添加镜像标签', untag: '移除镜像标签', remove: '删除镜像', export: '导出镜像', import: '导入镜像', deploy: '部署测试容器', compose: '发布服务栈',
+  tag: '添加镜像标签', untag: '移除镜像标签', remove: '删除镜像', export: '导出镜像', import: '导入镜像', deploy: '部署测试容器', compose: '发布服务栈', record: '登记镜像版本',
 }
 const states: Record<string, string> = {
   preview: '待确认', pending: '历史记录', approved: '历史记录', rejected: '历史记录', withdrawn: '历史记录',

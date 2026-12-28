@@ -124,6 +124,11 @@ export interface ContainerHost {
   registry: string;
   registryVersion: number;
 }
+export interface ImageRegistration {
+  revision: number;
+  builtBy: string;
+  pushedBy?: string;
+}
 export interface ComposeStatus {
   service: string;
   name: string;
@@ -180,6 +185,7 @@ export interface ContainerMount {
   access: string;
 }
 export interface ContainerOperation {
+  registration?: ImageRegistration | null;
   compose?: ComposeRelease | null;
   projectId: string;
   id: string;
@@ -359,6 +365,28 @@ export interface ImageHistoryQuery {
 export interface GraphRef {
   id: string;
   version: number;
+}
+export interface ImageProductVersion {
+  id: string;
+  name: string;
+  registration: ImageRegistration;
+  host: ContainerHost;
+  graph: GraphRef;
+  runId: string;
+  image: string;
+  manifest?: string;
+  createdAt: number;
+  bytes: number;
+}
+export interface ImageProductPage {
+  items: Array<ImageProductVersion>;
+  more: boolean;
+}
+export interface ImageProductQuery {
+  projectId: string;
+  name?: string;
+  id?: string;
+  offset: number;
 }
 export interface ImageBuildOrigin {
   operationId: string;
@@ -695,11 +723,17 @@ export interface AssistantPlan {
   graphId: string;
   graphRevision: number;
 }
+export interface BuildProduct {
+  name: string;
+  kind: string;
+  path: string;
+}
 export interface SettingRef {
   id: string;
   version: number;
 }
 export interface GraphPort {
+  product?: BuildProduct | null;
   name: string;
   kind: string;
   label: string;
@@ -1097,6 +1131,92 @@ export interface ServiceVersionTarget {
   targetId: string;
   revision: number;
 }
+export interface VersionCounts {
+  match: number;
+  different: number;
+  empty: number;
+  unknown: number;
+  unreachable: number;
+  stale: number;
+}
+export interface VersionImageObservation {
+  checkedAt: number;
+  actual: string;
+}
+export interface VersionImage {
+  platform: string;
+  previous?: VersionImageObservation | null;
+  operation: string;
+  stack?: string;
+  service?: string;
+  name: string;
+  expected: string;
+  actual?: string;
+  state: string;
+  checkedAt: number;
+}
+export interface VersionObservation {
+  checkedAt: number;
+  actual: DeployBaseline;
+}
+export interface VersionReportRow {
+  targetId: string;
+  serverId: string;
+  revision: number;
+  images?: Array<VersionImage>;
+  state: string;
+  file: ServiceVersionResult;
+  previous?: VersionObservation | null;
+}
+export interface ServiceVersionReport {
+  projectId: string;
+  service: string;
+  environment: string;
+  id: string;
+  startedAt: number;
+  finishedAt: number;
+  counts: VersionCounts;
+  mixed: boolean;
+  rows: Array<VersionReportRow>;
+  canRemove: boolean;
+}
+export interface VersionSelection {
+  targetId: string;
+  serverId: string;
+  revision: number;
+}
+export interface ServiceVersionBatch {
+  projectId: string;
+  service: string;
+  environment: string;
+  targets: Array<VersionSelection>;
+}
+export interface VersionReportSummary {
+  projectId: string;
+  service: string;
+  environment: string;
+  id: string;
+  startedAt: number;
+  finishedAt: number;
+  counts: VersionCounts;
+  mixed: boolean;
+}
+export interface VersionReportPage {
+  items: Array<VersionReportSummary>;
+  more: boolean;
+}
+export interface VersionReportQuery {
+  projectId: string;
+  service: string;
+  environment: string;
+  offset: number;
+}
+export interface VersionReportRef {
+  projectId: string;
+  service: string;
+  environment: string;
+  id: string;
+}
 export interface DeliverySourceInput {
   address?: string;
   projectId?: string;
@@ -1290,11 +1410,6 @@ export interface MigrationApply {
   requestId?: string;
   change: MigrationChange;
   token?: string;
-}
-export interface BuildProduct {
-  name: string;
-  kind: string;
-  path: string;
 }
 export interface ProductDefinition {
   projectId: string;
@@ -1682,6 +1797,24 @@ export interface DeployReview {
 export interface DeployApply {
   ref: DeployRef;
   token: string;
+}
+export interface ArtifactBuild {
+  runId: string;
+  name: string;
+  createdAt: number;
+  version: number;
+}
+export interface ArtifactBuildPage {
+  items: Array<ArtifactBuild>;
+  artifacts?: Array<Artifact>;
+  more: boolean;
+}
+export interface ArtifactBuildQuery {
+  projectId: string;
+  products: Array<BuildProduct>;
+  search?: string;
+  before?: string;
+  runId?: string;
 }
 export interface ArtifactPage {
   kept?: Array<string>;
@@ -2549,6 +2682,7 @@ export interface ArtifactBinding {
   parameter: string;
 }
 export interface RuleSpec {
+  artifacts?: Array<ArtifactBinding>;
   artifact?: ArtifactBinding | null;
   graphId: string;
   version: number;
@@ -3584,6 +3718,10 @@ export interface GraphTaskQuery {
   runId?: string;
   runIds?: Array<string>;
 }
+export interface DeployRetryRef {
+  runId: string;
+  operation: string;
+}
 export interface RunStep {
   node: string;
   status: string;
@@ -3594,6 +3732,8 @@ export interface RunStep {
   reason: string;
 }
 export interface StepAttempt {
+  retryRunId?: string;
+  retryCandidate?: boolean;
   checked?: boolean;
   operation: string;
   node: string;
@@ -3606,6 +3746,7 @@ export interface StepAttempt {
   finishedAt: number;
 }
 export interface RunDetail {
+  retryOf?: DeployRetryRef | null;
   canAbandon?: boolean;
   run: GraphRun;
   steps: Array<RunStep>;
@@ -3613,6 +3754,17 @@ export interface RunDetail {
 }
 export interface RunRef {
   id: string;
+}
+export interface DeployRetryPreview {
+  batch: string;
+  graphId: string;
+  version: number;
+  node: string;
+  previous: Deployment;
+}
+export interface DeployRetryApply {
+  ref: DeployRetryRef;
+  token: string;
 }
 export interface StepSpec {
   provider: string;
@@ -5963,6 +6115,7 @@ export interface Requests {
   containerReport: ContainerTarget;
   containerLogCheck: ContainerLogQuery;
   imageHistory: ImageHistoryQuery;
+  imageProductVersions: ImageProductQuery;
   imageBuildOrigins: ImageHistoryQuery;
   containerPreview: ContainerPreview;
   imageTransferPreview: ImageTransferPlan;
@@ -6026,6 +6179,10 @@ export interface Requests {
   gitNetworksPreview: GitNetworkChange;
   gitNetworksApply: GitNetworkChange;
   serviceVersionCheck: ServiceVersionTarget;
+  serviceVersionCheckBatch: ServiceVersionBatch;
+  serviceVersionReports: VersionReportQuery;
+  serviceVersionReport: VersionReportRef;
+  serviceVersionReportRemove: VersionReportRef;
   deliverySettingsApply: DeliverySettingsChange;
   deliveryOverview: DeliveryOverviewQuery;
   deliveryCapacity: DeliveryCapacityQuery;
@@ -6054,6 +6211,7 @@ export interface Requests {
   deployInspect: DeployRef;
   deployCheckReview: DeployReview;
   deployCheck: DeployApply;
+  deliveryArtifactBuilds: ArtifactBuildQuery;
   deliveryArtifacts: ArtifactQuery;
   deliveryVerify: ArtifactRef;
   deliveryPruneReview: ArtifactReview;
@@ -6184,6 +6342,9 @@ export interface Requests {
   graphProgress: RunRef;
   graphCancel: RunRef;
   graphAbandon: RunRef;
+  graphRetryPreview: DeployRetryRef;
+  graphRetryReview: DeployRetryRef;
+  graphRetryDeploy: DeployRetryApply;
   graphSteps: undefined;
   graphList: undefined;
   graphDetail: GraphRef;
@@ -6408,6 +6569,7 @@ export interface Responses {
   containerReport: ContainerInventory;
   containerLogCheck: ContainerLogCheck;
   imageHistory: ImageHistory;
+  imageProductVersions: ImageProductPage;
   imageBuildOrigins: ImageBuildOrigins;
   containerPreview: ContainerOperation;
   imageTransferPreview: ContainerOperation;
@@ -6471,6 +6633,10 @@ export interface Responses {
   gitNetworksPreview: GitNetworkImpact;
   gitNetworksApply: GitNetworks;
   serviceVersionCheck: ServiceVersionResult;
+  serviceVersionCheckBatch: ServiceVersionReport;
+  serviceVersionReports: VersionReportPage;
+  serviceVersionReport: ServiceVersionReport;
+  serviceVersionReportRemove: VersionReportRef;
   deliverySettingsApply: DeliverySettings;
   deliveryOverview: DeliveryOverview;
   deliveryCapacity: DeliveryCapacity;
@@ -6499,6 +6665,7 @@ export interface Responses {
   deployInspect: Deployment;
   deployCheckReview: Ticket;
   deployCheck: Deployment;
+  deliveryArtifactBuilds: ArtifactBuildPage;
   deliveryArtifacts: ArtifactPage;
   deliveryVerify: ArtifactEntry;
   deliveryPruneReview: Ticket;
@@ -6629,6 +6796,9 @@ export interface Responses {
   graphProgress: RunDetail;
   graphCancel: Done;
   graphAbandon: Done;
+  graphRetryPreview: DeployRetryPreview;
+  graphRetryReview: Ticket;
+  graphRetryDeploy: GraphRun;
   graphSteps: Array<StepSpec>;
   graphList: Array<GraphSummary>;
   graphDetail: GraphRecord;
@@ -6853,6 +7023,7 @@ export const endpoints = {
   containerReport: { method: "POST", path: "/api/v1/containers/report" }, // ContainerInventory
   containerLogCheck: { method: "POST", path: "/api/v1/containers/report/log-check" }, // ContainerLogCheck
   imageHistory: { method: "POST", path: "/api/v1/containers/images/history" }, // ImageHistory
+  imageProductVersions: { method: "POST", path: "/api/v1/containers/images/versions" }, // ImageProductPage
   imageBuildOrigins: { method: "POST", path: "/api/v1/containers/images/origins" }, // ImageBuildOrigins
   containerPreview: { method: "POST", path: "/api/v1/containers/preview" }, // ContainerOperation
   imageTransferPreview: { method: "POST", path: "/api/v1/containers/image-transfers/preview" }, // ContainerOperation
@@ -6916,6 +7087,10 @@ export const endpoints = {
   gitNetworksPreview: { method: "POST", path: "/api/v1/delivery/settings/git/networks/preview" }, // GitNetworkImpact
   gitNetworksApply: { method: "POST", path: "/api/v1/delivery/settings/git/networks/apply" }, // GitNetworks
   serviceVersionCheck: { method: "POST", path: "/api/v1/delivery/services/version" }, // ServiceVersionResult
+  serviceVersionCheckBatch: { method: "POST", path: "/api/v1/delivery/services/versions/check" }, // ServiceVersionReport
+  serviceVersionReports: { method: "POST", path: "/api/v1/delivery/services/versions/reports" }, // VersionReportPage
+  serviceVersionReport: { method: "POST", path: "/api/v1/delivery/services/versions/report" }, // ServiceVersionReport
+  serviceVersionReportRemove: { method: "POST", path: "/api/v1/delivery/services/versions/remove" }, // VersionReportRef
   deliverySettingsApply: { method: "POST", path: "/api/v1/delivery/settings/apply" }, // DeliverySettings
   deliveryOverview: { method: "POST", path: "/api/v1/delivery/overview" }, // DeliveryOverview
   deliveryCapacity: { method: "POST", path: "/api/v1/delivery/capacity" }, // DeliveryCapacity
@@ -6944,6 +7119,7 @@ export const endpoints = {
   deployInspect: { method: "POST", path: "/api/v1/delivery/deployments/inspect" }, // Deployment
   deployCheckReview: { method: "POST", path: "/api/v1/delivery/deployments/reconcile-review" }, // Ticket
   deployCheck: { method: "POST", path: "/api/v1/delivery/deployments/reconcile" }, // Deployment
+  deliveryArtifactBuilds: { method: "POST", path: "/api/v1/delivery/artifacts/builds" }, // ArtifactBuildPage
   deliveryArtifacts: { method: "POST", path: "/api/v1/delivery/artifacts" }, // ArtifactPage
   deliveryVerify: { method: "POST", path: "/api/v1/delivery/artifacts/verify" }, // ArtifactEntry
   deliveryPruneReview: { method: "POST", path: "/api/v1/delivery/artifacts/review" }, // Ticket
@@ -7074,6 +7250,9 @@ export const endpoints = {
   graphProgress: { method: "POST", path: "/api/v1/engine/progress" }, // RunDetail
   graphCancel: { method: "POST", path: "/api/v1/engine/cancel" }, // Done
   graphAbandon: { method: "POST", path: "/api/v1/engine/abandon" }, // Done
+  graphRetryPreview: { method: "POST", path: "/api/v1/engine/deploy-retry/preview" }, // DeployRetryPreview
+  graphRetryReview: { method: "POST", path: "/api/v1/engine/deploy-retry/review" }, // Ticket
+  graphRetryDeploy: { method: "POST", path: "/api/v1/engine/deploy-retry/apply" }, // GraphRun
   graphSteps: { method: "GET", path: "/api/v1/engine/steps" }, // Array<StepSpec>
   graphList: { method: "GET", path: "/api/v1/engine" }, // Array<GraphSummary>
   graphDetail: { method: "POST", path: "/api/v1/engine/detail" }, // GraphRecord

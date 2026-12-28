@@ -170,7 +170,7 @@ export default function ServiceEditor({ client, initial, detail, saved, close, r
           update={repositories => set({ ...edit, repositories })} />
         <label className={s.field}>关联产物<Select aria-label="关联产物" showSearch={{ optionFilterProp:'label' }} mode="multiple" value={edit.products ?? []}
           onChange={products => set({ ...edit, products })} placeholder="可选，按部署优先顺序选择"
-          options={products.data?.items.map(({product:p}) => ({ value:p.name, label:p.name + ' · ' + p.path }))} /></label>
+          options={products.data?.items.map(({product:p}) => ({ value:p.name, label:p.name + ' · ' + (p.kind === 'image' ? '镜像' : p.path) }))} /></label>
         {products.error && <Alert type="warning" title={products.error} action={<Button onClick={products.reload}>重试</Button>} />}
         {!registrationOnly && !initial.revision && !initial.service && <div className={s.stack}>
           <label className={s.field}>首个实例<Select aria-label="首个部署服务器" allowClear showSearch={{ optionFilterProp:'label' }}
