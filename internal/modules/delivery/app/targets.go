@@ -172,7 +172,7 @@ func (s *Service) ApplyTarget(ctx context.Context, in api.TargetApply) (api.Depl
 }
 func (s *Service) Targets(ctx context.Context, in api.ProjectRef) (api.TargetPage, error) {
 	out := api.TargetPage{Targets: []api.DeployTarget{}}
-	err := s.Run(ctx, "delivery.targets", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "delivery.targets", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if _, err := s.authorize(ctx, tx, a, in.ID, "delivery.artifacts"); err != nil {
 			return err
 		}

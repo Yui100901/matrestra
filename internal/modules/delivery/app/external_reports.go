@@ -90,7 +90,7 @@ func (s *Service) ReceiveExternal(ctx context.Context, id, token string, in Exte
 			return err
 		}
 		if err = s.externalAccess(ctx, tx, j.actor, j.ExternalJobScope, true); err != nil {
-			if errors.Is(err, access.ErrDenied) || errors.Is(err, access.ErrConflict) {
+			if errors.Is(err, access.ErrDenied) || errors.Is(err, access.ErrConflict) || errors.Is(err, work.ErrSpaceStopped) {
 				return access.ErrSession
 			}
 			return err
