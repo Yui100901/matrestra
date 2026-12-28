@@ -26,9 +26,23 @@ type SSHInspectionResult struct {
 }
 
 type SSHMaintenanceImpact struct {
+	Delivery   []SSHMaintenanceWork  `json:"delivery,omitempty"`
 	Items      []SSHMaintenanceMatch `json:"items"`
 	OpsChecked bool                  `json:"opsChecked,omitempty"`
 	Tasks      []SSHMaintenanceTask  `json:"tasks,omitempty"`
+}
+
+type SSHMaintenanceWork struct {
+	ServerID  string `json:"serverId"`
+	ProjectID string `json:"projectId"`
+	Project   string `json:"project"`
+	Service   string `json:"service"`
+	Kind      string `json:"kind"`
+	Role      string `json:"role"`
+	Status    string `json:"status"`
+	ID        string `json:"id,omitempty"`
+	At        int64  `json:"at,omitempty"`
+	WindowAt  int64  `json:"windowAt,omitempty"`
 }
 
 type SSHMaintenanceTask struct {

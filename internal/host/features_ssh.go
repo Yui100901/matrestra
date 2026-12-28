@@ -34,6 +34,7 @@ func mountSSH(ctx context.Context, r chi.Router, rt access.Runtime, init startup
 		return err
 	}
 	attachSSHMaintenance(svc)
+	attachSSHDelivery(svc)
 	svc.RegisterMetrics(init.worker)
 	sshhttp.Mount(r, svc)
 	return nil

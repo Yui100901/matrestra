@@ -7,6 +7,7 @@ import { useQuery } from '../../patterns/useQuery'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { Panel } from '../../ui'
 import { bytes } from './ServerInfo'
+import MaintenanceDelivery from './MaintenanceDelivery'
 import s from '../../patterns/Fields.module.css'
 
 type Row = { id: string; name: string; data: SSHMetrics }
@@ -95,6 +96,7 @@ function MaintenanceEvidence({ impact, rows }: { impact: SSHMaintenanceImpact; r
           </div>)}
       </div>)}
     </div>}
+    {!!impact.delivery?.length && <MaintenanceDelivery items={impact.delivery} rows={rows} />}
     {impact.opsChecked && <>
       {(!!conflicts.length || !!active.length) && <Alert type="warning"
         title={'当前有 ' + new Set(active.map(v => v.id)).size + ' 个任务涉及所选目标，维护窗口内有 ' + conflicts.length + ' 个计划到期。'} />}
@@ -165,7 +167,7 @@ function TargetDialog({ client, dialog: d, close, refresh }: Pick<Props,'client'
         {validWindow && <Button size="small" disabled={!impact.data && !impact.error} onClick={impact.reload}>重新核对维护影响</Button>}
         <div><strong>同时静默关联服务通知 · 已选 {selected.length}</strong>
           <div className={s.muted}>仅限当前 SSH 接入关联的指定探测地址。服务、接入或授权变化后不再沿用。</div>
-          {impact.error ? <span className={s.problem}>{impact.error} 无法核对服务和运维任务。确认后仅维护服务器资源。</span> :
+          {impact.error ? <span className={s.problem}>{impact.error} 无法核对关联服务和作业。确认后仅维护服务器资源。</span> :
             !validWindow ? null : !impact.data ? '正在核对维护影响…' : !available.length ? '未找到可见的 SSH 探测地址。' :
               available.map(v => {
                 const key = JSON.stringify(v.target)

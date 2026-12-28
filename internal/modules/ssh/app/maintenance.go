@@ -23,6 +23,7 @@ func (s *Service) MaintenanceImpact(ctx context.Context, in api.SSHInspectionReq
 			return access.ErrInvalid
 		}
 		selected := map[string]api.SSHRef{}
+		bindings := map[string]api.SSHBinding{}
 		for _, target := range in.Targets {
 			id := target.Target.NodeID
 			if _, exists := selected[id]; id == "" || exists {
@@ -46,6 +47,7 @@ func (s *Service) MaintenanceImpact(ctx context.Context, in api.SSHInspectionReq
 				return access.ErrConflict
 			}
 			selected[id] = b.SSHRef
+			bindings[id] = b
 		}
 		if s.MaintenanceTasks != nil && s.Bus.Require(ctx, tx, "ops") == nil {
 			tasks, err := s.MaintenanceTasks(ctx, tx, a, selected, in.StartsAt, in.EndsAt)
@@ -54,6 +56,15 @@ func (s *Service) MaintenanceImpact(ctx context.Context, in api.SSHInspectionReq
 			}
 			if err == nil {
 				out.Tasks, out.OpsChecked = tasks, true
+			}
+		}
+		if s.MaintenanceDelivery != nil && s.Bus.Require(ctx, tx, "delivery") == nil && s.Bus.Require(ctx, tx, "projects") == nil {
+			work, err := s.MaintenanceDelivery(ctx, tx, a, bindings, in.StartsAt, in.EndsAt)
+			if err != nil && !errors.Is(err, access.ErrDenied) {
+				return err
+			}
+			if err == nil {
+				out.Delivery = work
 			}
 		}
 		if s.MaintenanceOptions != nil {
