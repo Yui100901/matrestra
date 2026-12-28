@@ -23,6 +23,8 @@ type ComposePlan struct {
 // image ID on the selected server. Launch syntax applies to the three lists.
 type ComposeService struct {
 	Name, Container, Image      string
+	NetworkMode                 string
+	ReadOnly                    bool
 	Depends                     map[string]string
 	Ports, Volumes, Environment []string
 }
@@ -64,6 +66,9 @@ func (p ComposePlan) Digest() string {
 	for i, s := range services {
 		v := &services[i]
 		v.Container = s.name(p.Stack)
+		if v.NetworkMode == "" {
+			v.NetworkMode = "bridge"
+		}
 		if len(s.Depends) == 0 {
 			v.Depends = nil
 		}
@@ -90,6 +95,7 @@ func (p ComposePlan) Valid() bool {
 	for _, s := range p.Services {
 		name := s.name(p.Stack)
 		if !composeKey.MatchString(s.Name) || keys[s.Name] != "" || names[name] || !domain.Name.MatchString(name) || domain.ContainerID.MatchString(name) ||
+			s.NetworkMode != "" && s.NetworkMode != "bridge" && s.NetworkMode != "none" || s.NetworkMode == "none" && len(s.Ports) > 0 ||
 			strings.HasPrefix(name, "matrestra-compose-") || !domain.Digest(s.Image) || !s.launch().Valid() {
 			return false
 		}
