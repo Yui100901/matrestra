@@ -2658,6 +2658,10 @@ export interface SSHIncident {
   ports: Array<SSHListener>;
   notes: Array<string>;
 }
+export interface SSHProbeRecord {
+  at: number;
+  status: string;
+}
 export interface SSHCollection {
   status: string;
   attemptedAt: number;
@@ -2709,6 +2713,7 @@ export interface SSHVerification {
   revision: number;
 }
 export interface SSHDetail {
+  probes: Array<SSHProbeRecord>;
   collection?: SSHCollection | null;
   sample?: SSHServerSample | null;
   staleCredential?: boolean;
@@ -2851,6 +2856,9 @@ export interface SSHInspectionResult {
   count: number;
 }
 export interface SSHStatus {
+  login?: string;
+  address?: string;
+  probeRevision?: number;
   monitor?: string;
   interface?: string;
   rx?: number | null;

@@ -75,7 +75,7 @@ func (s *Service) load(ctx context.Context, tx *sql.Tx, a access.Subject, id, po
 }
 
 func (s *Service) Detail(ctx context.Context, in api.NodeRef) (api.SSHDetail, error) {
-	out := api.SSHDetail{History: []api.SSHVerification{}}
+	out := api.SSHDetail{History: []api.SSHVerification{}, Probes: []api.SSHProbeRecord{}}
 	err := s.Run(ctx, "ssh.detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		n, b, err := s.load(ctx, tx, a, in.ID, "ssh.read")
 		if err != nil {
@@ -99,10 +99,12 @@ func (s *Service) Detail(ctx context.Context, in api.NodeRef) (api.SSHDetail, er
 			}
 		}
 		if b.Revision > 0 && b.State != "stale" && !out.StaleCredential {
-			err = tx.QueryRowContext(ctx, `SELECT probe_status,probed_at FROM ssh_bindings
- WHERE space_id=? AND node_id=? AND revision=?`, a.Space, in.ID, b.Revision).Scan(&out.ProbeStatus, &out.ProbedAt)
+			out.Probes, err = probeRecords(ctx, tx, a.Space, b.SSHRef)
 			if err != nil {
 				return err
+			}
+			if len(out.Probes) != 0 {
+				out.ProbeStatus, out.ProbedAt = out.Probes[0].Status, out.Probes[0].At
 			}
 		}
 		out.Actions = []string{}
@@ -153,7 +155,7 @@ func (s *Service) persist(ctx context.Context, tx *sql.Tx, a access.Subject, act
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO ssh_bindings(space_id,node_id,revision,binding) VALUES(?,?,?,?)
  ON CONFLICT(space_id,node_id) DO UPDATE SET revision=excluded.revision,binding=excluded.binding,
- probe_status='',probed_at=0,collection_id='',collection_status='',attempted_at=0,sampled_at=0,sample=NULL,
+ probe_status='',probed_at=0,probe_previous=NULL,collection_id='',collection_status='',attempted_at=0,sampled_at=0,sample=NULL,
  metric_interface='',metric_interface_revision=0
  WHERE ssh_bindings.revision=excluded.revision-1`, a.Space, b.NodeID, b.Revision, raw)
 	if err != nil {

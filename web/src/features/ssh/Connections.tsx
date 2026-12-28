@@ -212,6 +212,13 @@ export default function Connection({ account, client, node, checking, editEndpoi
           onClick={() => prepare({ ...ref, action: 'configure', config, identity: { algorithm: '', fingerprint: '' } })}>
           {initial ? '保存接入配置' : '核对接入变更'}</Button></div>
       </>}
+      {!!detail.probes.length && <details><summary>连接测试记录 · 最近 {detail.probes.length} 次</summary>
+        <p className={s.muted}>只保留当前接入配置最近 20 次主动测试。历史结果不代表当前在线。</p>
+        {detail.probes.map((test, index) => <div className={s.row} key={index}>
+          <span>{new Date(test.at).toLocaleString('zh-CN')}</span>
+          <Tag color={test.status === 'connected' ? 'green' : 'orange'}>{states[test.status] ?? '需检查接入'}</Tag>
+        </div>)}
+      </details>}
       {!!detail.history.length && <details><summary>核验记录 · 最近 {detail.history.length} 条</summary>
         {detail.history.map(h => <div className={s.row} key={h.revision}>
           <div className={s.grow}>{events[h.event]} · {new Date(h.at).toLocaleString()} · {h.actor}

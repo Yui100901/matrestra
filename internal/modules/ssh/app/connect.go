@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"time"
 
@@ -182,6 +183,29 @@ func (s *Service) Connect(ctx context.Context, a access.Subject, t contract.Targ
 	return err
 }
 
+const probeLimit = 20
+
+// The last result is also the existing, indexed-by-binding summary. Store
+// only its predecessors in probe_previous, newest first, for this revision.
+func probeRecords(ctx context.Context, tx *sql.Tx, space string, ref api.SSHRef) ([]api.SSHProbeRecord, error) {
+	var latest api.SSHProbeRecord
+	var data []byte
+	if err := tx.QueryRowContext(ctx, `SELECT probe_status,probed_at,probe_previous FROM ssh_bindings
+ WHERE space_id=? AND node_id=? AND revision=?`, space, ref.NodeID, ref.Revision).Scan(&latest.Status, &latest.At, &data); err != nil {
+		return nil, err
+	}
+	if latest.Status == "" {
+		return []api.SSHProbeRecord{}, nil
+	}
+	var previous []api.SSHProbeRecord
+	if len(data) != 0 {
+		if err := json.Unmarshal(data, &previous); err != nil {
+			return nil, err
+		}
+	}
+	return append([]api.SSHProbeRecord{latest}, previous...), nil
+}
+
 func (s *Service) Probe(ctx context.Context, in api.SSHRef) (api.SSHResult, error) {
 	var actor access.Subject
 	var t contract.Target
@@ -229,8 +253,16 @@ func (s *Service) Probe(ctx context.Context, in api.SSHRef) (api.SSHResult, erro
 		}
 		// Store no credentials, error text or peer data. This write is in the
 		// same transaction as the final permission check and audit record.
-		result, err := tx.ExecContext(ctx, `UPDATE ssh_bindings SET probe_status=?,probed_at=?
- WHERE space_id=? AND node_id=? AND revision=?`, status, s.Bus.Now().UnixMilli(), a.Space, b.NodeID, b.Revision)
+		records, err := probeRecords(ctx, tx, a.Space, b.SSHRef)
+		if err != nil {
+			return err
+		}
+		previous, err := json.Marshal(records[:min(len(records), probeLimit-1)])
+		if err != nil {
+			return err
+		}
+		result, err := tx.ExecContext(ctx, `UPDATE ssh_bindings SET probe_status=?,probed_at=?,probe_previous=?
+ WHERE space_id=? AND node_id=? AND revision=?`, status, s.Bus.Now().UnixMilli(), previous, a.Space, b.NodeID, b.Revision)
 		if err != nil {
 			return err
 		}
