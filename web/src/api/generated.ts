@@ -3487,6 +3487,10 @@ export interface GraphTaskQuery {
   runId?: string;
   runIds?: Array<string>;
 }
+export interface DeployRetryRef {
+  runId: string;
+  operation: string;
+}
 export interface RunStep {
   node: string;
   status: string;
@@ -3497,6 +3501,8 @@ export interface RunStep {
   reason: string;
 }
 export interface StepAttempt {
+  retryRunId?: string;
+  retryCandidate?: boolean;
   checked?: boolean;
   operation: string;
   node: string;
@@ -3509,6 +3515,7 @@ export interface StepAttempt {
   finishedAt: number;
 }
 export interface RunDetail {
+  retryOf?: DeployRetryRef | null;
   canAbandon?: boolean;
   run: GraphRun;
   steps: Array<RunStep>;
@@ -3516,6 +3523,17 @@ export interface RunDetail {
 }
 export interface RunRef {
   id: string;
+}
+export interface DeployRetryPreview {
+  batch: string;
+  graphId: string;
+  version: number;
+  node: string;
+  previous: Deployment;
+}
+export interface DeployRetryApply {
+  ref: DeployRetryRef;
+  token: string;
 }
 export interface StepSpec {
   provider: string;
@@ -6084,6 +6102,9 @@ export interface Requests {
   graphProgress: RunRef;
   graphCancel: RunRef;
   graphAbandon: RunRef;
+  graphRetryPreview: DeployRetryRef;
+  graphRetryReview: DeployRetryRef;
+  graphRetryDeploy: DeployRetryApply;
   graphSteps: undefined;
   graphList: undefined;
   graphDetail: GraphRef;
@@ -6526,6 +6547,9 @@ export interface Responses {
   graphProgress: RunDetail;
   graphCancel: Done;
   graphAbandon: Done;
+  graphRetryPreview: DeployRetryPreview;
+  graphRetryReview: Ticket;
+  graphRetryDeploy: GraphRun;
   graphSteps: Array<StepSpec>;
   graphList: Array<GraphSummary>;
   graphDetail: GraphRecord;
@@ -6968,6 +6992,9 @@ export const endpoints = {
   graphProgress: { method: "POST", path: "/api/v1/engine/progress" }, // RunDetail
   graphCancel: { method: "POST", path: "/api/v1/engine/cancel" }, // Done
   graphAbandon: { method: "POST", path: "/api/v1/engine/abandon" }, // Done
+  graphRetryPreview: { method: "POST", path: "/api/v1/engine/deploy-retry/preview" }, // DeployRetryPreview
+  graphRetryReview: { method: "POST", path: "/api/v1/engine/deploy-retry/review" }, // Ticket
+  graphRetryDeploy: { method: "POST", path: "/api/v1/engine/deploy-retry/apply" }, // GraphRun
   graphSteps: { method: "GET", path: "/api/v1/engine/steps" }, // Array<StepSpec>
   graphList: { method: "GET", path: "/api/v1/engine" }, // Array<GraphSummary>
   graphDetail: { method: "POST", path: "/api/v1/engine/detail" }, // GraphRecord
