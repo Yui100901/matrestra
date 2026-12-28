@@ -1,0 +1,110 @@
+// Invoked by TestReleaseConsole/graph_resources on a loopback fixture.
+import assert from 'node:assert/strict'
+import { launch } from './runtime.mjs'
+import { acknowledge, api, box, button, field, noOverflow, settledMenu } from './live.mjs'
+
+const { TEST_GRAPH_URL: url, TEST_GRAPH_LOGIN: password, TEST_GRAPH_PROJECT: project } = process.env
+assert.ok(new URL(url).hostname === '127.0.0.1' && password && project)
+const browser = await launch()
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  page.setDefaultTimeout(15000)
+  const errors = []
+  const writes = []
+  page.on('pageerror', e => errors.push(e.name))
+  page.on('request', r => {
+    const path = new URL(r.url()).pathname
+    if (/\/(?:engine\/(?:save|publish|start)|delivery\/(?:services\/apply|repositories\/(?:apply|lock)))$/.test(path))
+      writes.push(path.split('/').at(-1))
+  })
+
+  async function submit(name, path) {
+    const [res] = await Promise.all([
+      page.waitForResponse(r => new URL(r.url()).pathname.endsWith(path) && r.request().method() === 'POST'),
+      button(page, name).click(),
+    ])
+    assert.equal(res.status(), 200, name)
+    return res.json()
+  }
+  async function service(name) {
+    await button(page, '添加项目服务').click()
+    await field(page, '服务名称').fill(name)
+    assert.equal(await field(page, '服务标识').inputValue(), name.toLowerCase().replace(' ', '_'))
+    assert.equal(await field(page, '服务说明').count(), 0)
+    assert.equal(await button(page, '保存并选用实例').isDisabled(), true)
+    const host = box(page, '首个部署服务器')
+    await host.scrollIntoViewIfNeeded()
+    await host.press('Enter')
+    const choices = await settledMenu(page, host, '首个部署服务器')
+    await choices.locator('.ant-select-item-option:visible').filter({ hasText: '测试主机' }).click()
+    await page.getByRole('region', { name: '部署位置' }).waitFor()
+    const receipt = await submit('保存并选用实例', '/delivery/services/apply')
+    assert.ok(receipt.firstTargetId && receipt.projectId === project)
+    await button(page, '添加项目服务').waitFor()
+    return receipt.firstTargetId + '@1'
+  }
+  async function repository(index, alias) {
+    await field(page, '仓库' + index + '别名').fill(alias)
+    await field(page, '仓库' + index + '目录').fill('src/' + alias)
+    await button(page, '保存仓库').click()
+    if (index > 1) await acknowledge(page, '/delivery/repositories/review', { name: '确认仓库变更' })
+    await button(page, '拉取并选用提交').waitFor()
+    assert.equal(writes.filter(v => v === 'lock').length, index - 1)
+    const lock = await submit('拉取并选用提交', '/delivery/repositories/lock')
+    assert.equal(lock.pins.length, index)
+    return lock.id
+  }
+
+  await api(page, url, 'login', { space: 'east', handle: 'integrator', password })
+  const link = url + '/console/projects?project=' + project + '&tab=delivery&panel=chains'
+  await page.goto(link)
+  await page.getByRole('button', { name: /新建执行链$/ }).click()
+  await page.getByRole('group', { name: '执行链预设' }).getByText('构建并部署', { exact: true }).click()
+  await field(page, '执行链名称').fill('Order API')
+  await button(page, '添加项目服务').click()
+  await field(page, '服务名称').fill('unsaved')
+  await button(page, '取消').click()
+  assert.equal(await field(page, '执行链名称').inputValue(), 'Order API')
+  assert.deepEqual(writes, [])
+  const first = await service('Api Alpha')
+  await button(page, '添加项目仓库').click()
+  const lock = await repository(1, 'api')
+  await box(page, '选择仓库提交 repository').waitFor()
+  assert.equal(await field(page, '执行链名称').inputValue(), 'Order API')
+  await noOverflow(page)
+  const graph = await submit('创建并编辑执行链', '/engine/save')
+  const read = () => api(page, url, 'engine/detail', { id: graph.id, version: 0 })
+  const extract = draft => ({
+    lock: draft.nodes.find(n => n.id === 'start').parameters.find(p => p.name === 'repository').default,
+    target: draft.nodes.find(n => n.id === 'deploy').inputs.find(i => i.name === 'target').value,
+  })
+  assert.deepEqual(extract((await read()).draft), { lock, target: first })
+
+  await button(page, '节点 build').click()
+  await field(page, '节点显示名').fill('本地构建')
+  await button(page, '缩小画布').click()
+  const zoom = page.getByRole('group', { name: '画布缩放' })
+  const ratio = await zoom.innerText()
+  await button(page, '添加项目仓库并设置默认提交').click()
+  assert.equal(await field(page, '仓库1目录').count(), 0)
+  const secondLock = await repository(2, 'web')
+  assert.equal(await field(page, '节点显示名').inputValue(), '本地构建')
+  assert.equal(await zoom.innerText(), ratio)
+  await button(page, '节点 deploy').click()
+  const second = await service('Api Beta')
+  assert.equal(await zoom.innerText(), ratio)
+  await submit('保存草稿', '/engine/save')
+  await page.getByText('草稿已保存 · 修订 2').waitFor()
+  const current = await read()
+  assert.equal(current.latest, 0)
+  assert.deepEqual(extract(current.draft), { lock: secondLock, target: second })
+  const build = current.draft.nodes.find(n => n.id === 'build')
+  assert.equal(build.label, '本地构建')
+  assert.equal(build.inputs.find(i => i.name === 'repository').from, 'start')
+  assert.deepEqual(writes, ['apply', 'apply', 'lock', 'save', 'apply', 'lock', 'apply', 'save'])
+  await noOverflow(page)
+  assert.deepEqual(errors, [])
+  console.log('inline repository + service: preserved chain, grants, canvas, and entry link')
+} finally {
+  await browser.close()
+}

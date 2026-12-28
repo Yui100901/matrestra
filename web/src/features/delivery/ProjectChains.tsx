@@ -33,6 +33,7 @@ import type { ChainScope } from '../engine/ProjectScope'
 import Runs from '../engine/Runs'
 import { ProjectLink } from './ProjectLink'
 import { ProjectChainsInputs } from './ProjectChainsInputs'
+import { useChainResources } from './useChainResources'
 import ProjectChainsProfile from './ProjectChainsProfile'
 import ProjectChainsVariables from './ProjectChainsVariables'
 import ProjectChainsHooks from './ProjectChainsHooks'
@@ -44,6 +45,7 @@ import s from '../../patterns/Fields.module.css'
 import c from './ProjectChains.module.css'
 
 const GraphEditor = lazy(() => import('../engine/GraphEditor'))
+const ChainResourcePage = lazy(() => import('./ChainResourcePage'))
 const presets = {
   SIMPLE: { title: '普通执行链', desc: '手动开始 → 等待 1 秒 → 结束', icon: <BranchesOutlined /> },
   FIRST_RELEASE: { title: '首发三入口', desc: '共用配置 · 构建并部署 / 仅构建 / 部署已有产物', icon: <BranchesOutlined /> },
@@ -217,7 +219,14 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
         {deploy && <div className={s.field}>部署服务<Select aria-label="执行链部署服务" value={destination?.id}
           allowClear placeholder="可在画布中补充" disabled={busy} showSearch={{ optionFilterProp: 'label' }}
           options={targets.map(v => ({ value: v.id, label: targetLabel(v, scope) }))}
-          onChange={v => { sendTo(v || ''); output(undefined); add([]); resize(undefined) }} /></div>}
+          onChange={v => { sendTo(v || ''); output(undefined); add([]); resize(undefined) }} />
+          {scope.addService && <div className={s.actions}>
+            <Button size="small" disabled={busy} onClick={() => scope.addService?.(v => {
+              sendTo(v.id); add([]); resize(undefined)
+            })}>添加项目服务</Button>
+            {!!extra.length && <span className={s.muted}>选用新服务将清空额外实例。</span>}
+          </div>}
+        </div>}
       </div>
       {image && steps.some(s => s.type === 'containers.record' && s.version === 1) &&
         <ImageProductSelect client={client} projectId={project.id} value={registration} change={register} disabled={busy} />}
@@ -279,7 +288,10 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
           {canReadArtifacts && <Radio value="workspace">历史工作目录</Radio>}
           <Radio value="empty">空目录</Radio>
         </Radio.Group>
-        {!hasRepository && <ProjectLink project={project.id} panel="repos" label="登记项目仓库" />}
+        {scope.addRepository ? <Button size="small" disabled={busy} onClick={() => {
+          const choose = (id?: string) => { selectSource('repository'); setLock(id) }
+          scope.addRepository?.(choose, choose)
+        }}>添加项目仓库</Button> : !hasRepository && <ProjectLink project={project.id} panel="repos" label="登记项目仓库" />}
       </div>}
       {[...new Map(draft.nodes.flatMap(n => n.parameters ?? []).filter(p => ['repository', 'artifact'].includes(p.kind) && !p.name.startsWith('artifact_')).map(p => [p.name, p])).values()].map(p => <div className={s.field} key={p.name}>
         默认{p.kind === 'repository' ? '仓库提交' : p.name === 'workspace' ? '工作目录' : dockerfile ? '目录产物' : '部署产物'}（可留空，运行时选择）
@@ -314,7 +326,7 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
       {(needsBuild || needsTarget || needsProduct) && <div className={s.actions}>
         <span>可以先创建草稿。发布前请补齐{[needsBuild && '构建配置', needsProduct && '构建产物', needsTarget && '部署服务'].filter(Boolean).join('、')}。</span>
         {(needsBuild || needsProduct) && !scope.renderProfile && <span>请联系有构建配置权限的项目管理员。</span>}
-        {needsTarget && canReadArtifacts && <ProjectLink project={project.id} panel="services" label="管理项目服务" />}
+        {needsTarget && canReadArtifacts && !scope.addService && <ProjectLink project={project.id} panel="services" label="管理项目服务" />}
       </div>}
       {targetId && deploy && !initialTarget && !destination && <Alert type="warning" title="指定服务不在当前可用目标中，请重新选择。" />}
       {image && !available[recipe] && <Alert type="warning" title="当前未安装镜像构建步骤。" />}
@@ -376,35 +388,42 @@ export default function ProjectChains(props: Props) {
   const service = targets.data?.targets.find(v => v.id === serviceTarget)
   const hasDocker = active && canReadArtifacts && !!catalog.data?.some(step => step.type === 'containers.build')
   const docker = useQuery(client, 'containerList', { projectId: project.id, offset: 0, id: '' }, hasDocker)
-  const repos = useQuery(client, 'repositories', { id: project.id }, newForm)
+  const editor = !!chain && !pinned && !history
+  const repos = useQuery(client, 'repositories', { id: project.id }, newForm || read && editor && has(account, 'delivery.sources'))
+  const resources = useChainResources(newForm || editor ? project.id + '/' + chain : '', repos.data, targets.data)
+  const { repository, page, request } = resources
   const scope: ChainScope = { id: project.id, name: project.name, graphs: all ?? [], profiles: profiles ?? builds.data?.profiles ?? [],
     current: id, refreshGraphs: list.reload, catalog: catalog.data ?? [],
     docker: docker.data?.canImage ? docker.data.targets.filter(h => h.stage === 'test' && !h.disabledImages && h.projectId === project.id) : [],
     stackTargets: docker.data?.canImage && docker.data.canControl ? docker.data.targets.filter(h =>
       h.projectId === project.id && !h.targetId.startsWith('server.') && !h.disabledImages && !h.disabledControl &&
-      (h.stage === 'test' && targets.data?.canDeploy || h.stage === 'production' && targets.data?.canExecute)) : [],
+      (h.stage === 'test' && page?.canDeploy || h.stage === 'production' && page?.canExecute)) : [],
     dockerLoading: hasDocker && !docker.data && !docker.error,
     renderDockerPreset: hasDocker && catalog.data?.some(s => s.type === 'containers.deploy' && s.version === 1)
       ? (draft, selected, busy, edit, close) => <DockerPresetDialog client={client} project={scope} draft={draft}
         selected={selected} busy={busy} edit={edit} close={close} catalog={scope.catalog} /> : undefined,
     renderHook: (rule, entry, patch) => <ProjectChainsHooks client={client} projectId={project.id} rule={rule} entry={entry} patch={patch} />,
-    targets: targets.data?.targets ?? [], canReadArtifacts,
-    canBuild: !!builds.data?.canBuild, canDeploy: !!targets.data?.canDeploy, canExecute: !!targets.data?.canExecute,
+    targets: page?.targets ?? [], canReadArtifacts,
+    canBuild: !!builds.data?.canBuild, canDeploy: !!page?.canDeploy, canExecute: !!page?.canExecute,
     loading: !builds.data && !builds.error || canReadArtifacts && !targets.data && !targets.error,
     renderAttempt: (attempt, run, build) => <ProjectChainsAttempt key={attempt.operation} client={client} projectId={project.id}
       id={attempt.operation} run={run} build={build} iteration={attempt.iteration} />,
     verifySelections: selections => verifySelections(client, project.id, selections),
     renderVariables: (ports, action) => <ProjectChainsVariables client={client} projectId={project.id} ports={ports} {...action} />,
     machineName: machine => servers.find(v => v.value === machine.reference && v.use.target === machine.target)?.label ?? machine.target,
+    addRepository: resources.addRepository,
+    addService: resources.addService && (choose => resources.addService?.(target => { detail.reload(); choose(target) })),
     refresh: () => { update(undefined); builds.reload(); targets.reload(); detail.reload(); docker.reload(); runtime.reload() },
     renderProfile: builds.data?.canConfigure ? (profile, change) =>
-      <ProjectChainsProfile client={client} project={project} defaults={runtime.data?.effective} services={targets.data?.services ?? []} profile={profile} bind={saved => {
+      <ProjectChainsProfile client={client} project={project} defaults={runtime.data?.effective} services={page?.services ?? []} profile={profile} bind={saved => {
         update([...scope.profiles.filter(v => v.id !== saved.id), saved])
         detail.reload()
         change(pin(saved))
       }} /> : undefined,
     renderResource: (port, value, change, busy, executable, onlyRepository, directory) => (port.kind === 'repository' || port.kind === 'artifact' && canReadArtifacts) &&
-      <ProjectChainsInputs client={client} projectId={project.id} port={port} value={value} change={change} busy={busy} executable={executable} onlyRepository={onlyRepository} directory={directory} /> }
+      <ProjectChainsInputs key={port.kind === 'repository' ? repository?.set.revision : undefined} client={client} projectId={project.id}
+        port={port} value={value} change={change} busy={busy} executable={executable} onlyRepository={onlyRepository} directory={directory}
+        inline={!!resources.addRepository} /> }
   const keys = ['chain', 'targetId', 'profileId'].filter(key => params.has(key))
   const invalidImage = (params.has('imageVersion') || params.get('recipe') === 'DEPLOY_IMAGE') &&
     (!canReadArtifacts || params.get('recipe') !== 'DEPLOY_IMAGE' || params.getAll('imageVersion').length !== 1 ||
@@ -464,7 +483,7 @@ export default function ProjectChains(props: Props) {
     action={<Button onClick={() => { query.reload(); void catalog.reload(); open('') }}>返回并刷新</Button>} />
   const ready = catalog.data && (runtime.data || runtime.error) && (builds.data || builds.error) && (!canReadArtifacts || targets.data || targets.error)
   return <ProjectScope.Provider value={scope}>
-    <div className={s.stack}>
+    <div className={s.stack} style={request ? { display: 'none' } : undefined} inert={!!request}>
       {resourceError && <Alert type="warning" title={'部分项目配置暂不可用 · ' + resourceError} />}
       {chain && !pinned && !history ? (record && catalog.data ? <div className={c.editor}>
         <Suspense fallback={<LoadState state="loading" />}>
@@ -522,8 +541,8 @@ export default function ProjectChains(props: Props) {
             </div>)}
         </Panel>}
         {newForm && (ready && catalog.data && (repos.data || repos.error) ?
-          <NewChain {...props} scope={scope} steps={catalog.data} defaultParallel={runtime.data?.effective.parallel ?? 1} hasRepository={!!repos.data?.set.items.length}
-            services={targets.data?.services ?? []} targetId={targetId || serviceTarget} profileId={profileId} saved={open} cancel={() => open('')} /> : <LoadState state="loading" />)}
+          <NewChain {...props} scope={scope} steps={catalog.data} defaultParallel={runtime.data?.effective.parallel ?? 1} hasRepository={!!repository?.set.items.length}
+            services={page?.services ?? []} targetId={targetId || serviceTarget} profileId={profileId} saved={open} cancel={() => open('')} /> : <LoadState state="loading" />)}
         {modal?.tab === 'compare' && <EditorModal title="草稿与发布版本" width={850} onCancel={() => show(undefined)}
           footer={<div className={s.actions}><Button onClick={() => show(undefined)}>关闭比较</Button>
             {record && <Button type="primary" onClick={() => open(record.id)}>打开当前草稿</Button>}</div>}>
@@ -534,5 +553,8 @@ export default function ProjectChains(props: Props) {
           close={closeHistory} /> : <LoadState state="loading" />)}
       </>}
     </div>
+    {request && <Suspense fallback={<LoadState state="loading" />}>
+      <ChainResourcePage client={client} project={project} request={request} cancel={resources.cancel} />
+    </Suspense>}
   </ProjectScope.Provider>
 }

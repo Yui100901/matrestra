@@ -12,6 +12,57 @@ import { matchingRuns, runEvidence, stepReason } from '../src/features/engine/ru
 import { matchesRetry, retryFailure } from '../src/features/engine/retry.ts'
 import { deliveryPanel, projectScope } from '../src/features/projects/projectSections.ts'
 import { chainList, initialFilter } from '../src/features/delivery/ProjectChainList.ts'
+import { registeredLock, registeredTarget } from '../src/features/delivery/chainResources.ts'
+import { entryResource } from '../src/features/engine/resourceBinding.ts'
+
+test('inline registration pins the returned first target only while its grant and revision still match', () => {
+  const machine = { projectId: 'p', environment: 'qa', reference: 'link', target: 'node', targetRevision: 3,
+    purpose: 'AUTOMATE', capability: 2, entry: 'delivery', field: 'summary' }
+  const service = { projectId: 'p', service: 'orders', name: 'Orders', revision: 4, firstTargetId: 'new' }
+  const target = { projectId: 'p', service: 'orders', name: 'Orders', revision: 1, id: 'new', machine }
+  const page = { canConfigure: true, services: [service], targets: [target] }
+  const selected = (patch = {}, scope = {}) => registeredTarget('p', { service, machine }, { ...page, targets: [{ ...target, ...patch }], ...scope })
+  assert.equal(selected().id, 'new')
+  for (const patch of [{ id: 'recreated' }, { revision: 2 }, { remove: true }, { projectId: 'other' }, { service: 'other' }])
+    assert.equal(selected(patch), undefined)
+  for (const key of Object.keys(machine)) assert.equal(selected({ machine: { ...machine, [key]: 'changed' } }), undefined, key)
+  assert.equal(selected({}, { canConfigure: false }), undefined)
+  assert.equal(selected({}, { services: [{ ...service, revision: 5 }] }), undefined)
+  assert.equal(registeredTarget('p', { service: { ...service, firstTargetId: '' }, machine }, page), undefined)
+})
+
+test('inline checkout rechecks the complete revision in runnable history, including submodules', () => {
+  const main = { alias: 'app', origin: 'git', directory: 'src', ref: 'main' }
+  const set = { projectId: 'p', revision: 3, items: [{ ...main, submodules: [{ path: 'sub', origin: 'vendor' }] }] }
+  const lock = { projectId: 'p', revision: 3, id: 'lock', digest: 'set', pins: [
+    { ...main, commit: 'a' }, { alias: 'app/sub', origin: 'vendor', commit: 'b' },
+  ] }
+  assert.equal(registeredLock('p', set, lock, [lock]), 'lock')
+  for (const row of [{ id: 'other' }, { revision: 4 }, { projectId: 'other' }, { digest: 'other' },
+    { pins: [lock.pins[0]] }, { pins: [lock.pins[0], { ...lock.pins[1], origin: 'other' }] }])
+    assert.equal(registeredLock('p', set, lock, [{ ...lock, ...row }]), undefined)
+  assert.equal(registeredLock('p', set, lock, []), undefined)
+})
+
+test('node resource creation updates only the linked entry default and never replaces a setting', () => {
+  const graph = runtimeChoices(fragment({ recipe: 'BUILD_DISTRIBUTE', repository: true, target: 'old@2' }), false, true)
+  const [start, shell, deploy] = graph.nodes
+  const bound = entryResource(graph, deploy)
+  assert.equal(bound.key, 'target')
+  const next = bound.apply('new@1')
+  assert.equal(next.nodes[0].parameters.find(p => p.name === 'target').default, 'new@1')
+  assert.equal(start.parameters.find(p => p.name === 'target').default, 'old@2')
+  assert.equal(next.nodes[2], deploy)
+  assert.equal(next.edges, graph.edges)
+  assert.equal(entryResource(graph, shell).apply('lock').nodes[0].parameters[0].default, 'lock')
+  assert.equal(entryResource({ ...graph, edges: [] }, shell), undefined)
+  const unsafe = { ...shell, inputs: [...shell.inputs, { name: 'workspace', value: 'tree' }] }
+  assert.equal(entryResource(graph, unsafe), undefined)
+  const extra = { ...shell, inputs: [{ name: 'profile', from: start.id, port: 'target' }] }
+  assert.equal(entryResource({ ...graph, nodes: [...graph.nodes, extra] }, deploy), undefined)
+  start.parameters[0].setting = { id: 'fixed' }
+  assert.equal(entryResource(graph, shell), undefined)
+})
 
 test('cross-project bindings isolate the selected entry and invalidate product choices on a profile change', () => {
   const source = { projectId: 'alpha', id: 'origin', revision: 5, latest: 1 }

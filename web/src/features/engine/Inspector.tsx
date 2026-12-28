@@ -3,7 +3,8 @@ import { Alert, Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import type { GraphDraft, GraphNode, StepSpec } from '../../api/generated'
 import type { Context } from '../account/Workspace'
 import { profilePin } from './products'
-import { ProjectScope } from './ProjectScope'
+import { pin, ProjectScope, targetLabel } from './ProjectScope'
+import { entryResource } from './resourceBinding'
 import { Bindings, identifier, PinnedInputs, Ports } from './Ports'
 import { channels, named, remove, replace, specFor, title } from './model'
 import { duplicateNode } from './fragments'
@@ -21,6 +22,8 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
   const [to, target] = useState<string>()
   const [when, condition] = useState('')
   const project = useContext(ProjectScope)
+  const resource = project && entryResource(draft, n)
+  const targetDefault = resource?.key === 'target' && project?.targets.find(v => pin(v) === resource.port.default)
   const entries = draft.nodes.filter(v => v.type === 'engine.start')
   const entry = entries.length === 1 ? entries[0] : undefined
   const params = entry?.parameters ?? []
@@ -65,13 +68,20 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
         {signal && <div className={s.note}>{n.type === 'logs.window'
           ? '从统一日志复制设备日志源及修订。仅匹配脱敏文本和公开事件码。none 只统计，self 发给运行人，collector 仅发给已同意接收通知的采集人。'
           : '固定设备节点和修订。使用 quality 接入多路选择，区分缺失、异常、过期和正常。不会返回原始属性值。'}</div>}
-        {project && entry && n.type === 'delivery.shell' && !n.inputs?.some(i => i.name === 'repository') &&
+        {project && entry && n.type === 'delivery.shell' && !n.inputs?.some(i => i.name === 'repository' || i.name === 'workspace') &&
           (repo || params.length < 32 && !params.some(p => p.name === 'repository')) &&
           <Button onClick={() => {
             const port = repo ?? { name: 'repository', label: '仓库提交', kind: 'repository', required: true }
             const next = repo ? draft : replace(draft, entry.id, { ...entry, parameters: [...params, port] })
             edit(replace(next, n.id, { ...n, inputs: [...(n.inputs ?? []), { name: 'repository', from: entry.id, port: port.name }] }))
           }}>绑定运行时仓库提交</Button>}
+        {project && resource && (resource.key === 'target' ? project.addService : project.addRepository) && <div className={s.note}>
+          <div>入口默认值 · {resource.entry}.{resource.port.name}</div>
+          <div className={s.code}>{targetDefault ? targetLabel(targetDefault, project) : resource.port.default || '未设置'}</div>
+          {resource.consumers > 1 && <div>修改将影响共用参数的 {resource.consumers} 个节点。</div>}
+          {resource.key === 'target' ? <Button size="small" onClick={() => project.addService?.(v => edit(resource.apply(pin(v))))}>添加项目服务并设为默认</Button>
+            : <Button size="small" onClick={() => project.addRepository?.(value => edit(resource.apply(value)))}>添加项目仓库并设置默认提交</Button>}
+        </div>}
         {project && n.type === 'engine.call'
           ? <CallBinding client={context.client} project={project} inputs={n.inputs ?? []} update={inputs => change({ inputs })}>{bindings}</CallBinding>
           : bindings}

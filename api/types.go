@@ -109,7 +109,7 @@ var Endpoints = []Endpoint{
 
 	{"deliveryProductDefinitions", "POST", "/api/v1/delivery/products", ProductDefinitions{}, ProjectRef{}},
 	{"deliveryProductApply", "POST", "/api/v1/delivery/products/apply", ProductDefinition{}, ProductDefinition{}},
-	{"projectServiceApply", "POST", "/api/v1/delivery/services/apply", ProjectService{}, ProjectServiceChange{}},
+	{"projectServiceApply", "POST", "/api/v1/delivery/services/apply", ProjectServiceResult{}, ProjectServiceChange{}},
 	{"protectionPage", "POST", "/api/v1/delivery/protection", ProtectionPage{}, ProtectionQuery{}},
 	{"protectionSave", "POST", "/api/v1/delivery/protection/save", ProtectionConfig{}, ProtectionConfig{}},
 	{"protectionStart", "POST", "/api/v1/delivery/protection/start", ProtectionJob{}, ProtectionCommand{}},

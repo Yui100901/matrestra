@@ -1429,7 +1429,7 @@ export interface ServiceRepository {
   alias: string;
   path: string;
 }
-export interface ProjectService {
+export interface ProjectServiceResult {
   tags?: Array<string>;
   repositories?: Array<ServiceRepository>;
   serviceType?: string;
@@ -1441,6 +1441,7 @@ export interface ProjectService {
   service: string;
   name: string;
   revision: number;
+  firstTargetId?: string;
 }
 export interface ProjectUse {
   projectId: string;
@@ -1557,6 +1558,19 @@ export interface ServiceRelease {
   revision: number;
   active?: ActivatedRelease | null;
   latest?: DeliveryActivity | null;
+}
+export interface ProjectService {
+  tags?: Array<string>;
+  repositories?: Array<ServiceRepository>;
+  serviceType?: string;
+  description?: string;
+  addresses?: Array<ProjectServiceAddress>;
+  products?: Array<string>;
+  remove?: boolean;
+  projectId: string;
+  service: string;
+  name: string;
+  revision: number;
 }
 export interface DeployTarget {
   remove?: boolean;
@@ -6713,7 +6727,7 @@ export interface Responses {
   migrationApply: JobMigration;
   deliveryProductDefinitions: ProductDefinitions;
   deliveryProductApply: ProductDefinition;
-  projectServiceApply: ProjectService;
+  projectServiceApply: ProjectServiceResult;
   protectionPage: ProtectionPage;
   protectionSave: ProtectionConfig;
   protectionStart: ProtectionJob;
@@ -7171,7 +7185,7 @@ export const endpoints = {
   migrationApply: { method: "POST", path: "/api/v1/delivery/migrations/apply" }, // JobMigration
   deliveryProductDefinitions: { method: "POST", path: "/api/v1/delivery/products" }, // ProductDefinitions
   deliveryProductApply: { method: "POST", path: "/api/v1/delivery/products/apply" }, // ProductDefinition
-  projectServiceApply: { method: "POST", path: "/api/v1/delivery/services/apply" }, // ProjectService
+  projectServiceApply: { method: "POST", path: "/api/v1/delivery/services/apply" }, // ProjectServiceResult
   protectionPage: { method: "POST", path: "/api/v1/delivery/protection" }, // ProtectionPage
   protectionSave: { method: "POST", path: "/api/v1/delivery/protection/save" }, // ProtectionConfig
   protectionStart: { method: "POST", path: "/api/v1/delivery/protection/start" }, // ProtectionJob
