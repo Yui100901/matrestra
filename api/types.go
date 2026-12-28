@@ -194,6 +194,7 @@ var Endpoints = []Endpoint{
 	{"sshIncident", "POST", "/api/v1/ssh/incident", SSHIncident{}, SSHRef{}},
 	{"sshDetail", "POST", "/api/v1/ssh/detail", SSHDetail{}, NodeRef{}},
 	{"sshMetrics", "POST", "/api/v1/ssh/metrics", SSHMetrics{}, NodeRef{}},
+	{"sshMetricInterface", "POST", "/api/v1/ssh/metrics/interface", SSHMetricInterface{}, SSHMetricInterfaceChange{}},
 	{"sshGroupInspection", "POST", "/api/v1/ssh/inspection/group", SSHGroupInspection{}, SSHGroupInspectionRequest{}},
 	{"sshMetricsSettings", "POST", "/api/v1/ssh/metrics/settings", SSHMetrics{}, SSHMetricsSettings{}},
 	{"sshInspection", "POST", "/api/v1/ssh/inspection", SSHInspectionResult{}, SSHInspectionRequest{}},

@@ -2678,6 +2678,10 @@ export interface SSHDetail {
   binding: SSHBinding;
   history: Array<SSHVerification>;
 }
+export interface SSHMetricInterface {
+  name: string;
+  revision: number;
+}
 export interface SSHMountAlert {
   mount: string;
   status: string;
@@ -2748,6 +2752,7 @@ export interface SSHMetricEvent {
   recovered?: number | null;
 }
 export interface SSHMetrics {
+  preferred?: SSHMetricInterface | null;
   mountAlerts?: Array<SSHMountAlert>;
   inspections: SSHInspections;
   settings: SSHMetricsSettings;
@@ -2758,6 +2763,11 @@ export interface SSHMetrics {
   sample?: SSHServerSample | null;
   points: Array<SSHMetricPoint>;
   events: Array<SSHMetricEvent>;
+}
+export interface SSHMetricInterfaceChange {
+  target: SSHRef;
+  name: string;
+  revision: number;
 }
 export interface SSHGroupBaseline {
   version: number;
@@ -2807,6 +2817,11 @@ export interface SSHInspectionResult {
   count: number;
 }
 export interface SSHStatus {
+  monitor?: string;
+  interface?: string;
+  rx?: number | null;
+  tx?: number | null;
+  rootDisk?: number | null;
   usage?: ServerUsage | null;
   collection?: SSHCollection | null;
   nodeId: string;
@@ -4910,6 +4925,7 @@ export interface Space {
   name: string;
 }
 export interface Account {
+  spaceState?: string;
   viewKey: string;
   passwordChangeRecommended: boolean;
   scoped: Array<string>;
@@ -5592,6 +5608,7 @@ export interface Requests {
   sshIncident: SSHRef;
   sshDetail: NodeRef;
   sshMetrics: NodeRef;
+  sshMetricInterface: SSHMetricInterfaceChange;
   sshGroupInspection: SSHGroupInspectionRequest;
   sshMetricsSettings: SSHMetricsSettings;
   sshInspection: SSHInspectionRequest;
@@ -5993,6 +6010,7 @@ export interface Responses {
   sshIncident: SSHIncident;
   sshDetail: SSHDetail;
   sshMetrics: SSHMetrics;
+  sshMetricInterface: SSHMetricInterface;
   sshGroupInspection: SSHGroupInspection;
   sshMetricsSettings: SSHMetrics;
   sshInspection: SSHInspectionResult;
@@ -6394,6 +6412,7 @@ export const endpoints = {
   sshIncident: { method: "POST", path: "/api/v1/ssh/incident" }, // SSHIncident
   sshDetail: { method: "POST", path: "/api/v1/ssh/detail" }, // SSHDetail
   sshMetrics: { method: "POST", path: "/api/v1/ssh/metrics" }, // SSHMetrics
+  sshMetricInterface: { method: "POST", path: "/api/v1/ssh/metrics/interface" }, // SSHMetricInterface
   sshGroupInspection: { method: "POST", path: "/api/v1/ssh/inspection/group" }, // SSHGroupInspection
   sshMetricsSettings: { method: "POST", path: "/api/v1/ssh/metrics/settings" }, // SSHMetrics
   sshInspection: { method: "POST", path: "/api/v1/ssh/inspection" }, // SSHInspectionResult
