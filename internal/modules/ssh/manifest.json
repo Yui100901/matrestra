@@ -13,6 +13,8 @@
     "ssh_metric_policies",
     "ssh_metric_samples",
     "ssh_metric_events",
+    "ssh_group_baselines",
+    "ssh_group_reports",
     "ssh_inspections"
   ],
   "permissions": [

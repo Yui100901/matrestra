@@ -76,6 +76,10 @@ uptime 90060.02
 load 0 2.35 3.2
 MemTotal: 16777216
 MemAvailable: 4194304
+SwapTotal: 0
+cgroup cgroup2fs
+docker 5:28.4.0-1
+compose 2.40.1
 after cpu 40 2 10 115 15 6 8 4 9 1
 boot 9d629f29-86e1-4d66-a42c-ed730a1e8546
 mount_id 21 8:1 /srv/build\040area

@@ -9,6 +9,7 @@ import (
 )
 
 func Mount(r chi.Router, s *app.Service) {
+	r.Post(api.Path("sshGroupInspection"), httpx.Post(s.GroupInspection))
 	r.Post(api.Path("sshHistory"), httpx.Post(s.History))
 	r.Post(api.Path("sshIncident"), httpx.Post(s.Incident))
 	r.Post(api.Path("sshMountUsage"), httpx.Post(s.MountUsage))

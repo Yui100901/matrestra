@@ -14,6 +14,7 @@ import (
 )
 
 func (s *Service) RegisterMetrics(w *work.Worker) {
+	s.registerGroupSchedule(w)
 	w.Timers = append(w.Timers, work.Schedule{ID: "ssh.metrics_tick", Spec: work.Spec{Module: "ssh", Kind: "metrics_tick", Recovery: work.Retry}, Every: 5 * time.Second, Due: func(ctx context.Context, tx *sql.Tx, now time.Time) (bool, error) {
 		var due bool
 		err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM ssh_metric_policies WHERE next_at>0 AND next_at<=?)", now.UnixMilli()).Scan(&due)

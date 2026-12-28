@@ -21,6 +21,7 @@ type Vault interface {
 	WithConsumer(context.Context, access.Subject, string, api.VaultUse, func(context.Context, *sql.Tx) error, func([]byte) error) error
 }
 type Service struct {
+	InspectionGroup    func(context.Context, *sql.Tx, access.Subject, string) (api.NodeGroup, error)
 	MaintenanceTasks   func(context.Context, *sql.Tx, access.Subject, map[string]api.SSHRef, int64, int64) ([]api.SSHMaintenanceTask, error)
 	MaintenanceOptions func(context.Context, *sql.Tx, access.Subject, map[string]api.SSHRef) ([]api.SSHMaintenanceMatch, error)
 	MaintenanceTarget  func(context.Context, *sql.Tx, access.Subject, api.SSHRef, api.ServiceRef) error

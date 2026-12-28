@@ -80,6 +80,10 @@ type SSHCollection struct {
 }
 
 type SSHServerSample struct {
+	SwapBytes      *int64    `json:"swapBytes,omitempty"`
+	Cgroup         string    `json:"cgroup,omitempty"`
+	Docker         string    `json:"docker,omitempty"`
+	Compose        string    `json:"compose,omitempty"`
 	System         string    `json:"system,omitempty"`
 	Kernel         string    `json:"kernel,omitempty"`
 	Arch           string    `json:"arch,omitempty"`

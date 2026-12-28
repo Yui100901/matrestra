@@ -114,6 +114,18 @@ func factsOnly(sample *api.SSHServerSample, fields []string) *api.SSHServerSampl
 	if include("memoryBytes") {
 		v.MemoryBytes = sample.MemoryBytes
 	}
+	if include("swapBytes") {
+		v.SwapBytes = sample.SwapBytes
+	}
+	if include("cgroup") {
+		v.Cgroup = sample.Cgroup
+	}
+	if include("docker") {
+		v.Docker = sample.Docker
+	}
+	if include("compose") {
+		v.Compose = sample.Compose
+	}
 	if include("disks") {
 		for _, disk := range sample.Disks {
 			v.Disks = append(v.Disks, api.SSHDisk{Mount: disk.Mount, TotalBytes: disk.TotalBytes})
@@ -194,7 +206,7 @@ func baselineFields(in api.SSHInspectionRequest) bool {
 		return false
 	}
 	for i, field := range in.Fields {
-		if slices.Contains(in.Fields[:i], field) || !slices.Contains([]string{"system", "kernel", "arch", "cpuModel", "cpus", "memoryBytes", "disks"}, field) {
+		if slices.Contains(in.Fields[:i], field) || !slices.Contains([]string{"system", "kernel", "arch", "cpuModel", "cpus", "memoryBytes", "swapBytes", "cgroup", "docker", "compose", "disks"}, field) {
 			return false
 		}
 	}

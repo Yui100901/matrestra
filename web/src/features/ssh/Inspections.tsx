@@ -15,18 +15,20 @@ type Dialog = { action: string; rows: Row[]; title: string; snapshotId?: string 
 const time = (n?: number) => n ? new Date(n).toLocaleString() : '未知'
 const fieldTime = (t: number) => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 16)
 const status: Record<string, string> = { running: '采集中', ready: '采样完成', partial: '部分缺失', timeout: '超时', unreachable: '连接失败', authentication_failed: '认证失败' }
-const fieldNames: Record<string, string> = { system: '系统', kernel: '内核', arch: '架构', cpuModel: '处理器', cpus: '核数', memoryBytes: '内存', disks: '挂载容量' }
+export const fieldNames: Record<string, string> = { system: '系统', kernel: '内核', arch: '架构', cpuModel: '处理器', cpus: '核数', memoryBytes: '内存',
+  swapBytes: '交换空间', cgroup: 'cgroup', docker: 'Docker 软件包', compose: 'Compose 软件包', disks: '挂载容量' }
 const approved = (key: string, fields?: string[]) => !fields?.length || fields.some(v => v === 'disks' ? key.startsWith('挂载 ') : key === fieldNames[v])
 
-function facts(sample?: SSHServerSample | null): Record<string, string | undefined> {
+export function facts(sample?: SSHServerSample | null): Record<string, string | undefined> {
   return {
     系统: sample?.system, 内核: sample?.kernel, 架构: sample?.arch, 处理器: sample?.cpuModel,
     核数: sample?.cpus?.toString(), 内存: sample?.memoryBytes?.toString(),
+    交换空间: sample?.swapBytes?.toString(), cgroup: sample?.cgroup, 'Docker 软件包': sample?.docker, 'Compose 软件包': sample?.compose,
     ...Object.fromEntries((sample?.disks ?? []).map(d => ['挂载 ' + d.mount, d.totalBytes.toString()])),
   }
 }
 
-function differences(current: SSHInspectionSnapshot, earlier: SSHInspectionSnapshot[], reference?: SSHInspectionSnapshot) {
+export function differences(current: SSHInspectionSnapshot, earlier: SSHInspectionSnapshot[], reference?: SSHInspectionSnapshot) {
   const value = facts(current.sample), prior = facts(), expected = current.baseline ?? reference?.sample
   const baseline = facts(expected)
   const driftSince: Record<string, number> = {}
@@ -49,7 +51,7 @@ function differences(current: SSHInspectionSnapshot, earlier: SSHInspectionSnaps
       else driftSince[key] = row.collection.sampledAt ?? row.createdAt
     }
   }
-  const format = (k: string, text?: string) => text == null ? '未知' : k === '内存' || k.startsWith('挂载 ') ? bytes(Number(text)) : text
+  const format = (k: string, text?: string) => text == null ? '未知' : k === '内存' || k === '交换空间' || k.startsWith('挂载 ') ? bytes(Number(text)) : text
   return [...new Set([...Object.keys(value), ...Object.keys(prior), ...Object.keys(baseline)])].map(k => ({
     key: k, value: format(k, value[k]), previous: format(k, prior[k]), baseline: approved(k, current.baselineFields) ? format(k, baseline[k]) : '未纳入',
     unknown: approved(k, current.baselineFields) && (!value[k] || !!expected && !baseline[k]),

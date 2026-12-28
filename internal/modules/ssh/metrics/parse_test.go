@@ -35,6 +35,17 @@ func TestLinuxSample(t *testing.T) {
 	}
 }
 
+func TestInspectionFacts(t *testing.T) {
+	s, _ := parse("linux\nkernel 6.8\nSwapTotal: 0\ncgroup cgroup2fs\ndocker 5:28.4.0-1~debian.12\ncompose 2.40.1\nmounts\n")
+	if s.SwapBytes == nil || *s.SwapBytes != 0 || s.Docker != "5:28.4.0-1~debian.12" || s.Compose != "2.40.1" || s.Cgroup != "cgroup2fs" {
+		t.Fatal("missing installed facts", s)
+	}
+	s, _ = parse("linux\nkernel 6.8\nSwapTotal: -1\ncgroup invalid\ndocker unexpected output\ncompose a/b\nmounts\n")
+	if s.SwapBytes != nil || s.Docker != "" || s.Cgroup != "" || s.Compose != "" {
+		t.Fatal("accepted malformed package data", s)
+	}
+}
+
 func TestMissingOrBrokenReadings(t *testing.T) {
 	for _, bad := range []string{"", "windows", "linux\nmounts\ninvalid", "linux\nload NaN 1 0", "linux\nMemAvailable: -1"} {
 		if s, state := parse(bad); state != "invalid" || s != nil {

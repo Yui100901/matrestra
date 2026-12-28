@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Alert, Button, InputNumber, Modal, Progress, Select, Switch, Tag } from 'antd'
-import type { Server, SSHMetrics, SSHMetricsSettings, SSHHistoryPoint } from '../../api/generated'
+import type { NodeGroup, Server, SSHMetrics, SSHMetricsSettings, SSHHistoryPoint } from '../../api/generated'
 import { type Client, reason } from '../../api/client'
 import { useNavigation, PageLink } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
@@ -8,12 +8,13 @@ import { useQuery } from '../../patterns/useQuery'
 import { Panel } from '../../ui'
 import { bytes } from './ServerInfo'
 import Inspections from './Inspections'
+import GroupInspections from './GroupInspections'
 import IncidentSnapshots from './IncidentSnapshots'
 import DirectoryOwnership, { CapacityChange, type Sources } from './DirectoryOwnership'
 import s from '../../patterns/Fields.module.css'
 import css from './ServerMonitoring.module.css'
 
-type Props = Sources & { client: Client; servers: Server[]; initial: string[] }
+type Props = Sources & { client: Client; servers: Server[]; groups?: NodeGroup[]; initial: string[] }
 type Metric = 'cpu' | 'memory' | 'disk'
 type Snapshot = { id: string; data?: SSHMetrics; error?: string }
 const keys: Metric[] = ['cpu', 'memory', 'disk']
@@ -232,10 +233,12 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
   </>
 }
 
-export default function ServerMonitoring({ client, servers, initial, ...sources }: Props) {
+export default function ServerMonitoring({ client, servers, initial, groups = [], ...sources }: Props) {
   const { params, replaceQuery } = useNavigation()
   const compare = params.get('view') === 'compare'
-  const selected = [...new Set(initial)].filter(id => servers.some(v => v.id === id))
+  const group = compare && !initial.length ? groups.find(v => v.id === params.get('group')) : undefined
+  const requested = group ? group.members.map(m => m.id) : initial
+  const selected = [...new Set(requested)].filter(id => servers.some(v => v.id === id))
   const key = JSON.stringify(selected)
   const [version, update] = useState(0)
   const [stored, set] = useState<{ client: Client; key: string; rows: Snapshot[] }>()
@@ -269,12 +272,15 @@ export default function ServerMonitoring({ client, servers, initial, ...sources 
   const chosen = servers.find(v => v.id === current?.id)
   return <div className={s.stack}>
     <div className={s.actions}>
+      {compare && !!groups.length && <Select aria-label="按组巡检" className={s.grow} allowClear value={group?.id} placeholder="选择服务器分组"
+        options={groups.map(v => ({ value: v.id, label: v.name + ' · ' + v.members.length + ' 台', disabled: !v.members.length || v.members.length > 32 }))}
+        onChange={id => replaceQuery(p => { p.delete('nodes'); if (id) p.set('group', id); else p.delete('group') })} />}
       {compare && <Select aria-label="比较服务器" className={s.grow} mode="multiple" showSearch={{ optionFilterProp: 'label' }} value={selected}
         placeholder="选择要比较的服务器" maxCount={32} options={servers.map(v => ({ value: v.id, label: v.name + ' · ' + v.id.slice(0, 6) }))}
-        onChange={ids => replaceQuery(p => { if (ids.length) p.set('nodes', ids.join(',')); else p.delete('nodes') })} />}
+        onChange={ids => replaceQuery(p => { p.delete('group'); if (ids.length) p.set('nodes', ids.join(',')); else p.delete('nodes') })} />}
       <Button onClick={refresh}>刷新数据</Button>
     </div>
-    {initial.length !== selected.length && <Alert type="warning" title="部分目标重复或不可见，请重新选择。" />}
+    {requested.length !== selected.length && <Alert type="warning" title="部分目标重复或不可见，请重新选择。" />}
     {selected.length > 32 ? <Alert type="warning" title="每次最多比较 32 台服务器，请减少选择。" /> :
       !!selected.length && !rows && <span>正在读取资源历史…</span>}
     {compare && <Panel title="服务器对比">
@@ -300,7 +306,10 @@ export default function ServerMonitoring({ client, servers, initial, ...sources 
         </div>
       })}
     </Panel>}
-    {!!rows?.length && initial.length === selected.length && rows.every(v => v.data) &&
+    {group && !!rows?.length && requested.length === selected.length && rows.every(v => v.data) &&
+      <GroupInspections key={group.id + group.revision + key} group={group} client={client} refresh={refresh}
+        rows={rows.map(v => ({ id: v.id, name: name(v.id), data: v.data! }))} />}
+    {!!rows?.length && requested.length === selected.length && rows.every(v => v.data) &&
       <Inspections client={client} key={key} refresh={refresh} referenceId={base?.settings.target.nodeId}
         rows={rows.map(v => ({ id: v.id, name: name(v.id), data: v.data! }))} />}
     {current?.error && <Alert type="warning" title="无法读取服务器监控" description={current.error}
