@@ -2485,6 +2485,7 @@ export interface ServiceObservation {
   expiresAt: number;
 }
 export interface ServiceAddressSummary {
+  matchIndex?: number | null;
   id: string;
   label: string;
   source: string;
@@ -2511,7 +2512,8 @@ export interface ServicesPage {
   sources: Array<string>;
 }
 export interface ServiceAddressFilter {
-  target: string;
+  target?: string;
+  targets?: Array<string>;
 }
 export interface ServiceNetworks {
   revision: number;

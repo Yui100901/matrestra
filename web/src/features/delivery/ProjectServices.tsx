@@ -18,6 +18,7 @@ import { machines } from './machines'
 import ServiceTarget from './ServiceTarget'
 import ExternalJobs from './ExternalJobs'
 import ServiceDiagnostics, { ProjectAccessLinks } from './ServiceDiagnostics'
+import AddressShortcut, { useReadings } from './AddressShortcut'
 import ProjectServerPicker from './ProjectServerPicker'
 import s from '../../patterns/Fields.module.css'
 import css from './Delivery.module.css'
@@ -58,6 +59,7 @@ export default function ProjectServices({ client, project, canCreateLogs, canCre
   const { busy, run, clear, error } = useAction()
   const [detaching, detach] = useState<DeployTarget>()
   const data = list.data, detail = context.data
+  const readings = useReadings(client, project.id, data?.services)
   function reload() { list.reload(); context.reload() }
   if (list.error || context.error) return <Alert type="error" title={list.error || context.error} action={<Button onClick={reload}>重试</Button>} />
   if (!data || !detail) return <LoadState state="loading" />
@@ -93,8 +95,9 @@ export default function ProjectServices({ client, project, canCreateLogs, canCre
       }}>登记服务</Button>}
     </div>}>
       {addresses && <Modal open width={710} title="服务访问地址" onCancel={() => showAddresses(false)} footer={null}>
-        <ProjectAccessLinks services={data.services} projectNames={new Map([[project.id,project.name]])} />
+        <ProjectAccessLinks services={data.services} readings={readings.matches} projectNames={new Map([[project.id,project.name]])} />
       </Modal>}
+      {readings.error && <Alert type="warning" title="暂时无法读取探测状态" action={<Button onClick={readings.reload}>重试</Button>} />}
       {focus && !selected && <div className={s.actions}>
         {entries.has(focus) ? <span>已定位到 {entries.get(focus)?.name}</span> : <span role="alert">此服务已移除或不可见。</span>}
         <Button size="small" onClick={() => replaceQuery(p => p.delete('focusService'))}>显示全部服务</Button>
@@ -117,7 +120,7 @@ export default function ProjectServices({ client, project, canCreateLogs, canCre
           </div>)}
           {!!v.products?.length && <div>关联产物　{v.products.map(p => <Tag key={p}>{p}</Tag>)}</div>}
           {!!v.addresses?.length && <div className={css.shortcuts}>{v.addresses.map(a =>
-            <a key={a.url} href={a.url} title={a.url} target="_blank" rel="noopener noreferrer">{a.name} ↗</a>)}</div>}
+            <AddressShortcut key={a.url} item={a} readings={readings.matches} />)}</div>}
           {targets.map(t => {
             const release = releases.get(t.id)
             const located = (kind:string) => logs.data?.items.some(source => source.kind===kind && serviceLocation(t,source))
@@ -148,7 +151,7 @@ export default function ProjectServices({ client, project, canCreateLogs, canCre
           {!targets.length && <span className={s.muted}>{all.length ? '此环境没有绑定实例' : '尚未绑定服务器'}</span>}
           <div className={s.actions}>
             {data.canConfigure && <Button onClick={() => bind(v.service)}>绑定服务器</Button>}
-            <ServiceDiagnostics client={client} project={project} service={v} targets={targets} canCreate={canCreateChecks}
+            <ServiceDiagnostics client={client} project={project} service={v} targets={targets} canCreate={canCreateChecks} refresh={readings.reload}
               canMonitor={links.some(link => link.id === 'services')} canDeploy={data.canDeploy} canExecute={data.canExecute} />
             {!!v.revision && <ExternalJobs client={client} service={v} canManage={data.canConfigure} />}
             {protection && !!v.revision && <ProjectLink {...link} panel="protection" label="数据保护" extra={{ service:v.service }} />}
