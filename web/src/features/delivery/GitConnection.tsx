@@ -8,6 +8,7 @@ import { LoadState } from '../../ui'
 import s from '../../patterns/Fields.module.css'
 
 export const gitFailures: Record<string, string> = {
+  git_client: '运行阵序的主机找不到 Git 客户端。请在该主机安装 Git，确认阵序服务账号能运行 git 命令后重试。',
   authentication: '仓库鉴权失败，请核对 SSH 私钥或 HTTPS 用户名、凭据版本和只读权限。',
   connection: '无法连接仓库。请核对地址、权限和网络。SSH 需重新核对 DNS 是否仍包含已确认的 IP，所有内网地址均须获准。',
   host_key: 'Git 服务器指纹已变化，已在认证前中止。请与仓库管理员核对主机密钥。',
