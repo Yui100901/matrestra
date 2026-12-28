@@ -24,7 +24,7 @@ func (s *Service) List(ctx context.Context, in api.ContainerQuery) (api.Containe
 	if err != nil {
 		return out, err
 	}
-	err = s.Run(ctx, "containers.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err = s.LocalRead(ctx, "containers.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if _, err := s.read(ctx, tx, a, in.ProjectID); err != nil {
 			return err
 		}
