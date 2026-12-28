@@ -23,7 +23,8 @@ func (s *Service) registerGroupSchedule(w *work.Worker) {
 			if maskErr != nil {
 				return false, maskErr
 			}
-			err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM ssh_group_baselines WHERE instr(?, '|'||space_id||'|')=0 AND (next_at>0 AND next_at<=?))", stopped, now.UnixMilli()).Scan(&due)
+			err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM ssh_group_baselines b WHERE instr(?, '|'||space_id||'|')=0 AND next_at>0 AND next_at<=?
+ AND NOT EXISTS(SELECT 1 FROM ssh_monitor_policies m WHERE m.space_id=b.space_id AND m.enabled=0))`, stopped, now.UnixMilli()).Scan(&due)
 			return due, err
 		}})
 	w.Handlers[work.Route{Module: "ssh", Name: "group_tick"}] = func(context.Context, work.Job) (work.Command, error) { return s.groupSweep, nil }
@@ -43,7 +44,9 @@ func (s *Service) groupSweep(ctx context.Context, tx *sql.Tx) error {
 		var version, due int64
 		var minutes int
 		err := tx.QueryRowContext(ctx, `SELECT space_id,group_id,version,next_at,interval_minutes,actor,membership
- FROM ssh_group_baselines WHERE instr(?, '|'||space_id||'|')=0 AND (next_at>0 AND next_at<=?) ORDER BY next_at,space_id,group_id LIMIT 1`, stopped, now).Scan(&space, &id, &version, &due, &minutes, &actor, &pinned)
+ FROM ssh_group_baselines b WHERE instr(?, '|'||space_id||'|')=0 AND next_at>0 AND next_at<=?
+ AND NOT EXISTS(SELECT 1 FROM ssh_monitor_policies m WHERE m.space_id=b.space_id AND m.enabled=0)
+ ORDER BY next_at,space_id,group_id LIMIT 1`, stopped, now).Scan(&space, &id, &version, &due, &minutes, &actor, &pinned)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}

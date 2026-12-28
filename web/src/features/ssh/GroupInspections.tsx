@@ -94,8 +94,9 @@ export default function GroupInspections({ client, rows, group, refresh }: Props
     const targets: NonNullable<SSHGroupInspectionRequest['targets']> = []
     update(0)
     try {
-      for (let i = 0; i < rows.length; i += 3) {
-        const batch = await Promise.all(rows.slice(i, i + 3).map(async r => {
+      const limit = Math.max(1, Math.min(...rows.map(r => r.data.monitor?.concurrency ?? 3)))
+      for (let i = 0; i < rows.length; i += limit) {
+        const batch = await Promise.all(rows.slice(i, i + limit).map(async r => {
           const target = r.data.settings.target
           const { attemptedAt } = await client.call('sshCollect', target)
           return { target, revision: r.data.inspections.revision, attemptedAt }
@@ -115,7 +116,8 @@ export default function GroupInspections({ client, rows, group, refresh }: Props
         {state.stale && <Alert type="warning" title="分组或 SSH 接入已变化，请重新盘点并确认基线。原配置和报告已隔离。" />}
         <div className={s.actions}>
           {current ? <strong>已确认基线 v{current.version} · {name(current.referenceId)}</strong> : <span>暂无适用基线</span>}
-          <span>{state.intervalMinutes ? '每 ' + state.intervalMinutes + ' 分钟 · ' + (state.nextAt ? '下次 ' + time(state.nextAt) : '已暂停') : '未定时'}</span>
+          <span>{state.intervalMinutes ? '每 ' + state.intervalMinutes + ' 分钟 · ' +
+            (rows.some(r => r.data.monitor?.enabled === false) ? '空间定时盘点已暂停' : state.nextAt ? '下次 ' + time(state.nextAt) : '已暂停') : '未定时'}</span>
           {state.canManage ? <>
             <Button disabled={!canCollect} loading={busy} type="primary" onClick={create}>
               {busy ? '盘点中 ' + progress + '/' + rows.length : '整组盘点'}

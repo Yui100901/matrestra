@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Button, InputNumber, Modal, Progress, Select, Switch, Tag } from 'antd'
+import { Alert, Button, Input, InputNumber, Modal, Progress, Select, Switch, Tag } from 'antd'
 import type { NodeGroup, Server, SSHMetrics, SSHMetricsSettings, SSHHistoryPoint } from '../../api/generated'
 import { type Client, reason } from '../../api/client'
 import { useNavigation, PageLink } from '../../patterns/Navigation'
@@ -10,6 +10,7 @@ import { bytes } from './ServerInfo'
 import Inspections from './Inspections'
 import GroupInspections from './GroupInspections'
 import MaintenanceWindows from './MaintenanceWindows'
+import MonitorPolicy from './MonitorPolicy'
 import IncidentSnapshots from './IncidentSnapshots'
 import DirectoryOwnership, { CapacityChange, type Sources } from './DirectoryOwnership'
 import s from '../../patterns/Fields.module.css'
@@ -132,6 +133,9 @@ function Editor({ client, data, name, close, refresh }: { client: Client; data: 
 function Detail({ client, server, data, refresh, sources }: { sources: Sources; client: Client; server: Server; data: SSHMetrics; refresh: () => void }) {
   const [edit, open] = useState(false)
   const [range, change] = useState(0)
+  const [until, setUntil] = useState(0)
+  const [at, setAt] = useState('')
+  const requestedEnd = new Date(at).getTime() + 59999
   const [mount, selectMount] = useState('')
   const [draft, selectNetwork] = useState<{ name: string; revision: number }>()
   const saveInterface = useAction()
@@ -140,10 +144,10 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
   const network = draft?.name ?? preferred
   const { busy, run, error } = useAction()
   const v = data.settings, last = data.collection, sample = data.sample
-  const history = useQuery(client, 'sshHistory', { target: v.target, hours: range, mount, interface: network },
-    true, String(data.points.at(-1)?.at))
+  const history = useQuery(client, 'sshHistory', { target: v.target, hours: range, mount, interface: network, until },
+    true, String(data.monitor?.revision) + '.' + (until || String(data.points.at(-1)?.at)))
   const detail = history.data
-  const series = detail?.points ?? (!range && !mount && !network ? data.points : [])
+  const series = detail?.points ?? (!until && !range && !mount && !network ? data.points : [])
   const disks = [...new Set([mount, ...detail?.mounts ?? []])].filter(Boolean)
   const interfaces = [...new Set([network, preferred, ...detail?.interfaces ?? []])].filter(Boolean)
   const stale = !!last?.expiresAt && Date.now() >= last.expiresAt
@@ -160,7 +164,8 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
       <div className={s.stack}>
         {error && <Alert type="error" title={error} />}
         <div className={s.actions}>
-          <Tag color={v.enabled && data.nextAt ? 'green' : 'default'}>{!v.enabled ? '仅手动采集' : !data.nextAt ? '定时采集已暂停' : '每 ' + v.intervalSeconds + ' 秒采集'}</Tag>
+          <Tag color={v.enabled && data.nextAt && data.monitor?.enabled !== false ? 'green' : 'default'}>{!v.enabled ? '仅手动采集' :
+            data.monitor?.enabled === false ? '空间定时采集已暂停' : !data.nextAt ? '定时采集已暂停' : '每 ' + v.intervalSeconds + ' 秒采集'}</Tag>
           {last && <Tag color={last.status === 'ready' && !stale ? 'green' : 'orange'}>{status[last.status] ?? '采集失败'}</Tag>}
           <span>最近样本 {when(last?.sampledAt)}{stale ? ' · 已过期' : ''}</span>
         </div>
@@ -174,7 +179,14 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
             series.length + ' 条 · ' + when(series[0]?.at) + ' 至 ' + when(series.at(-1)?.at) : '暂无数据'} · 缺失读数断开显示</span>
         </div>
         {history.error && <Alert type="warning" title={history.error} action={<Button onClick={history.reload}>重读历史</Button>} />}
-        {detail?.limitReached && <Alert type="info" title="已达到 3200 条留存上限，较早的记录可能已被覆盖。" />}
+        <div className={s.actions}>
+          <label>截止时间<Input aria-label="趋势截止时间" type="datetime-local" value={at} onChange={e => setAt(e.target.value)} /></label>
+          <Button disabled={!Number.isFinite(requestedEnd) || requestedEnd < 1 || requestedEnd - 59999 > Date.now()}
+            onClick={() => setUntil(Math.min(requestedEnd, Date.now()))}>查看该时段</Button>
+          {!!until && <Button onClick={() => { setAt(''); setUntil(0) }}>回到最新采样</Button>}
+          <span className={s.muted}>{data.monitor?.retentionDays ? '保留 ' + data.monitor.retentionDays + ' 天 · 每 24 小时最多 3200 条' : '保留最近 3200 条'}</span>
+        </div>
+        {detail?.limitReached && <Alert type="info" title="本次已显示 3200 条，可调整截止时间查看更早的采样。" />}
         {detail?.partial && <span className={s.muted}>部分网卡或挂载点读数缺失，历史中每次最多保留 64 个网卡和 64 个挂载点。</span>}
         <div className={s.fields}>
           <div className={s.field}>磁盘挂载点
@@ -186,7 +198,7 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
               onChange={name => { selectNetwork(name === preferred ? undefined : { name, revision }); saveInterface.clear() }}
               options={[{ value: '', label: '自动选择' + (detail?.interface && !network ? ' · ' + detail.interface : '') },
                 ...interfaces.map(value => ({ value, label: value }))]} />
-            {data.canManage && draft && network !== preferred && <Button size="small" loading={saveInterface.busy}
+            {data.canManage && !until && draft && network !== preferred && <Button size="small" loading={saveInterface.busy}
               disabled={draft.revision !== revision || !!network && !detail?.rxBytes}
               onClick={() => void saveInterface.run(async () => {
                 await client.call('sshMetricInterface', { target: v.target, name: network, revision: draft.revision })
@@ -250,6 +262,7 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
 
 export default function ServerMonitoring(props: Props) {
   const { params } = useNavigation()
+  if (params.get('view') === 'monitor-policy' && !params.has('server')) return <MonitorPolicy client={props.client} />
   if (params.get('view') === 'maintenance' && !params.has('server')) {
     return <MaintenanceWindows client={props.client} servers={props.servers} groups={props.groups ?? []} />
   }

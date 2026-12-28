@@ -48,6 +48,10 @@ func (s *Service) Statuses(ctx context.Context) ([]api.SSHStatus, error) {
 		if len(out) == 0 {
 			return nil
 		}
+		monitor, err := monitorPolicy(ctx, tx, a.Space)
+		if err != nil {
+			return err
+		}
 		current, err := s.Vault.ConnectionVersions(ctx, tx, a.Space, "")
 		if err != nil {
 			return err
@@ -95,6 +99,9 @@ func (s *Service) Statuses(ctx context.Context) ([]api.SSHStatus, error) {
 					continue
 				}
 				out[i].Monitor = monitorStatus(policy, next, out[i].Collection, s.Bus.Now().UnixMilli())
+				if policy.Enabled && !monitor.Enabled {
+					out[i].Monitor = "suspended"
+				}
 				if c.SampledAt != 0 {
 					var v api.SSHServerSample
 					if err := json.Unmarshal(sample, &v); err != nil {

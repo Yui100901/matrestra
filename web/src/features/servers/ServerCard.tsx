@@ -18,7 +18,7 @@ function speed(n?: number | null) {
   return n.toLocaleString('zh-CN', { maximumFractionDigits: 1 }) + ' ' + units[i]
 }
 const monitor: Record<string, string> = {
-  manual: '仅手动采集', paused: '采集已暂停', waiting: '等待采样', running: '正在采集',
+  manual: '仅手动采集', paused: '采集已暂停', suspended: '空间定时采集已暂停', waiting: '等待采样', running: '正在采集',
   failed: '采集失败', stale: '采样已过期', partial: '部分读数缺失', ready: '定时采集正常',
 }
 export function Usage({ usage }: { usage: ServerUsage }) {

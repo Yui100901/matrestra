@@ -51,7 +51,7 @@ func historyDetails(sample *api.SSHServerSample, extra metrics.Resources) resour
 func (s *Service) History(ctx context.Context, in api.SSHHistoryRequest) (api.SSHHistory, error) {
 	var out api.SSHHistory
 	err := s.Run(ctx, "ssh.history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if !slices.Contains([]int{0, 1, 6, 24}, in.Hours) || len(in.Mount) > 512 ||
+		if !slices.Contains([]int{0, 1, 6, 24}, in.Hours) || in.Until < 0 || in.Until > 253402300799999 || len(in.Mount) > 512 ||
 			in.Mount != "" && !strings.HasPrefix(in.Mount, "/") || len(in.Interface) > 15 ||
 			strings.IndexFunc(in.Mount+in.Interface, unicode.IsControl) >= 0 {
 			return access.ErrInvalid
@@ -75,13 +75,21 @@ func (s *Service) History(ctx context.Context, in api.SSHHistoryRequest) (api.SS
 
 func readHistory(ctx context.Context, tx *sql.Tx, space string, in api.SSHHistoryRequest, now int64) (api.SSHHistory, error) {
 	out := api.SSHHistory{Points: []api.SSHHistoryPoint{}, Mounts: []string{}, Interfaces: []string{}, Interface: in.Interface}
+	policy, err := monitorPolicy(ctx, tx, space)
+	if err != nil {
+		return out, err
+	}
+	cutoff := historyCutoff(time.UnixMilli(now), policy.RetentionDays)
+	if in.Until > 0 {
+		now = min(now, in.Until)
+	}
 	limit, start := pointLimit, int64(0)
 	if in.Hours > 0 {
 		limit, start = historyLimit, now-int64(in.Hours)*time.Hour.Milliseconds()
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT sample,resources FROM ssh_metric_samples
  WHERE space_id=? AND node_id=? AND observed_at BETWEEN ? AND ? ORDER BY observed_at DESC,seq DESC LIMIT ?`,
-		space, in.Target.NodeID, start, now, limit)
+		space, in.Target.NodeID, max(start, cutoff), now, limit)
 	if err != nil {
 		return out, err
 	}

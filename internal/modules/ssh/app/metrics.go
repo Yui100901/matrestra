@@ -116,6 +116,11 @@ func (s *Service) Metrics(ctx context.Context, in api.NodeRef) (api.SSHMetrics, 
 			return err
 		}
 		out.Settings, out.NextAt = policy.Config, policy.Next
+		monitor, err := monitorPolicy(ctx, tx, a.Space)
+		if err != nil {
+			return err
+		}
+		out.Monitor = &monitor
 		out.CanManage = s.Background(ctx, tx, a, "ssh.manage", nodes.Scope(n.Node)) == nil
 		var probe string
 		var preferred api.SSHMetricInterface
@@ -324,7 +329,7 @@ func (s *Service) recordMetric(ctx context.Context, tx *sql.Tx, task attempt, ou
 	if _, err := tx.ExecContext(ctx, "INSERT INTO ssh_metric_samples(space_id,node_id,revision,sample,observed_at,resources) VALUES(?,?,?,?,?,?)", space, id, v.Revision, raw, p.At, details); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM ssh_metric_samples WHERE seq IN (SELECT seq FROM ssh_metric_samples WHERE space_id=? AND node_id=? ORDER BY seq DESC LIMIT -1 OFFSET ?)`, space, id, historyLimit); err != nil {
+	if err := trimMetricHistory(ctx, tx, space, id, p.At); err != nil {
 		return err
 	}
 	if !v.Enabled {

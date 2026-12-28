@@ -34,6 +34,9 @@ export default function Servers(context: Context) {
   const editGroups = seeGroups && has(account, 'nodes.groups') && has(account, 'nodes.manage')
   const seeSSH = read && !!endpoints.sshStatuses && has(account, 'ssh.read')
   const Monitoring = seeSSH && has(account, 'ssh.collect') && features.find(v => v.id === 'servers')?.ServerMonitoring
+  const Policy = read && !!endpoints.sshMonitorPolicy && has(account, 'ssh.monitor') && features.find(v => v.id === 'servers')?.ServerMonitoring
+  const settings = params.get('view') === 'monitor-policy' && !!Policy
+  const MonitorPanel = settings ? Policy : Monitoring
   const compare = params.get('view') === 'compare' && !!Monitoring
   const maintenance = params.get('view') === 'maintenance' && !!Monitoring
   const canOperate = links.some(link => link.id === 'ops')
@@ -70,10 +73,10 @@ export default function Servers(context: Context) {
   const inGroups = seeGroups && params.get('view') === 'groups'
   const reloadStatus = ssh.reload
   useEffect(() => {
-    if (!Monitoring || detail || compare || maintenance || inGroups) return
+    if (!Monitoring || detail || compare || maintenance || settings || inGroups) return
     const timer = window.setInterval(() => { if (!document.hidden) void reloadStatus() }, 30000)
     return () => window.clearInterval(timer)
-  }, [Monitoring, detail, compare, maintenance, inGroups, reloadStatus])
+  }, [Monitoring, detail, compare, maintenance, settings, inGroups, reloadStatus])
   const initial = params.getAll('nodes').length === 1 ? params.get('nodes')!.split(',').filter(Boolean).slice(0, 32) : []
   const groupId = params.get('group')
   const group = groups.find(g => g.id === groupId)
@@ -96,7 +99,7 @@ export default function Servers(context: Context) {
     (!access || keyOf(statusOf(v)) === access) &&
     [v.name, v.id, addresses(v), v.profile.description, ...v.profile.tags].join(' ').toLocaleLowerCase().includes(keyword))
   if (metric) matches.sort((a, b) => sortValue(statusOf(b), metric) - sortValue(statusOf(a), metric))
-  useListPosition(memory, !detail && !compare && !maintenance && !!catalog.data, { keyword: term, serverSelection: picked,
+  useListPosition(memory, !detail && !compare && !maintenance && !settings && !!catalog.data, { keyword: term, serverSelection: picked,
     conditions: tags.map(value => ({ field: 'tag', value })) })
   const checked = new Set(picked)
   const canGroup = editGroups && picked.every(id => manageable.has(id))
@@ -137,8 +140,8 @@ export default function Servers(context: Context) {
         {editGroups && <Button onClick={() => amend({})}>新建分组</Button>}
         {create && <Button type="primary" icon={<PlusOutlined />} onClick={() => open({})}>接入服务器</Button>}
       </>} />
-      {(seeGroups || Monitoring) && <nav className={css.nav} aria-label="服务器资源">
-        <Button type={!inGroups && !compare && !maintenance ? 'primary' : 'default'} aria-current={!inGroups && !compare && !maintenance ? 'page' : undefined}
+      {(seeGroups || Monitoring || Policy) && <nav className={css.nav} aria-label="服务器资源">
+        <Button type={!inGroups && !compare && !maintenance && !settings ? 'primary' : 'default'} aria-current={!inGroups && !compare && !maintenance && !settings ? 'page' : undefined}
           onClick={() => replaceQuery(q => { q.delete('view'); q.delete('nodes') })}>服务器</Button>
         {seeGroups && <Button type={inGroups ? 'primary' : 'default'} aria-current={inGroups ? 'page' : undefined}
           onClick={() => replaceQuery(q => { q.set('view', 'groups'); q.delete('nodes') })}>服务器分组</Button>}
@@ -146,11 +149,13 @@ export default function Servers(context: Context) {
           onClick={() => filter('view', 'compare')}>资源对比</Button>}
         {Monitoring && <Button type={maintenance ? 'primary' : 'default'} aria-current={maintenance ? 'page' : undefined}
           onClick={() => filter('view', 'maintenance')}>维护窗口</Button>}
+        {Policy && <Button type={settings ? 'primary' : 'default'} aria-current={settings ? 'page' : undefined}
+          onClick={() => filter('view', 'monitor-policy')}>监控策略</Button>}
       </nav>}
       {!read ? <Alert type="info" title="可登记服务器，查看清单需要分配服务器读取权限。" /> :
         pending || inGroups && !teams.data && !teams.error ? <LoadState state="loading" /> :
-        (compare || maintenance) && Monitoring ? <Suspense fallback={<LoadState state="loading" />}>
-          <Monitoring client={client} servers={list} initial={initial} groups={groups} ops={canOperate && has(account, 'ops.configure')}
+        (compare || maintenance || settings) && MonitorPanel ? <Suspense fallback={<LoadState state="loading" />}>
+          <MonitorPanel client={client} servers={list} initial={initial} groups={groups} ops={canOperate && has(account, 'ops.configure')}
             delivery={has(account, 'platform.modules')} docker={has(account, 'containers.read')} />
         </Suspense> : inGroups ? <ServerGroups {...relation} inspect={!!Monitoring} edit={amend} /> : <>
           <div className={css.stats}>

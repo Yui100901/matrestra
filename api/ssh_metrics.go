@@ -57,6 +57,7 @@ type SSHMountAlert struct {
 }
 
 type SSHMetrics struct {
+	Monitor     *SSHMonitorPolicy   `json:"monitor,omitempty"`
 	Preferred   *SSHMetricInterface `json:"preferred,omitempty"`
 	MountAlerts []SSHMountAlert     `json:"mountAlerts,omitempty"`
 	Inspections SSHInspections      `json:"inspections"`

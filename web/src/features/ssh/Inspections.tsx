@@ -167,8 +167,9 @@ export default function Inspections({ client, rows, refresh, referenceId }: Prop
     const targets: SSHInspectionRequest['targets'] = []
     update(0)
     try {
-      for (let i = 0; i < rows.length; i += 3) {
-        const batch = await Promise.all(rows.slice(i, i + 3).map(async r => {
+      const limit = Math.max(1, Math.min(...rows.map(r => r.data.monitor?.concurrency ?? 3)))
+      for (let i = 0; i < rows.length; i += limit) {
+        const batch = await Promise.all(rows.slice(i, i + limit).map(async r => {
           const target = r.data.settings.target
           const { attemptedAt } = await client.call('sshCollect', target)
           return { target, revision: r.data.inspections.revision, attemptedAt }
@@ -201,7 +202,7 @@ export default function Inspections({ client, rows, refresh, referenceId }: Prop
           <div className={s.grow}>
             <strong>{r.name}</strong> · {v.intervalHours || v.intervalMinutes ? '每 ' +
               (v.intervalMinutes ? v.intervalMinutes + ' 分钟' : v.intervalHours + ' 小时') + '盘点' +
-              (r.data.nextAt ? ' · 下次自 ' + time(v.nextAt) + ' 起' : ' · 定时采集已暂停') : '手动盘点'}
+              (r.data.monitor?.enabled === false ? ' · 空间定时盘点已暂停' : r.data.nextAt ? ' · 下次自 ' + time(v.nextAt) + ' 起' : ' · 定时采集已暂停') : '手动盘点'}
             <div className={s.muted}>{v.baseline ? '基线快照 ' + time(v.baseline.collection.sampledAt) + ' · ' +
               (v.baseline.baselineFields?.map(k => fieldNames[k]).join('、') || '全部配置项') : '尚未设置基线'}</div>
             {m && <div><Tag>{m.endedAt || m.endsAt <= now ? '维护已结束' : m.startsAt <= now ? '维护中' : '计划维护'}</Tag>
