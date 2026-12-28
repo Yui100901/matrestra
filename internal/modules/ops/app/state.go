@@ -32,6 +32,7 @@ type Service struct {
 	Lifecycle      bool
 	ConfigVersion  string
 	BaseRoot       string
+	Servers        func(context.Context, *sql.Tx, string, access.Filter) ([]api.Server, error)
 	RequireTargets func(context.Context, *sql.Tx, access.Subject, string) (api.FrozenGroup, error)
 	CheckFrozen    func(context.Context, *sql.Tx, access.Subject, string) error
 	Candidate      func(context.Context, *sql.Tx, access.Subject, string) (contract.Target, string, error)
@@ -205,8 +206,9 @@ func (s *Service) List(ctx context.Context) (api.OpsPage, error) {
 				return err
 			}
 		}
-		rows, err = tx.QueryContext(ctx, tickSelect+`
- WHERE t.space_id=? AND t.member=? ORDER BY t.at DESC,t.due DESC,t.plan_id LIMIT 100`, a.Space, a.Member)
+		const recentTicks = tickSelect + `
+ WHERE t.space_id=? AND t.member=? ORDER BY t.at DESC,t.due DESC,t.plan_id LIMIT 100`
+		rows, err = tx.QueryContext(ctx, recentTicks, a.Space, a.Member)
 		if err != nil {
 			return err
 		}

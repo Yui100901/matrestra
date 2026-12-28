@@ -123,6 +123,13 @@ func (s *Service) Apply(ctx context.Context, in api.OpsApply) (api.OpsReceipt, e
 			return err
 		}
 		ch := p.Frozen.Change
+		if ch.SavedTarget != nil {
+			if err := s.confirmTargets(ctx, tx, a, *ch.SavedTarget, ch.Definition.Nodes); err != nil {
+				return err
+			}
+			// Scheduled and queued work always retain the confirmed list.
+			p.Frozen.Change.SavedTarget = nil
+		}
 		switch ch.Action {
 		case "save":
 			out.PlanID, err = s.savePlan(ctx, tx, p.Frozen)

@@ -2029,6 +2029,9 @@ export interface OpsTiming {
 export interface OpsSavedTarget {
   id: string;
   revision: number;
+  confirmed?: Array<string>;
+  confirmedAt?: number;
+  comparisonUnavailable?: boolean;
   name: string;
   tags: Array<string>;
   include: Array<string>;
@@ -2242,6 +2245,7 @@ export interface OpsPreview {
   expiresAt: number;
 }
 export interface OpsChange {
+  savedTarget?: OpsRef | null;
   requestId?: string;
   action: string;
   definition: OpsDefinition;

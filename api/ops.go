@@ -23,13 +23,14 @@ type OpsDefinition struct {
 	Missed     string   `json:"missed"`
 }
 type OpsChange struct {
-	RequestID  string        `json:"requestId,omitempty"`
-	Action     string        `json:"action"`
-	Definition OpsDefinition `json:"definition"`
-	Run        OpsRef        `json:"run"`
-	Node       string        `json:"node"`
-	Outcome    string        `json:"outcome"`
-	Evidence   string        `json:"evidence"`
+	SavedTarget *OpsRef       `json:"savedTarget,omitempty"`
+	RequestID   string        `json:"requestId,omitempty"`
+	Action      string        `json:"action"`
+	Definition  OpsDefinition `json:"definition"`
+	Run         OpsRef        `json:"run"`
+	Node        string        `json:"node"`
+	Outcome     string        `json:"outcome"`
+	Evidence    string        `json:"evidence"`
 }
 type OpsTarget struct {
 	RestoreDigest     string   `json:"restoreDigest,omitempty"`
@@ -217,12 +218,15 @@ type OpsPlanPage struct {
 // Every use resolves to explicit live nodes before the ordinary preflight.
 type OpsSavedTarget struct {
 	OpsRef
-	Name      string   `json:"name"`
-	Tags      []string `json:"tags"`
-	Include   []string `json:"include"`
-	Exclude   []string `json:"exclude"`
-	RequestID string   `json:"requestId,omitempty"`
-	Remove    bool     `json:"remove,omitempty"`
+	Confirmed             []string `json:"confirmed,omitempty"`
+	ConfirmedAt           int64    `json:"confirmedAt,omitempty"`
+	ComparisonUnavailable bool     `json:"comparisonUnavailable,omitempty"`
+	Name                  string   `json:"name"`
+	Tags                  []string `json:"tags"`
+	Include               []string `json:"include"`
+	Exclude               []string `json:"exclude"`
+	RequestID             string   `json:"requestId,omitempty"`
+	Remove                bool     `json:"remove,omitempty"`
 }
 
 type OpsPage struct {

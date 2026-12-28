@@ -23,43 +23,51 @@ func (s *Service) Servers(ctx context.Context) ([]api.Server, error) {
 		if err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT n.id,r.detail,coalesce(p.revision,0),coalesce(p.tags,'[]'),coalesce(p.description,'')
- FROM node_instances n JOIN node_types t ON t.space_id=n.space_id AND t.id=n.type_id
- JOIN node_revisions r ON r.space_id=n.space_id AND r.node_id=n.id AND r.revision=n.revision
- LEFT JOIN node_server_profiles p ON p.space_id=n.space_id AND p.node_id=n.id
- WHERE n.space_id=? AND n.retired=0 AND t.kind='server' ORDER BY n.name,n.id`, a.Space)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var id string
-			var raw, tags []byte
-			var n api.NodeDetail
-			var p api.ServerProfile
-			if err := rows.Scan(&id, &raw, &p.Revision, &tags, &p.Description); err != nil {
-				return err
-			}
-			if !allow(contract.Scope(api.Node{ID: id, Kind: "server"})) {
-				continue
-			}
-			if err := json.Unmarshal(raw, &n); err != nil {
-				return err
-			}
-			if n.ID != id || n.Kind != "server" || n.Retired {
-				return access.ErrConflict
-			}
-			if err := json.Unmarshal(tags, &p.Tags); err != nil {
-				return err
-			}
-			out = append(out, api.Server{Node: n.Node, Endpoints: n.Endpoints, Profile: p})
-		}
-		return rows.Err()
+		out, err = ServersInTx(ctx, tx, a.Space, allow)
+		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return out, nil
+}
+
+// ServersInTx lets a caller compare a saved rule with the same inventory
+// used by the server list while holding its own transaction and grants.
+func ServersInTx(ctx context.Context, tx *sql.Tx, space string, allow access.Filter) ([]api.Server, error) {
+	out := []api.Server{}
+	rows, err := tx.QueryContext(ctx, `SELECT n.id,r.detail,coalesce(p.revision,0),coalesce(p.tags,'[]'),coalesce(p.description,'')
+ FROM node_instances n JOIN node_types t ON t.space_id=n.space_id AND t.id=n.type_id
+ JOIN node_revisions r ON r.space_id=n.space_id AND r.node_id=n.id AND r.revision=n.revision
+ LEFT JOIN node_server_profiles p ON p.space_id=n.space_id AND p.node_id=n.id
+ WHERE n.space_id=? AND n.retired=0 AND t.kind='server' ORDER BY n.name,n.id`, space)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var raw, tags []byte
+		var n api.NodeDetail
+		var p api.ServerProfile
+		if err := rows.Scan(&id, &raw, &p.Revision, &tags, &p.Description); err != nil {
+			return nil, err
+		}
+		if !allow(contract.Scope(api.Node{ID: id, Kind: "server"})) {
+			continue
+		}
+		if err := json.Unmarshal(raw, &n); err != nil {
+			return nil, err
+		}
+		if n.ID != id || n.Kind != "server" || n.Retired {
+			return nil, access.ErrConflict
+		}
+		if err := json.Unmarshal(tags, &p.Tags); err != nil {
+			return nil, err
+		}
+		out = append(out, api.Server{Node: n.Node, Endpoints: n.Endpoints, Profile: p})
+	}
+	return out, rows.Err()
 }
 
 func (s *Service) SaveServer(ctx context.Context, in api.SaveServer) (api.Node, error) {

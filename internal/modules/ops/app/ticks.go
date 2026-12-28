@@ -54,9 +54,10 @@ func (s *Service) PlanTicks(ctx context.Context, in api.OpsTickQuery) (api.OpsTi
 		if d.Revision != in.Plan.Revision {
 			return access.ErrConflict
 		}
-		rows, err := tx.QueryContext(ctx, tickSelect+`
+		const planTicks = tickSelect + `
  WHERE t.space_id=?1 AND t.member=?2 AND t.plan_id=?3 AND (?4=0 OR t.due<?4)
- ORDER BY t.due DESC`, a.Space, a.Member, d.ID, in.Before)
+ ORDER BY t.due DESC`
+		rows, err := tx.QueryContext(ctx, planTicks, a.Space, a.Member, d.ID, in.Before)
 		if err != nil {
 			return err
 		}

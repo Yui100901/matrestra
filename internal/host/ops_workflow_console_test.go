@@ -81,6 +81,12 @@ func TestOpsWorkflowConsole(t *testing.T) {
 	d = h.plan(t)
 	d.Name, d.Nodes = "换版后的方案", h.servers[1:2]
 	applyOps(t, h.svc, h.actor, api.OpsChange{Action: "save", Definition: d})
+	rule := comparisonRule(t, h)
+	one := api.OpsDefinition{Name: "原始名单任务", Kind: "command", Command: "uptime", Nodes: h.servers[:1], Batches: []int{1}, Threshold: 1}
+	run := applyOps(t, h.svc, h.actor, api.OpsChange{Action: "run", Definition: one, SavedTarget: &rule.OpsRef})
+	h.cycle(t, run.RunID)
+	markOpsServer(t, h, h.servers[0], "east")
+	markOpsServer(t, h, h.servers[1], "east", "web")
 	check := func(stage string) {
 		t.Helper()
 		cmd := exec.CommandContext(ctx, "node", "tests/ops-ticks.mjs")

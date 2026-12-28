@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Input, Select, Tag } from 'antd'
-import type { OpsChange, OpsDefinition, OpsPreview, OpsResult, OpsSummary } from '../../api/generated'
+import type { OpsChange, OpsDefinition, OpsPreview, OpsResult, OpsSavedTarget, OpsSummary } from '../../api/generated'
 import { Failure } from '../../api/client'
 import { newRequestId } from '../../api/requestId'
 import NextStep from '../../patterns/NextStep'
@@ -16,7 +16,7 @@ import Sensitive from '../../patterns/Sensitive'
 import type { Context } from '../account/Workspace'
 import Directory from './Directory'
 import TargetSources from './TargetSources'
-import SavedTargets from './SavedTargets'
+import SavedTargets, { resolveTarget, TargetDelta } from './SavedTargets'
 import Settings from './Settings'
 import ServerLink from './ServerLink'
 import { FileComparison, type FileBaseline, validContent } from './FileSource'
@@ -51,6 +51,7 @@ export default function Ops({ account, client }: Context) {
   const nodes = useRead(client, 'serverList', account.scoped.includes('nodes.read'))
   const { busy, run, error, clear } = useAction()
   const [draft, edit] = useState<OpsDefinition>()
+  const [origin, remember] = useState<{ rule: OpsSavedTarget; ids: string[] }>()
   const timing = useTimingPreview(client, draft)
   const [requestId, setRequest] = useState<string>()
   const [choosing, choose] = useState(false)
@@ -76,10 +77,13 @@ export default function Ops({ account, client }: Context) {
   const [preflight, failedCheck] = useState('')
   const launch = useRef('')
   const group = targetParam(params, 'group')
+  const saved = targetParam(params, 'saved')
+  const savedRevision = targetParam(params, 'savedRevision')
+  const fromRule = saved !== undefined || savedRevision !== undefined
   const startNodes = params.getAll('nodes')
   const mode = targetParam(params, 'kind')
   const targetsPage = targetParam(params, 'view') === 'targets'
-  const shortcut = !targetsPage && (group !== undefined || !!startNodes.length)
+  const shortcut = !targetsPage && (group !== undefined || !!startNodes.length || fromRule)
   const [refreshing, refresh] = useState('')
   function refreshButton(label: string) {
     return <Button aria-label={'刷新' + label} loading={refreshing === label} disabled={busy || !!refreshing}
@@ -114,7 +118,8 @@ export default function Ops({ account, client }: Context) {
     fixed.targets.every(v => draft.nodes.includes(v.node))
   const hosts = nodes.data?.some(v => v.kind === 'server' && !v.retired)
   const create = () => start(fresh(kinds[0]))
-  function start(v: OpsDefinition, source?: FileBaseline) {
+  function start(v: OpsDefinition, source?: FileBaseline, rule?: OpsSavedTarget) {
+    remember(rule && { rule, ids: v.nodes })
     compare(source)
     clear()
     report('')
@@ -135,23 +140,26 @@ export default function Ops({ account, client }: Context) {
     edit(next)
   }
   function clearShortcut(q: URLSearchParams) {
-    for (const k of ['nodes', 'group', 'kind']) q.delete(k)
+    for (const k of ['nodes', 'group', 'kind', 'saved', 'savedRevision']) q.delete(k)
   }
   useEffect(() => {
     if (!shortcut) { launch.current = ''; return }
     if (settingsId !== undefined || !nodes.data || !list.data || !directory || draft || launch.current === params.toString()) return
     launch.current = params.toString()
     const kind = mode === undefined ? kinds[0] : mode
-    const ids = startNodes[0]?.split(',') ?? []
+    const rule = saved && savedRevision ? list.data.savedTargets?.find(v => v.id === saved && String(v.revision) === savedRevision) : undefined
+    const matched = rule && resolveTarget(rule, nodes.data)
+    const ids = matched?.rows.map(v => v.id) ?? startNodes[0]?.split(',') ?? []
     const unknown = ids.some(id => !nodes.data?.some(n => n.id === id && n.kind === 'server' && !n.retired))
     if (!kind || !kinds.includes(kind) || !canSelect || group === null ||
       (group && (ids.length || !canGroup)) || startNodes.length > 1 ||
+      (fromRule && (!rule || !ids.length || matched?.lost || startNodes.length || group !== undefined)) ||
       ids.length > 32 || new Set(ids).size !== ids.length || unknown) {
       failedCheck('目标不可用或入口参数不明确，请返回服务器列表重新选择。')
       return
     }
     start({ ...fresh(kind), name: actions[kind] + ' · ' + (group ? '按组' : ids.length + ' 台服务器'),
-      nodes: ids, batches: splitHosts(ids.length) })
+      nodes: ids, batches: splitHosts(ids.length) }, undefined, rule)
     choose(!!group)
   }, [params, directory, nodes.data, list.data, draft])
   function removeTarget(id: string) {
@@ -186,6 +194,8 @@ export default function Ops({ account, client }: Context) {
     draft.threshold <= draft.nodes.length && (draft.kind !== 'command' || !!draft.command) &&
     (!['read', 'write'].includes(draft.kind) || draft.path) && (!draft.missed || !!timing.data?.starts.length)
   const scheduled = draft?.id && list.data?.plans.find(p => p.definition.id === draft.id)?.definition.cron
+  const fullRule = (d: OpsDefinition) => !d.snapshotId && !!origin && d.nodes.length === origin.ids.length &&
+    origin.ids.every(id => d.nodes.includes(id))
   const saveLabel = draft?.missed ? (scheduled ? '更新定时计划' : '保存并启用定时计划') : scheduled ? '保存并停用定时计划' : '保存方案'
   async function submit(plan: OpsPreview, token?: string) {
     const receipt = await client.call('opsApply', { id: plan.id, token }).catch(err => {
@@ -220,6 +230,8 @@ export default function Ops({ account, client }: Context) {
       draft ? { ...draft, batches } : action === 'retire' && detail ? detail.definition : fresh()
     const input: OpsChange = { action, definition, requestId: broadcast ? broadcast.requestId : restore ? newRequestId() :
       action === 'run' || action === 'save' && !draft?.id ? requestId : undefined,
+      savedTarget: draft && origin && fullRule(definition) && (action === 'run' || action === 'save' && definition.cron)
+        ? { id: origin.rule.id, revision: origin.rule.revision } : undefined,
       run: draft || restore || broadcast ? { id: '', revision: 0 } : { id: detail?.summary.id || '', revision: detail?.summary.revision || 0 },
       ...(action === 'resolve' ? resolution : { node: '', outcome: '', evidence: action === 'retire' ? evidence : '' }) }
     void run(async () => {
@@ -281,7 +293,7 @@ export default function Ops({ account, client }: Context) {
   }
   if (targetsPage) {
     const initial = startNodes[0]?.split(',')
-    if (!canSelect || !directory || group !== undefined || mode !== undefined || settingsId !== undefined ||
+    if (!canSelect || !directory || group !== undefined || fromRule || mode !== undefined || settingsId !== undefined ||
       startNodes.length > 1 || initial && (!initial.length || initial.length > 32 || new Set(initial).size !== initial.length)) {
       return <Alert type="warning" title="常用目标不可用，请核对权限和链接。" />
     }
@@ -320,6 +332,7 @@ export default function Ops({ account, client }: Context) {
       {choosing && canGroup ? <div className={s.stack}>
         <strong>{actions[draft.kind]} · {draft.missed ? '定时' : '手动'}</strong>
         <GroupSource servers={nodes.data ?? []} initialGroup={group || undefined} client={client} draft={draft} adopt={(snapshotId, value) => {
+          remember(undefined)
           const ids = value.targets.map(v => v.node)
           const counts = splitHosts(ids.length)
           edit({ ...draft, snapshotId, nodes: ids, batches: counts, threshold: Math.min(draft.threshold, ids.length) })
@@ -328,11 +341,18 @@ export default function Ops({ account, client }: Context) {
         }} />
         <Button onClick={() => choose(false)}>返回原清单</Button>
       </div> : <div className={s.stack} inert={busy}>
+        {origin && <div className={s.stack}>
+          <strong>常用目标 · {origin.rule.name}</strong>
+          {fullRule(draft) ? <TargetDelta rule={origin.rule} servers={nodes.data ?? []}
+            rows={(nodes.data ?? []).filter(v => origin.ids.includes(v.id))} /> :
+            <span className={s.muted}>已改为手选目标，本次不会更新常用目标的比较基准。</span>}
+        </div>}
         {baseline && <Alert type={samePath ? 'info' : 'warning'} title={'参考来源 · ' + baseline.source}
           description={samePath ? '已固定原始对比摘要，目标文件变化后会阻断本次写入。' : '对比草稿只允许修改原路径和已选服务器的文件，请取消并重新选择。'} />}
         <Definition preview={timing} catalog={check.data && draft.kind === 'command' ? (check.data.commands ?? []) : undefined} value={draft} change={updateDraft} batch={batch} size={size} allowed={account.scoped} nodes={nodes.data || []} page={list.data}
           source={<>
-            {!baseline && !draft.snapshotId && <TargetSources servers={nodes.data ?? []} plans={list.data.plans} saved={list.data.savedTargets ?? []} apply={ids => {
+            {!baseline && !draft.snapshotId && <TargetSources servers={nodes.data ?? []} plans={list.data.plans} saved={list.data.savedTargets ?? []} apply={(ids, rule) => {
+              remember(rule && { rule, ids })
               const counts = splitHosts(ids.length)
               edit({ ...draft, nodes: ids, batches: counts, threshold: Math.min(draft.threshold, ids.length) })
               size(counts.join(','))
