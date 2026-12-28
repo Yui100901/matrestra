@@ -29,6 +29,7 @@ func (p *featurePorts) attachNotifications(s *mail.Service) {
 	}
 	if p.delivery != nil {
 		s.ExternalJobs = p.delivery.ExternalInbox
+		p.attachProjectNotifications(s)
 	}
 	if p.events != nil {
 		s.Device = p.events.DeliveryStamp

@@ -8,6 +8,9 @@ import { Client, Failure, reason } from '../api/client'
 export function useQuery<K extends keyof Requests>(client: Client, name: K, input: Requests[K], enabled = true, scope = '') {
   const key = JSON.stringify(input)
   const [version, change] = useState(0)
+  // A background poll keeps the previous response only for this exact
+  // client and query. A denial or other failure replaces it immediately.
+  const [poll, tick] = useState(0)
   const [result, set] = useState<{
     client: Client; name: K; key: string; scope: string; version: number; data?: Responses[K]; error?: string; denied?: boolean
   }>()
@@ -20,10 +23,11 @@ export function useQuery<K extends keyof Requests>(client: Client, name: K, inpu
       err => { if (live && !client.signal.aborted) set({ ...view, error: reason(err), denied: err instanceof Failure && err.status === 403 }) },
     )
     return () => { live = false }
-  }, [client, name, key, scope, version, enabled])
+  }, [client, name, key, scope, version, enabled, poll])
   const visible = enabled && result?.client === client && result.name === name &&
     result.key === key && result.scope === scope && result.version === version
   return { data: visible ? result.data : undefined, error: visible ? result.error : undefined,
     denied: visible && !!result.denied,
+    refresh: () => tick(n => n + 1),
     reload: () => change(n => n + 1) }
 }

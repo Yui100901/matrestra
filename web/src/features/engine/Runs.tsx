@@ -3,6 +3,7 @@ import { useContext, useEffect, useState } from 'react'
 import ArtifactBuildPicker from './ArtifactBuildPicker'
 import { deployInputs } from './artifactBuilds'
 import { sourceInputs, sourceRequest, type ArtifactLaunch } from './artifactLaunch'
+import { matchesService, type ServiceLaunch } from './serviceLaunch'
 import { pin, ProjectScope, targetLabel } from './ProjectScope'
 import { deliveryInput, fromEntry, projectPlan, resolvedDelivery, resourceSelections } from './projectPlan'
 import { useEnvironmentReview } from './EnvironmentReview'
@@ -29,8 +30,9 @@ import Rules from './Rules'
 import RelatedLogs from '../../patterns/RelatedLogs'
 import s from '../../patterns/Fields.module.css'
 
-export default function Runs({ context: { client }, base, close, tab, compareVersion, launch }: {
+export default function Runs({ context: { client }, base, close, tab, compareVersion, launch, service }: {
   launch?: ArtifactLaunch
+  service?: ServiceLaunch
   context: Context; base: GraphRecord; close: () => void; tab?: string; compareVersion?: (version: number) => void
 }) {
   const { params } = useNavigation()
@@ -64,10 +66,10 @@ export default function Runs({ context: { client }, base, close, tab, compareVer
     return () => window.clearTimeout(timer)
   }, [query, search])
   const archive = useQuery(client, 'graphHistoryPage',
-    { id: base.id, version: revision, status, search: query, before: before.at(-1) }, paged)
+    { id: base.id, version: revision, entry: service?.entry, status, search: query, before: before.at(-1) }, paged)
   const [detail, show] = useState<RunDetail>()
   const [invalid, mismatch] = useState(false)
-  const [entry, select] = useState(launch?.choice.entry ?? '')
+  const [entry, select] = useState(launch?.choice.entry ?? service?.entry ?? '')
   const [inputs, change] = useState<GraphValue[]>(() => sourceInputs(launch, []))
   const [key, reset] = useState(requestKey)
   const [cancel, stop] = useState('')
@@ -76,16 +78,20 @@ export default function Runs({ context: { client }, base, close, tab, compareVer
   const canRun = base.actions.includes('engine.run')
   const entries = version?.plan.draft.nodes.filter(n => n.type === 'engine.start') ?? []
   const manual = entries.filter(n => n.sources?.includes('MANUAL'))
-  const current = manual.find(n => n.id === entry) ?? (launch ? undefined : manual[0])
+  const current = manual.find(n => n.id === entry) ?? (launch || service ? undefined : manual[0])
   const source = launch && current && version && sourceRequest(launch, version, current.id, inputs)
   const mismatchSource = !!launch && !source
   const selectedNodes = version && current ? fromEntry(version.plan.draft, current.id) : []
+  const linked = service && entries.find(n => n.id === service.entry)
+  const mismatchService = !!service && (service.graph !== base.id || service.version !== base.latest ||
+    version?.release.version !== service.version || !linked || !project || project.id !== service.target.projectId ||
+    !matchesService(service, project.targets, current ? selectedNodes : fromEntry(version.plan.draft, service.entry), linked, inputs))
   const products = current ? deployInputs(current, selectedNodes).filter(p => p.name !== launch?.choice.parameter) : []
   const plan = project && current ? projectPlan(resolvedDelivery(selectedNodes, current, inputs), project) : []
   const images = project ? imagePlan(selectedNodes, project) : []
   const layers = useEnvironmentReview(client, environmentReviewPlan(confirm ? version?.plan.draft : undefined,
     project?.id ?? base.projectId ?? '', project, current, inputs))
-  const blocked = mismatchSource || layers.blocked || !!verified?.blocked || !!plan.length && (project?.loading || plan.some(v => v.issue)) ||
+  const blocked = mismatchSource || mismatchService || layers.blocked || !!verified?.blocked || !!plan.length && (project?.loading || plan.some(v => v.issue)) ||
     !!images.length && (project?.dockerLoading || images.some(v => v.issue))
   const historic = useQuery(client, 'graphVersion', { id: base.id, version: detail?.run.version ?? 0 },
     !!project && !!detail && detail.run.version !== base.latest)
@@ -118,7 +124,8 @@ export default function Runs({ context: { client }, base, close, tab, compareVer
   async function progress(id: string) {
     show(undefined)
     const result = await client.call('graphProgress', { id })
-    if (result.run.id !== id || result.run.graphId !== base.id || !base.versions.some(v => v.version === result.run.version) ||
+    if (result.run.id !== id || result.run.graphId !== base.id || service && result.run.entry !== service.entry ||
+      !base.versions.some(v => v.version === result.run.version) ||
       pinned && params.has('version') && result.run.version !== Number(params.get('version'))) { mismatch(true); return }
     mismatch(false)
     show(result)
@@ -126,7 +133,8 @@ export default function Runs({ context: { client }, base, close, tab, compareVer
   function start() {
     if (!current || pinned || !confirm || blocked) return
     void run(async () => {
-      const result = await client.call('graphStart', { ...graph, key, entry: current.id, inputs, ...(source && { artifact: source }) })
+      const result = await client.call('graphStart', { ...graph, key, entry: current.id, inputs,
+        ...(service && { service: service.target }), ...(source && { artifact: source }) })
       review(false); update(false); reset(requestKey())
       await Promise.all([reload(), progress(result.id)])
     })
@@ -140,10 +148,14 @@ export default function Runs({ context: { client }, base, close, tab, compareVer
   }
   const summary = <div className={s.stack}>
     {version && mismatchSource && <Alert type="error" title="产物与所选入口或发布版本不匹配，请返回产物重新选择。" />}
+    {service && version && (project?.loading ? <span>正在核对服务入口…</span> : mismatchService ?
+      <Alert type="warning" title="服务、入口或发布版本已变化，请返回服务卡重新选择。" /> :
+      <div className={s.note}>关联服务 {service.service} · 入口 {linked?.label || service.entry} · v{service.version}
+        <div>仅显示此入口的运行记录。启动时执行整条流程，请核对涉及的所有目标。</div></div>)}
     {invalid && <Alert type="warning" title="运行与指定的执行图或版本不匹配。" />}
-    {!pinned && (canRun && current && version?.available ? <>
+    {!pinned && !mismatchService && (canRun && current && version?.available ? <>
       <strong>启动发布版 v{version.release.version} · 草稿修订 {version.release.revision}</strong>
-      <label className={s.field}>手动入口<Select aria-label="手动入口" disabled={!!launch || busy || confirm} options={manual.map(n => ({ value: n.id, label: n.label || n.id }))}
+      <label className={s.field}>手动入口<Select aria-label="手动入口" disabled={!!launch || !!service || busy || confirm} options={manual.map(n => ({ value: n.id, label: n.label || n.id }))}
         value={current.id} onChange={id => { if (!busy) { select(id); change([]); update(false); reset(requestKey()) } }} /></label>
       <PinnedInputs client={client} nodes={[current]} />
       {!!current.environment?.length && <div className={s.note}>此入口将合并 {current.environment.length} 个环境变量来源，启动前可核对顺序与键名。</div>}
@@ -176,6 +188,8 @@ export default function Runs({ context: { client }, base, close, tab, compareVer
             return project.renderResource(p, value, update, busy || confirm, image, onlyRepository, directory)
           }
           const build = binding === 'profile'
+          if (service && !build && p.default === service.target.targetId + '@' + service.target.revision)
+            return <span>{service.service} · 已固定服务修订 {service.target.revision}</span>
           const options = build ? project.profiles.map(profile => ({ value: pin(profile),
             label: profile.name + ' · ' + project.machineName(profile.machine) + ' · 修订 ' + profile.revision })) :
             project.targets.map(t => ({ value: pin(t), label: targetLabel(t, project) + ' · 修订 ' + t.revision }))
@@ -308,6 +322,7 @@ export default function Runs({ context: { client }, base, close, tab, compareVer
         {launch.artifact.pins?.map(pin => <div key={pin.alias} className={s.code}>{pin.alias} · {pin.ref} · {pin.commit}</div>)}
       </div>}
       <div>{project && '项目 ' + project.name + ' · '}入口 {current.id} · 手动 · {selectedNodes.length} 个流程节点</div>
+      {service && <Alert type="info" title={'从服务 ' + service.service + ' 进入，执行以下全部流程步骤。'} />}
       {project && (project.loading && plan.length ? '正在核对项目配置…' :
         plan.map(({ node, build, input, profile, target, issue, product, transfer }) =>
           <div key={node.id} className={s.note}>

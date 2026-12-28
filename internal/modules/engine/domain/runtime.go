@@ -307,6 +307,7 @@ func (x *Execution) ready(plan api.GraphPlan, id string) (wait, selected bool) {
 // and provider calls need durable jobs. Siblings become ready together.
 func (x *Execution) Advance(plan api.GraphPlan, now time.Time) ([]Dispatch, string) {
 	var jobs []Dispatch
+	joins := parallelArms(plan.Draft)
 	status := "success"
 	for i := range x.Steps {
 		st := &x.Steps[i]
@@ -317,6 +318,10 @@ func (x *Execution) Advance(plan api.GraphPlan, now time.Time) ([]Dispatch, stri
 			}
 			if !selected {
 				st.Status = "skipped"
+				break
+			}
+			if !x.completedArms(joins[st.Node]) {
+				st.Status, st.Reason = "failed", "invalid_input"
 				break
 			}
 			st.Iteration++

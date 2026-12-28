@@ -60,3 +60,38 @@ func TestLinuxIncidentProgram(t *testing.T) {
 		t.Fatal("expected measured root and rejected symbolic link")
 	}
 }
+
+func TestLinuxIncidentRuntime(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("python unavailable")
+	}
+	// Use the embedded parser against synthetic /proc records. No engine
+	// or host socket is involved.
+	const assertions = `
+import io
+container = "d" * 64
+group = "0::/system.slice/docker-" + container + ".scope\n"
+assert identify(group) == ("", container)
+assert identify("1:cpu:/docker/" + container + "\n") == ("", container)
+assert identify(group + "4:blkio:/docker/" + "a"*64 + "\n") == ("", "")
+assert identify("0::/system.slice/http.service\n") == ("http.service", "")
+assert identify("0::/docker/" + container[:12]) == ("", "")
+def open(path, mode):
+    if path.endswith("/cgroup"):
+        return io.BytesIO(group.encode())
+    return io.BytesIO(b"55 (app) " + b"0 "*19 + b"320")
+owners = {}
+assert runtime(55, b"319", owners) is None and not owners
+assert runtime(55, b"320", None) == "" and not owners
+assert runtime(55, b"320", owners) == "" and owners == {55: container}
+`
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	src, _, ok := strings.Cut(incidentScript, `if __name__ == "__main__":`)
+	if !ok {
+		t.Fatal("missing script entry point")
+	}
+	if err := exec.CommandContext(ctx, "python3", "-I", "-c", src+assertions).Run(); err != nil {
+		t.Fatal(err)
+	}
+}

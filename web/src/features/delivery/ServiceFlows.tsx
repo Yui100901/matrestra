@@ -24,11 +24,15 @@ export default function ServiceFlows({ target, links }: { target: DeployTarget; 
   if (!links?.length) return null
   const scope = { project: target.projectId, service: target.service, panel: 'chains' }
   const ordered = [...links].sort((a, b) => Number(b.published) - Number(a.published) || (a.name ?? '').localeCompare(b.name ?? ''))
+  const entries = ordered.flatMap(v => (v.entries ?? []).map(e => <ProjectLink key={v.graphId + '/' + e.id} {...scope}
+    extra={v.published ? { chain: v.graphId, view: 'history', serviceEntry: e.id, version: String(v.version),
+      entryTarget: target.id + '@' + target.revision } : { chain: v.graphId, step: e.id }}
+    label={v.name + ' · ' + (e.label || e.id) + (v.published ? ' · v' + v.version : ' · 草稿')} />))
+  if (!entries.length) return null
   return <div className={s.actions}>
     <span className={s.muted}>关联执行链</span>
-    {ordered.slice(0, 3).map(v => <ProjectLink key={v.graphId} {...scope}
-      extra={{ chain: v.graphId, ...(v.published && { view: 'history' }) }}
-      label={v.name + (v.published ? ' · v' + v.version : ' · 草稿')} />)}
-    {ordered.length > 3 && <ProjectLink {...scope} extra={{ serviceTarget: target.id }} label={'全部 ' + ordered.length + ' 条'} />}
+    {entries.slice(0, 3)}
+    {entries.length > 3 && <details><summary>另有 {entries.length - 3} 个入口</summary>
+      <div className={s.actions}>{entries.slice(3)}</div></details>}
   </div>
 }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { fragment } from '../src/features/delivery/templates.ts'
+import { flowTemplate, initialFlow } from '../src/features/delivery/flowTemplate.ts'
 import { deliveryInput, fromEntry, projectPlan, resolvedDelivery, resourceSelections } from '../src/features/engine/projectPlan.ts'
 import { append, addition, delay } from '../src/features/engine/model.ts'
 import { asTemplate, duplicateNode, extract } from '../src/features/engine/fragments.ts'
@@ -14,6 +15,50 @@ import { deliveryPanel, projectScope } from '../src/features/projects/projectSec
 import { chainList, initialFilter } from '../src/features/delivery/ProjectChainList.ts'
 import { registeredLock, registeredTarget } from '../src/features/delivery/chainResources.ts'
 import { entryResource } from '../src/features/engine/resourceBinding.ts'
+
+test('the project editor appends a dormant flow without losing live bindings or leaking a parallel output', () => {
+  const projectId = 'project'
+  const profile = (id, products) => ({ projectId, id, revision: 1, name: id, products })
+  const machine = { target: 'server' }
+  const scope = { id: projectId, canBuild: true, canReadArtifacts: true, canDeploy: true, canExecute: false,
+    catalog: ['engine.start', 'engine.end', 'engine.parallel', 'engine.join', 'delivery.shell', 'delivery.deploy'].map(type => ({ type, version: 1 })),
+    targets: ['front', 'back'].map(id => ({ stage: 'test', name: id, id, revision: 1, service: id, projectId, machine, path: '/' + id })),
+    profiles: [profile('ui', [{ name: 'site', kind: 'directory', path: 'dist' }]),
+      profile('app', [{ name: 'bin', kind: 'file', path: 'bin' }]), profile('verify', [])] }
+  const v = { ...initialFlow('PARALLEL_DEPLOY'), builds: ['ui@1', 'app@1'], input: 'locked', check: 'verify@1',
+    checkInput: 'ui@1/site', routes: [{ product: 'app@1/bin', target: 'back@1' }, { product: 'ui@1/site', target: 'front@1' }] }
+  const draft = delay()
+  draft.nodes[0].sources = ['MANUAL']
+  const plan = (values, patch = {}, services = []) => flowTemplate({ ...scope, ...patch }, services, draft, { ...v, ...values })
+  const { added, next } = plan({})
+  assert.equal(added.nodes[0].id, 'start_2')
+  assert.deepEqual(added.nodes[0].sources, [])
+  assert.equal(added.nodes[0].parameters[0].default, 'locked')
+  assert.deepEqual(next.nodes.slice(0, draft.nodes.length), draft.nodes)
+  const input = (id, port) => added.nodes.find(n => n.id === id).inputs.find(i => i.name === port)
+  assert.equal(input('build_1', 'repository').from, 'start_2')
+  assert.equal(input('build_2', 'repository').from, 'start_2')
+  assert.deepEqual(input('check', 'workspace'), { name: 'workspace', from: 'build_1', port: 'product_site_id' })
+  assert.equal(input('deploy_1', 'artifact').from, 'build_2')
+  assert.ok(added.edges.some(e => e.from === 'deploy_1' && e.to === 'deploy_2'))
+  assert.ok(plan({ checkInput: 'app@1/bin' }).error)
+  assert.ok(plan({ builds: ['ui@1', 'ui@1'] }).error)
+  assert.ok(plan({ routes: [v.routes[0], v.routes[0]] }).error)
+  assert.ok(plan({}, { targets: scope.targets.map(t => ({ ...t, stage: 'production', probe: true })) }).error)
+  assert.ok(plan({}, { profiles: scope.profiles.map(p => ({ ...p, projectId: 'other' })) }).error)
+  assert.ok(plan({}, {}, [{ projectId, service: 'front', products: ['other'] }]).error)
+  assert.ok(plan({}, { targets: scope.targets.map(t => ({ ...t, revision: 2 })) }).error)
+  assert.ok(plan({}, { catalog: scope.catalog.filter(s => s.type !== 'engine.join') }).error)
+  assert.ok(plan({}, { canBuild: false }).error)
+  for (const recipe of ['BUILD_ONLY', 'HISTORY_DEPLOY', 'BUILD_DISTRIBUTE']) {
+    const selected = initialFlow(recipe)
+    if (selected.builds.length) selected.builds = ['app@1']
+    if (selected.routes.length) selected.routes = [v.routes[0]]
+    const result = flowTemplate(scope, [], draft, selected)
+    assert.equal(result.error, '')
+    assert.deepEqual(result.added.nodes[0].sources, [])
+  }
+})
 import { restoreRequest, sameDraft } from '../src/features/engine/versionRestore.ts'
 import { currentChoice, sourceInputs, sourceRequest } from '../src/features/engine/artifactLaunch.ts'
 import { distribution, eligibleTargets, samePreview } from '../src/features/delivery/fanoutDraft.ts'

@@ -46,6 +46,11 @@ func (s *Service) authorize(ctx context.Context, tx *sql.Tx, p profile, v item) 
 			return "", access.ErrDenied
 		}
 		check = s.Device
+	case "project":
+		if !p.ProjectResults || !s.hasProjects() {
+			return "", access.ErrDenied
+		}
+		check = s.projectMailStamp
 	case "service":
 		if !p.Services || s.Monitoring == nil {
 			return "", access.ErrDenied

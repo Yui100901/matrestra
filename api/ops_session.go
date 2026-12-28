@@ -31,7 +31,13 @@ type OpsSessionRound struct {
 	Status  string `json:"status"`
 	At      int64  `json:"at"`
 }
+type OpsSessionBusy struct {
+	Node string `json:"node"`
+	Run  string `json:"run"`
+}
 type OpsCommandSession struct {
+	Busy       []OpsSessionBusy   `json:"busy,omitempty"`
+	Hold       string             `json:"hold,omitempty"`
 	Session    string             `json:"session"`
 	Run        string             `json:"run"`
 	Status     string             `json:"status"`
