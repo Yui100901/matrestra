@@ -13,6 +13,7 @@ import (
 )
 
 func Hooks(r chi.Router, s *app.Service) {
+	mountExternalReports(r, s)
 	r.Post("/hooks/gitea/{id}", func(w http.ResponseWriter, r *http.Request) {
 		reject := func(code int) {
 			httpx.JSON(w, code, api.HookReply{Tracking: w.Header().Get(httpx.RequestID), Decision: "payload"})
