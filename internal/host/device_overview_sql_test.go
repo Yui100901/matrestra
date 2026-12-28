@@ -22,14 +22,22 @@ type measuredOverview struct {
 }
 
 func (m measuredOverview) Run(ctx context.Context, action, permission string, do access.Command) error {
-	return m.Authority.Run(ctx, action, permission, func(ctx context.Context, _ *sql.Tx, a access.Subject) error {
+	return m.Authority.Run(ctx, action, permission, m.measured(do))
+}
+
+func (m measuredOverview) LocalRead(ctx context.Context, action, permission string, do access.Command) error {
+	return m.Authority.LocalRead(ctx, action, permission, m.measured(do))
+}
+
+func (m measuredOverview) measured(do access.Command) access.Command {
+	return func(ctx context.Context, _ *sql.Tx, a access.Subject) error {
 		tx, err := m.reader.BeginTx(ctx, nil)
 		if err != nil {
 			return err
 		}
 		defer tx.Rollback()
 		return do(ctx, tx, a)
-	})
+	}
 }
 
 type overviewConnector struct {
