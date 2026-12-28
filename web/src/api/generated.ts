@@ -1161,6 +1161,7 @@ export interface ServiceVersionReport {
   projectId: string;
   service: string;
   environment: string;
+  targetId?: string;
   id: string;
   startedAt: number;
   finishedAt: number;
@@ -1184,6 +1185,7 @@ export interface VersionReportSummary {
   projectId: string;
   service: string;
   environment: string;
+  targetId?: string;
   id: string;
   startedAt: number;
   finishedAt: number;
@@ -1198,12 +1200,14 @@ export interface VersionReportQuery {
   projectId: string;
   service: string;
   environment: string;
+  targetId?: string;
   offset: number;
 }
 export interface VersionReportRef {
   projectId: string;
   service: string;
   environment: string;
+  targetId?: string;
   id: string;
 }
 export interface DeliverySourceInput {
@@ -3457,6 +3461,43 @@ export interface ProjectDetail {
   project: Project;
   environments: Array<ProjectEnvironment>;
   references: Array<ProjectLink>;
+}
+export interface ServerReleaseImage {
+  stack?: string;
+  service?: string;
+  name: string;
+  digest: string;
+}
+export interface ServerServiceRelease {
+  targetId: string;
+  revision: number;
+  active?: ActivatedRelease | null;
+  latest?: DeliveryActivity | null;
+  lastFailure?: DeliveryActivity | null;
+  service: string;
+  name: string;
+  targetName: string;
+  images?: Array<ServerReleaseImage>;
+}
+export interface ServerProject {
+  projectId: string;
+  project: string;
+  environmentId: string;
+  environment: string;
+  serverId: string;
+  server: string;
+  services?: Array<ServerServiceRelease>;
+}
+export interface ServerProjectPage {
+  items: Array<ServerProject>;
+  more: boolean;
+}
+export interface ServerProjectQuery {
+  serverId?: string;
+  groupId?: string;
+  revision: number;
+  offset: number;
+  keyword?: string;
 }
 export interface VariableSet {
   id: string;
@@ -6293,6 +6334,7 @@ export interface Requests {
   sshCollect: SSHRef;
   projectSearch: ProjectQuery;
   projectDetail: ProjectRef;
+  serverProjects: ServerProjectQuery;
   variableSets: ProjectRef;
   variableSetChange: VariableSetChange;
   projectSettings: SettingScope;
@@ -6746,6 +6788,7 @@ export interface Responses {
   sshCollect: SSHCollection;
   projectSearch: ProjectPage;
   projectDetail: ProjectDetail;
+  serverProjects: ServerProjectPage;
   variableSets: VariableSets;
   variableSetChange: VariableSet;
   projectSettings: SettingsPage;
@@ -7199,6 +7242,7 @@ export const endpoints = {
   sshCollect: { method: "POST", path: "/api/v1/ssh/collect" }, // SSHCollection
   projectSearch: { method: "POST", path: "/api/v1/projects/search" }, // ProjectPage
   projectDetail: { method: "POST", path: "/api/v1/projects/detail" }, // ProjectDetail
+  serverProjects: { method: "POST", path: "/api/v1/projects/servers" }, // ServerProjectPage
   variableSets: { method: "POST", path: "/api/v1/projects/variable-sets" }, // VariableSets
   variableSetChange: { method: "POST", path: "/api/v1/projects/variable-sets/change" }, // VariableSet
   projectSettings: { method: "POST", path: "/api/v1/projects/settings" }, // SettingsPage

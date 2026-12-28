@@ -246,6 +246,7 @@ var Endpoints = []Endpoint{
 
 	{"projectSearch", "POST", "/api/v1/projects/search", ProjectPage{}, ProjectQuery{}},
 	{"projectDetail", "POST", "/api/v1/projects/detail", ProjectDetail{}, ProjectRef{}},
+	{"serverProjects", "POST", "/api/v1/projects/servers", ServerProjectPage{}, ServerProjectQuery{}},
 	{"variableSets", "POST", "/api/v1/projects/variable-sets", VariableSets{}, ProjectRef{}},
 	{"variableSetChange", "POST", "/api/v1/projects/variable-sets/change", VariableSet{}, VariableSetChange{}},
 	{"projectSettings", "POST", "/api/v1/projects/settings", SettingsPage{}, SettingScope{}},

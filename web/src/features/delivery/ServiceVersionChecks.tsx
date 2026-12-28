@@ -15,12 +15,13 @@ type Props = {
   detail: ProjectDetail
   targets: DeployTarget[]
   environment?: string
+  sourceTarget?: string
   canExecute: boolean
   canDeploy: boolean
   close: () => void
 }
 
-function Checks({ client, service, detail, targets, environment, canDeploy, canExecute, action }:
+function Checks({ client, service, detail, targets, environment, sourceTarget, canDeploy, canExecute, action }:
   Props & { environment: string; action: ReturnType<typeof useAction> }) {
   const { run, error, busy } = action
   const refs = new Map(machines(detail).map(m => [m.value, m.label]))
@@ -32,10 +33,11 @@ function Checks({ client, service, detail, targets, environment, canDeploy, canE
   const [offset, page] = useState(0)
   const [chosen, show] = useState('')
   const scope = { projectId: service.projectId, service: service.service, environment }
-  const history = useQuery(client, 'serviceVersionReports', { ...scope, offset })
+  const reportScope = sourceTarget ? { ...scope, targetId: sourceTarget } : scope
+  const history = useQuery(client, 'serviceVersionReports', { ...reportScope, offset })
   const items = history.data?.items
   const id = items?.find(item => item.id === chosen)?.id || items?.[0]?.id || ''
-  const current = useQuery(client, 'serviceVersionReport', { ...scope, id }, !!id)
+  const current = useQuery(client, 'serviceVersionReport', { ...reportScope, id }, !!id)
   const selected = allowed.filter(t => selection.includes(t.id))
   const servers = new Set(selected.map(t => t.machine.target))
 
@@ -58,21 +60,22 @@ function Checks({ client, service, detail, targets, environment, canDeploy, canE
   })
   const remove = () => run(async () => {
     try {
-      await client.call('serviceVersionReportRemove', { ...scope, id })
+      await client.call('serviceVersionReportRemove', { ...reportScope, id })
     } finally {
       refresh()
     }
   })
 
   return <>
+    {sourceTarget && <div className={s.note}>已定位到 {names.get(sourceTarget)}。仅核对此目标，历史报告仅显示这台服务器的结果。</div>}
     {allowed.length ? <div className={s.actions}>
-      <Select className={s.grow} mode="multiple" aria-label="核对服务器" maxTagCount={2} maxCount={100} allowClear
+      {!sourceTarget && <Select className={s.grow} mode="multiple" aria-label="核对服务器" maxTagCount={2} maxCount={100} allowClear
         value={selection} disabled={busy} placeholder="选择服务器" onChange={select}
         options={targets.map(t => ({
           label: names.get(t.id), value: t.id, disabled: !allowed.includes(t) ||
             (!selection.includes(t.id) && servers.has(t.machine.target)),
-        }))} />
-      {all.length <= 100 && !ambiguous && <Button disabled={busy} onClick={() => select(all)}>全选</Button>}
+        }))} />}
+      {!sourceTarget && all.length <= 100 && !ambiguous && <Button disabled={busy} onClick={() => select(all)}>全选</Button>}
       <Button loading={busy} type="primary" disabled={!selected.length || servers.size !== selected.length}
         onClick={() => void check()}>核对实机版本 · {selected.length} 台</Button>
     </div> : <div className={s.note}>当前仅可查看历史报告。发起核对需要对应环境的测试部署或生产执行权限。</div>}
@@ -108,7 +111,7 @@ export default function ServiceVersionChecks(props: Props) {
     keyboard={!action.busy} closable={!action.busy} maskClosable={!action.busy}>
     <div className={s.stack}>
       <div className={s.actions}>环境
-        <Select aria-label="核对环境" className={s.grow} value={env} disabled={action.busy} placeholder="选择环境"
+        <Select aria-label="核对环境" className={s.grow} value={env} disabled={action.busy || !!props.sourceTarget} placeholder="选择环境"
           options={[...new Set([...(props.environment ? [props.environment] : []), ...environments])].map(value =>
             ({ value, label: detail.environments.find(v => v.id === value)?.name || value }))}
           onChange={value => { action.clear(); choose(value) }} />

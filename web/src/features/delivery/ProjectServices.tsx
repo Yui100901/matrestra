@@ -104,7 +104,7 @@ export default function ProjectServices({ client, project, canCreateLogs, canCre
       {graphs.error && <Alert type="warning" title="暂时无法读取关联执行链" action={<Button onClick={graphs.reload}>重试</Button>} />}
       {focus && !selected && <div className={s.actions}>
         {entries.has(focus) ? <span>已定位到 {entries.get(focus)?.name}</span> : <span role="alert">此服务已移除或不可见。</span>}
-        <Button size="small" onClick={() => replaceQuery(p => { p.delete('focusService'); p.delete('externalJob') })}>显示全部服务</Button>
+        <Button size="small" onClick={() => replaceQuery(p => { p.delete('focusService'); p.delete('externalJob'); p.delete('versionTarget') })}>显示全部服务</Button>
       </div>}
       {!detaching && error && <Alert type="error" title={error} description="如有实例仍在使用，请先核对环境与运行状态。" />}
       {!edit && !entries.size && <p className={s.muted}>{data.canConfigure ?
