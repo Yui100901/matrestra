@@ -1,6 +1,5 @@
 import { useNavigation } from '../../patterns/Navigation'
-import NextStep from '../../patterns/NextStep'
-import { DeliveryLink } from './Prerequisites'
+import { ProjectLink } from './ProjectLink'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Tag } from 'antd'
 import type { ArtifactEntry, ArtifactPage, Project } from '../../api/generated'
@@ -15,12 +14,13 @@ const stamp = (n: number) => new Date(n).toLocaleString()
 const labels: Record<string, string> = { file: '文件', directory: '目录', receive: '登记', verify: '复核', send: '发送前', deployed: '部署后' }
 
 const retention: Record<string, string> = {
-  age: '原件尚在 30 天保留期内', held: '原件已有部署、发布或迁移记录引用', plan: '有效的测试部署计划正在使用原件',
-  release: '有效的生产发布预览正在使用原件', graph: '执行图、规则或运行记录仍在引用原件',
+  age: '原件尚在 30 天保留期内', held: '原件已有部署或迁移记录引用', plan: '有效的测试部署计划正在使用原件',
+  graph: '执行图、规则或运行记录仍在引用原件',
 }
 
 export default function Artifacts({ client, project, id }: { client: Client, project: Project, id: string }) {
   const { replaceQuery } = useNavigation()
+  const showOutputs = () => replaceQuery(p => { p.delete('artifact'); p.set('panel','outputs') })
   const [page, set] = useState<ArtifactPage>()
   const [offset, move] = useState(0)
   const [selected, choose] = useState<ArtifactEntry>()
@@ -45,17 +45,15 @@ export default function Artifacts({ client, project, id }: { client: Client, pro
   const reload = () => { move(0); refresh(v => v + 1) }
   const ref = review && { projectId, id: review.id }
   return <div className={s.stack}>
+    <div className={s.actions}><ProjectLink project={projectId} panel="chains" label="返回执行图" /></div>
     {id && <div className={s.actions}><strong>指定产物</strong>
-      <Button onClick={() => replaceQuery(p => p.delete('artifact'))}>全部产物</Button>
+      <Button onClick={() => showOutputs()}>全部产物</Button>
     </div>}
-    <Panel title="历史产物" extra={<Button disabled={busy} onClick={reload}>刷新台账</Button>}>
+    <Panel title="构建产物记录" extra={<Button disabled={busy} onClick={reload}>刷新台账</Button>}>
       {(failure || error) && <Alert type="error" title={failure || error} />}
       {!page && !failure && <LoadState state="loading" />}
       {page && <>
-        {!page.items.length && !offset && <div className={s.stack}><span className={s.muted}>暂无已登记的产物</span>
-          <NextStep kind="empty" message="产物由构建任务自动登记。先在构建配置中声明产物路径，再通过项目向导编排并运行构建流程。"
-            action={<><DeliveryLink project={project.id} panel="builds" /><DeliveryLink project={project.id} panel="wizard" /></>} />
-        </div>}
+        {!page.items.length && !offset && <span className={s.muted}>暂无执行图输出的文件或目录。</span>}
         {page.items.map(v => <div key={v.id} className={s.row}>
           <div className={s.grow}>
             <strong>{v.product.name}</strong>　<Tag>{labels[v.product.kind]}</Tag>{v.platform}
@@ -97,7 +95,7 @@ export default function Artifacts({ client, project, id }: { client: Client, pro
       submit={async token => {
         await client.call('deliveryPrune', { ref, token })
         choose(undefined)
-        if (id) replaceQuery(p => p.delete('artifact'))
+        if (id) showOutputs()
         reload()
       }} close={() => confirm(undefined)}>
       <div className={s.note}>

@@ -1,0 +1,216 @@
+import { Suspense, useLayoutEffect, useState } from 'react'
+import { features } from '@features'
+import { Alert, Button, Checkbox, Input, Select } from 'antd'
+import { CloseOutlined, PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
+import type { NodeEndpoint, Server, SSHStatus } from '../../api/generated'
+import { endpoints } from '../../api/routes'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
+import { useRead } from '../../patterns/useRead'
+import { useListPosition } from '../../patterns/visits'
+import { LoadState, PageHeader } from '../../ui'
+import type { Context } from '../account/Workspace'
+import { has } from '../inventory/labels'
+import ServerCard, { addresses, type Sort } from './ServerCard'
+import ServerDetail from './ServerDetail'
+import ServerEditor from './ServerEditor'
+import { GroupEditor, ServerGroups, type Membership } from './ServerGroups'
+import s from '../../patterns/Fields.module.css'
+import css from './Servers.module.css'
+
+type Edit = { server?: Server; endpoint?: NodeEndpoint; remove?: boolean }
+function keyOf(status?: SSHStatus) {
+  if (!status) return 'hidden'
+  if (status.state === 'trusted') return status.probeStatus === 'connected' ? 'connected' : status.probeStatus ? 'issue' : 'trusted'
+  return ['unconfigured', 'unverified', 'pending'].includes(status.state) ? 'pending' : 'issue'
+}
+
+export default function Servers(context: Context) {
+  const { account, client } = context
+  const { params, replaceQuery, memory, links, navigate } = useNavigation()
+  const read = has(account, 'nodes.read')
+  const create = has(account, 'nodes.create')
+  const seeGroups = read && (has(account, 'nodes.groups') || has(account, 'nodes.approve'))
+  const editGroups = seeGroups && has(account, 'nodes.groups') && has(account, 'nodes.manage')
+  const seeSSH = read && !!endpoints.sshStatuses && has(account, 'ssh.read')
+  const Monitoring = seeSSH && has(account, 'ssh.collect') && features.find(v => v.id === 'servers')?.ServerMonitoring
+  const compare = params.get('view') === 'compare' && !!Monitoring
+  const canOperate = links.some(link => link.id === 'ops')
+  const catalog = useRead(client, 'serverList', read)
+  const ssh = useRead(client, 'sshStatuses', seeSSH)
+  const teams = useRead(client, 'nodeGroups', seeGroups)
+  const capabilities = useRead(client, 'capabilities', read && has(account, 'nodes.manage'))
+  const manageable = new Set(capabilities.data?.objects.filter(v => v.module === 'nodes' && v.actions.includes('nodes.manage')).map(v => v.id))
+  const groups = teams.data?.filter(v => v.servers) ?? []
+  const [edit, open] = useState<Edit | undefined>(() => create && params.get('create') === '1' ? {} : undefined)
+  const [savedPage, afterSave] = useState<string>()
+  useLayoutEffect(() => {
+    if (!savedPage || edit) return
+    // Navigate only after the editor has removed its draft guard.
+    let active = true
+    queueMicrotask(() => {
+      if (!active) return
+      afterSave(undefined)
+      navigate(savedPage, savedPage === '/console/servers')
+    })
+    return () => { active = false }
+  }, [edit, navigate, savedPage])
+  const [membership, amend] = useState<Membership>()
+  const [picked, select] = useState<string[]>(() => memory.filters?.serverSelection ?? [])
+  const [notice, notify] = useState('')
+  const [term, search] = useState(memory.filters?.keyword ?? '')
+  const list = catalog.data ?? []
+  const status = new Map(ssh.data?.map(v => [v.nodeId, v]))
+  const serverId = params.getAll('server').length === 1 ? params.get('server') : ''
+  const target = list.find(v => v.id === serverId)
+  const detail = params.has('server')
+  const inGroups = seeGroups && params.get('view') === 'groups'
+  const initial = params.getAll('nodes').length === 1 ? params.get('nodes')!.split(',').filter(Boolean).slice(0, 32) : []
+  const groupId = params.get('group')
+  const group = groups.find(g => g.id === groupId)
+  const access = params.get('access') ?? ''
+  const sort = params.get('sort') as Sort || 'name'
+  const metric = sort === 'cpu' || sort === 'memory' || sort === 'disk' ? sort : undefined
+  const lookup = new Map<string, typeof groups>()
+  for (const g of groups) for (const m of g.members) {
+    const placed = lookup.get(m.id) ?? []
+    placed.push(g); lookup.set(m.id, placed)
+  }
+  const statusOf = (n: Server) => {
+    const v = status.get(n.id)
+    return v && v.nodeRevision === n.revision ? v : undefined
+  }
+  const keyword = term.trim().toLocaleLowerCase()
+  const matches = list.filter(v => (!groupId || lookup.get(v.id)?.some(g => g.id === groupId)) &&
+    (!access || keyOf(statusOf(v)) === access) &&
+    [v.name, v.id, addresses(v), v.profile.description, ...v.profile.tags].join(' ').toLocaleLowerCase().includes(keyword))
+  if (metric) matches.sort((a, b) => (statusOf(b)?.usage?.[metric] ?? -1) - (statusOf(a)?.usage?.[metric] ?? -1))
+  useListPosition(memory, !detail && !compare && !!catalog.data, { keyword: term, serverSelection: picked })
+  const checked = new Set(picked)
+  const canGroup = editGroups && picked.every(id => manageable.has(id))
+  const allOn = !!matches.length && matches.every(v => checked.has(v.id))
+  const filtered = !!keyword || !!groupId || !!access
+  const blocked = !!picked.find(id => !list.some(s => s.id === id))
+  const overLimit = picked.length > 32
+  function refresh() {
+    void catalog.reload(); void teams.reload(); void ssh.reload(); void capabilities.reload()
+  }
+  function filter(key: string, value?: string) {
+    replaceQuery(q => { if (value) q.set(key, value); else q.delete(key) })
+  }
+  function clearFilters() {
+    search('')
+    replaceQuery(q => { q.delete('group'); q.delete('access'); q.delete('sort') })
+  }
+  function close() {
+    open(undefined)
+    if (params.has('create')) filter('create')
+  }
+  const relation = { client, manageable, groups, servers: list, manage: editGroups }
+  const pending = read && !catalog.data && !catalog.error
+  const failure = catalog.error || teams.error || ssh.error || capabilities.error
+  const onlyGroup = !!group && !access && !keyword
+  return <div className={s.stack}>
+    {failure && <Alert type="warning" title={failure} action={<Button onClick={refresh}>重试</Button>} />}
+    {notice && <Alert type="success" title={notice} closable={{ onClose: () => notify('') }} />}
+    {detail ? pending ? <LoadState state="loading" /> : !target ? <Alert type="warning"
+      title="该服务器已移除或当前账号不可查看" action={<PageLink to="servers" label="返回服务器管理" />} /> :
+      <ServerDetail context={context} key={target.id} server={target} refresh={refresh}
+        status={statusOf(target)} groups={lookup.get(target.id) ?? []} manage={manageable.has(target.id)}
+        edit={(remove, endpoint) => open({ server: target, remove, endpoint })} /> : <>
+      <PageHeader title="服务器管理" actions={<>
+        {read && <Button icon={<ReloadOutlined />} onClick={refresh}>刷新</Button>}
+        {canOperate && <PageLink to="ops" params={{ view:'targets' }} label="常用目标" />}
+        {editGroups && <Button onClick={() => amend({})}>新建分组</Button>}
+        {create && <Button type="primary" icon={<PlusOutlined />} onClick={() => open({})}>接入服务器</Button>}
+      </>} />
+      {(seeGroups || Monitoring) && <nav className={css.nav} aria-label="服务器资源">
+        <Button type={!inGroups && !compare ? 'primary' : 'default'} aria-current={!inGroups && !compare ? 'page' : undefined}
+          onClick={() => replaceQuery(q => { q.delete('view'); q.delete('nodes') })}>服务器</Button>
+        {seeGroups && <Button type={inGroups ? 'primary' : 'default'} aria-current={inGroups ? 'page' : undefined}
+          onClick={() => replaceQuery(q => { q.set('view', 'groups'); q.delete('nodes') })}>服务器分组</Button>}
+        {Monitoring && <Button type={compare ? 'primary' : 'default'} aria-current={compare ? 'page' : undefined}
+          onClick={() => filter('view', 'compare')}>资源对比</Button>}
+      </nav>}
+      {!read ? <Alert type="info" title="可登记服务器，查看清单需要分配服务器读取权限。" /> :
+        pending || inGroups && !teams.data && !teams.error ? <LoadState state="loading" /> :
+        compare && Monitoring ? <Suspense fallback={<LoadState state="loading" />}>
+          <Monitoring client={client} servers={list} initial={initial} ops={canOperate && has(account, 'ops.configure')}
+            delivery={has(account, 'platform.modules')} docker={has(account, 'containers.read')} />
+        </Suspense> : inGroups ? <ServerGroups {...relation} edit={amend} /> : <>
+          <div className={css.stats}>
+            <span>全部服务器<strong>{list.length}</strong></span>
+            {seeSSH && ssh.data && <>
+              <span>上次测试通过<strong>{list.filter(v => keyOf(statusOf(v)) === 'connected').length}</strong></span>
+              <span>待接入<strong>{list.filter(v => keyOf(statusOf(v)) === 'pending').length}</strong></span>
+              <span>需检查<strong>{list.filter(v => keyOf(statusOf(v)) === 'issue').length}</strong></span>
+            </>}
+          </div>
+          <div className={css.toolbar}>
+            <Input allowClear aria-label="搜索服务器" className={css.search} prefix={<SearchOutlined />} value={term}
+              placeholder="名称、IP、标签或说明" onChange={e => search(e.target.value)} />
+            {seeGroups && <Select className={css.filter} aria-label="筛选服务器分组" allowClear showSearch={{ optionFilterProp:'label' }}
+              placeholder="全部分组" value={group?.id} onChange={v => filter('group', v)}
+              options={groups.map(g => ({ value:g.id, label:g.name + ' · ' + g.members.length }))} />}
+            {seeSSH && <>
+              <Select className={css.filter} aria-label="按 SSH 状态筛选" allowClear placeholder="全部接入状态" value={access || undefined}
+                onChange={v => filter('access', v)} options={[
+                  { value:'connected', label:'上次测试通过' }, { value:'trusted', label:'已核验未测试' },
+                  { value:'pending', label:'待接入' }, { value:'issue', label:'需检查' },
+                ]} />
+              <Select className={css.filter} aria-label="按资源占用排序" value={metric ?? 'name'}
+                onChange={v => filter('sort', v === 'name' ? '' : v)} options={[
+                  { value:'name', label:'按名称排序' }, { value:'cpu', label:'CPU 占用最高' },
+                  { value:'memory', label:'内存占用最高' }, { value:'disk', label:'磁盘占用最高' },
+                ]} />
+            </>}
+            {filtered && <Button type="text" onClick={clearFilters}>清空筛选</Button>}
+          </div>
+          {(canOperate || editGroups || Monitoring) && !!list.length && <div className={picked.length ? css.picked : undefined}>
+            <div className={css.actions}>
+              <Checkbox disabled={!matches.length} checked={allOn} indeterminate={!allOn && matches.some(v => checked.has(v.id))}
+                onChange={e => select(e.target.checked ? Array.from(new Set([...picked,...matches.map(v => v.id)])) :
+                  picked.filter(id => !matches.some(v => v.id === id)))}>全选本页 · {matches.length}</Checkbox>
+              {onlyGroup && !!group.members.length && <PageLink to="ops" label="按组控制" params={{ group: group.id, kind:'command' }} />}
+              {!!picked.length && <>
+                <strong>已选 {picked.length} 台</strong>
+                {Monitoring && !blocked && !overLimit && <PageLink to="servers" label="对比所选" params={{ view:'compare', nodes:picked.join(',') }} />}
+                {canGroup && <Button onClick={() => amend({ ids: picked })}>所选建组</Button>}
+                {canGroup && !!groups.length && <Button onClick={() => amend({ ids:picked, append:true })}>加入已有分组</Button>}
+                {canOperate && !overLimit && <PageLink to="ops" label="保存为常用目标" params={{ view:'targets', nodes:picked.join(',') }} />}
+                {!blocked && !overLimit && <PageLink to="ops" label="群体控制" params={{ nodes: picked.join(','), kind:'command' }} />}
+                <Button type="text" icon={<CloseOutlined />} onClick={() => select([])}>清空选择</Button>
+              </>}
+            </div>
+            {blocked && <Alert type="warning" title="所选服务器可见范围已变化，请清空选择后重新勾选。" />}
+            {overLimit && canOperate && <span className={s.muted}>手选最多 32 台，请分批选择或改用服务器分组。</span>}
+            {picked.some(id => !matches.some(v => v.id === id)) && !blocked &&
+              <div className={css.info}>含筛选范围外的服务器。所选目标为 {picked.map(id => list.find(v => v.id === id)?.name).join('、')}</div>}
+          </div>}
+          {groupId && teams.data && !group && <Alert type="warning" title="此分组不可用，请重新选择。" />}
+          {!matches.length && !failure && <Alert type="info" showIcon
+            title={filtered ? '没有匹配的服务器' : '还没有服务器'}
+            description={filtered ? '请检查搜索条件或分组成员。' : create ? '点击「接入服务器」，填写名称和主机地址。' : '请联系管理员分配可见的服务器。'} />}
+          <div className={css.rows}>
+            {matches.map(v => <ServerCard key={v.id} server={v} status={statusOf(v)} groups={lookup.get(v.id) ?? []}
+              manage={manageable.has(v.id)} selectable={canOperate || !!Monitoring || editGroups && manageable.has(v.id)}
+              selected={checked.has(v.id)} operate={canOperate} toggle={on => select(on ? [...picked, v.id] : picked.filter(id => id !== v.id))}
+              edit={() => open({ server: v })} />)}
+          </div>
+        </>}
+    </>}
+    {edit && <ServerEditor {...edit} client={client} seeSSH={seeSSH} close={close} saved={(n, more) => {
+      refresh()
+      if (more) return
+      close()
+      if (n.retired) {
+        select(picked.filter(id => id !== n.id))
+        if (detail) afterSave('/console/servers')
+      } else if (!edit.server && read) {
+        afterSave('/console/servers?' + new URLSearchParams({ server: n.id, ...(seeSSH && {tab:'ssh'}) }))
+      }
+      notify(n.retired ? '已移除服务器' : '已保存服务器「' + n.name + '」')
+    }} />}
+    {membership && <GroupEditor {...relation} draft={membership} close={() => amend(undefined)}
+      saved={g => { amend(undefined); select([]); refresh(); notify((g.retired ? '已移除' : '已保存') + '分组「' + g.name + '」') }} />}
+  </div>
+}

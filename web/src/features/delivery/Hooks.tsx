@@ -1,6 +1,8 @@
 import NextStep from '../../patterns/NextStep'
 import { DeliveryLink } from './Prerequisites'
-import { PageLink } from '../../patterns/Navigation'
+import { ProjectLink } from './ProjectLink'
+import GitCredential from './GitCredential'
+import { useQuery } from '../../patterns/useQuery'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, InputNumber, Select, Tag } from 'antd'
 import type { GraphRule, Project, Proof, RepoHookCommand, RepoHookImpact, RepoHooks, RepoTrigger } from '../../api/generated'
@@ -38,6 +40,10 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
   const [notice, report] = useState('')
   const { busy, run, error, clear } = useAction()
   const graphs = useRead(client, 'graphList', !!draft)
+  const rule = rules.find(r => r.id === draft?.rule.id)
+  const version = useQuery(client, 'graphVersion', { id: rule?.spec.graphId ?? '', version: rule?.spec.version ?? 0 }, !!draft && !!rule)
+  const inputs = version.data?.plan.draft.nodes.find(n => n.id === rule?.spec.entry)?.parameters?.filter(p =>
+    p.kind === 'repository' && (!p.overrides?.length || p.overrides.includes('WEBHOOK')) && !rule?.spec.inputs?.some(v => v.name === p.name)) ?? []
   async function reload(delivery = needle) {
     const hooks = await client.call('repoHooks', { projectId: project.id, delivery })
     const page = await client.call('repositories', { id: project.id })
@@ -80,16 +86,27 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
           {draft.method === 'hook' && <div className={s.code}>签名凭据　integration · job · hook.{project.id}.{draft.alias}</div>}
         </div>
         <div className={s.fields}>
-          <div className={s.field}>执行图<Select aria-label="目标执行图" options={graphs.data?.filter(v => v.latest).map(v => ({ value: v.id, label: v.name }))}
-            onChange={id => void run(async () => {
-              list((await client.call('graphRules', { id, version: 0 })).rules)
-              update({ rule: { id: '', revision: 0 } })
-            })} /></div>
+          <div className={s.field}>执行图<Select aria-label="目标执行图" showSearch={{ optionFilterProp: 'label' }} disabled={busy}
+            options={graphs.data?.filter(v => v.latest && (!v.projectId || v.projectId === project.id)).map(v => ({ value: v.id, label: v.name }))}
+            onChange={id => {
+              list([])
+              update({ rule: { id: '', revision: 0 }, input: '' })
+              void run(async () => {
+                const latest = graphs.data?.find(g => g.id === id)?.latest
+                list((await client.call('graphRules', { id, version: 0 })).rules.filter(r => r.spec.version === latest))
+              })
+            }} /></div>
           <div className={s.field}>匹配规则<Select aria-label="匹配规则" allowClear value={draft.rule.id || undefined}
             options={rules.filter(r => r.enabled && r.spec.source === 'WEBHOOK' && r.spec.issuer === issuer).map(r => ({ label: r.spec.entry + ' · v' + r.spec.version + ' · ' + r.id, value: r.id }))}
-            onChange={id => update({ rule: { id: id || '', revision: rules.find(r => r.id === id)?.revision || 0 } })} /></div>
+            onChange={id => update({ rule: { id: id || '', revision: rules.find(r => r.id === id)?.revision || 0 }, input: '' })} /></div>
+          {!!inputs.length && <div className={s.field}>选择锁定版本参数
+            <Select aria-label="选择锁定版本参数" allowClear options={inputs.map(p => ({ value: p.name, label: (p.label || p.name) + ' · ' + p.name }))}
+              value={inputs.find(p => p.name === draft.input)?.name} onChange={input => update({ input: input || '' })} />
+          </div>}
           <label className={s.field}>接收锁定版本的入口参数<Input placeholder="可选" value={draft.input} onChange={e => update({ input: e.target.value })} /></label>
           {draft.method === 'hook' ? <>
+            <GitCredential client={client} purpose="integration" target={'hook.' + project.id + '.' + draft.alias}
+              credentialId={draft.credentialId} version={draft.version} change={update} />
             <label className={s.field}>签名凭据标识<Input value={draft.credentialId} onChange={e => update({ credentialId: e.target.value })} /></label>
             <div className={s.field}>凭据版本<InputNumber aria-label="凭据版本" min={1} precision={0} value={draft.version || 1} onChange={v => update({ version: v || 1 })} /></div>
           </> : <div className={s.field}>轮询间隔（秒）<InputNumber aria-label="轮询间隔" min={30} max={86400} precision={0} value={draft.seconds} onChange={v => update({ seconds: v || 60 })} /></div>}
@@ -116,7 +133,7 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
         </>}
       </div>) : data && (!data.canManage || !!aliases.length) && <NextStep kind={data.canManage ? 'required' : 'readonly'}
         message={data.canManage ? '可先保存停用草稿。启用前需准备匹配的 Webhook 执行图规则。' : '请向项目管理员申请变更入口管理权限。'}
-        action={data.canManage && <PageLink to="engine" label="前往执行图" />} />}
+        action={data.canManage && <ProjectLink project={project.id} panel="chains" label="前往执行图" />} />}
     </Panel>
     <Panel title="投递与运行">
       <div className={s.actions}>

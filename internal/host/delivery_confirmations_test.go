@@ -228,9 +228,16 @@ func TestDeliveryTargetConfirmationIncludesTestPlans(t *testing.T) {
 		t.Fatal("unconfirmed deployment")
 	}
 	cfg := h.target.DeployConfig
-	cfg.Service = "changed"
+	wrongService := cfg
+	wrongService.Service = "changed"
+	if _, err := s.PreviewTarget(h.actor, wrongService); !errors.Is(err, access.ErrConflict) {
+		t.Fatalf("target may not be reassigned to a different service: %v", err)
+	}
+	cfg.Name = "另一台服务器"
+	cfg.Machine.Target = "otherServer"
+	cfg.Machine.Reference = "otherReference"
 	effects, err := s.PreviewTarget(h.actor, cfg)
-	if err != nil || effects.Plans != 1 || effects.Releases != 0 || effects.Target.Path != "/srv/releases/changed" || effects.User != "ci" {
+	if err != nil || effects.Plans != 1 || effects.Target.Machine != cfg.Machine || effects.Target.Path != "/srv/releases/app" || effects.User != "ci" {
 		t.Fatal("target impact", effects, err)
 	}
 	if _, err = s.ApplyTarget(h.actor, api.TargetApply{Config: cfg}); err == nil {

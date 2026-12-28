@@ -1,6 +1,7 @@
 package api
 
 type DeployConfig struct {
+	Remove    bool       `json:"remove,omitempty"`
 	ID        string     `json:"id"`
 	Revision  int64      `json:"revision"`
 	ProjectID string     `json:"projectId"`
@@ -9,10 +10,9 @@ type DeployConfig struct {
 	Service   string     `json:"service"`
 }
 type TargetImpact struct {
-	Target   DeployTarget `json:"target"`
-	User     string       `json:"user"`
-	Plans    int          `json:"plans"`
-	Releases int          `json:"releases"`
+	Target DeployTarget `json:"target"`
+	User   string       `json:"user"`
+	Plans  int          `json:"plans"`
 }
 type TargetReview struct {
 	Config DeployConfig `json:"config"`
@@ -35,16 +35,43 @@ type DeployTarget struct {
 
 // ProjectService can be registered before a server is available. Its stable
 // key is also the service directory on each deploy target in this project.
-type ProjectService struct {
-	ProjectID string `json:"projectId"`
-	Service   string `json:"service"`
-	Name      string `json:"name"`
-	Revision  int64  `json:"revision"`
+type ProjectServiceAddress struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
 }
+
+// The first entry is the primary source. Path is relative to the
+// selected repository checkout, and "." denotes that checkout's root.
+type ServiceRepository struct {
+	Alias string `json:"alias"`
+	Path  string `json:"path"`
+}
+
+type ProjectService struct {
+	Repositories []ServiceRepository     `json:"repositories,omitempty"`
+	ServiceType  string                  `json:"serviceType,omitempty"`
+	Description  string                  `json:"description,omitempty"`
+	Addresses    []ProjectServiceAddress `json:"addresses,omitempty"`
+	Products     []string                `json:"products,omitempty"`
+	Remove       bool                    `json:"remove,omitempty"`
+	ProjectID    string                  `json:"projectId"`
+	Service      string                  `json:"service"`
+	Name         string                  `json:"name"`
+	Revision     int64                   `json:"revision"`
+}
+
+// ProjectServiceChange can register the first server instance atomically.
+type ProjectServiceChange struct {
+	ProjectService
+	Machine   *ProjectUse `json:"machine,omitempty"`
+	RequestID string      `json:"requestId,omitempty"`
+}
+
 type TargetPage struct {
 	Services     []ProjectService `json:"services"`
 	Targets      []DeployTarget   `json:"targets"`
 	CanConfigure bool             `json:"canConfigure"`
+	CanExecute   bool             `json:"canExecute"`
 	CanDeploy    bool             `json:"canDeploy"`
 	CanReconcile bool             `json:"canReconcile"`
 }
@@ -96,7 +123,6 @@ type Deployment struct {
 	Reconcile *ReconcileInfo `json:"reconcile,omitempty"`
 	DeployPlan
 	JobID      string         `json:"jobId"`
-	ReleaseID  string         `json:"releaseId"`
 	RunID      string         `json:"runId"`
 	Phase      string         `json:"phase"`
 	Status     string         `json:"status"`

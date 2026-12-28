@@ -1,18 +1,22 @@
-// Record links require an explicit parent. Only a safe section can be
-// forwarded while the user picks a project on the collection page.
+// Task links may target one exact run. They never open a second entry for
+// execution, approvals, host administration or a second project picker.
 export const projectPanels = {
-  chains: '执行链', services: '项目服务', repos: '仓库', hosts: '服务器', builds: '构建',
-  artifacts: '产物与部署', deploy: '跨机部署', releases: '生产审批', hooks: '变更触发',
-  wizard: '项目向导', migrations: '作业迁移',
+  chains: '执行图', services: '服务', artifacts: '产物', repos: '仓库',
+  protection: '数据保护', outputs: '构建产物记录', hooks: '变更触发', migrations: '作业迁移', builds: '构建记录', deploy: '部署记录',
 }
-
-const records: Record<string, string> = { build: 'builds', deployment: 'deploy', release: 'releases', artifact: 'artifacts', repository: 'repos' }
+const records: Record<string, string> = { build: 'builds', deployment: 'deploy', artifact: 'artifacts', repository: 'repos' }
 
 export function deliveryPanel(params: URLSearchParams) {
   const explicit = params.getAll('panel')
-  const inferred = Object.entries(records).filter(([key]) => params.has(key)).map(([, panel]) => panel)
-  if (inferred.length > 1 || explicit.length > 1 || explicit[0] && inferred.length && explicit[0] !== inferred[0]) return ''
-  const value = explicit[0] ?? inferred[0] ?? 'repos'
+  // Image rebuild links carry a preselected input, not a second detail page.
+  const rebuild = explicit[0] === 'chains' && params.getAll('recipe').length === 1 &&
+    params.get('recipe') === 'BUILD_IMAGE' && params.getAll('artifact').length === 1 &&
+    /^[A-Z2-7]{26}$/.test(params.get('artifact')!)
+  const inferred = Object.entries(records).filter(([key]) => params.has(key) && !(rebuild && key === 'artifact')).map(([, panel]) => panel)
+  if (params.has('release') || inferred.length > 1 || explicit.length > 1 ||
+      explicit[0] && inferred.length && explicit[0] !== inferred[0]) return ''
+  const value = explicit[0] ?? inferred[0] ?? 'chains'
+  if (['builds','deploy'].includes(value) && !inferred.length) return ''
   return Object.hasOwn(projectPanels, value) ? value as keyof typeof projectPanels : ''
 }
 
@@ -25,6 +29,7 @@ export function requestedSection(params: URLSearchParams) {
 
 export function mainSection(name: string) {
   if (name === 'hooks') return 'repos'
-  if (name === 'deploy' || name === 'releases') return 'artifacts'
+  if (name === 'builds' || name === 'deploy' || name === 'outputs') return 'chains'
+  if (['resources', 'environments', 'migrations', 'protection'].includes(name)) return 'overview'
   return name
 }

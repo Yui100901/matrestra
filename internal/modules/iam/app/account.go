@@ -12,7 +12,7 @@ import (
 
 func (s *Service) Me(ctx context.Context) (api.Account, error) {
 	var out api.Account
-	err := s.run(ctx, "account.read", "", func(ctx context.Context, tx *sql.Tx, a identity) error {
+	err := s.view(ctx, "account.read", "", func(ctx context.Context, tx *sql.Tx, a identity) error {
 		out = api.Account{Scoped: []string{}, Member: a.member, Space: a.space, MustChange: a.mustChange, ExpiresAt: a.expiry, Revision: a.revision, Spaces: []api.Space{}, Permissions: []string{}}
 		if a.mustChange {
 			return nil
@@ -103,7 +103,7 @@ func (s *Service) Logout(ctx context.Context) error {
 
 func (s *Service) Sessions(ctx context.Context) ([]api.ActiveSession, error) {
 	list := []api.ActiveSession{}
-	err := s.run(ctx, "account.sessions", "", func(ctx context.Context, tx *sql.Tx, a identity) error {
+	err := s.view(ctx, "account.sessions", "", func(ctx context.Context, tx *sql.Tx, a identity) error {
 		rows, err := tx.QueryContext(ctx, `SELECT id,created_at,expires_at,id=?,marker,client_system,client_browser FROM sessions WHERE member_id=? AND epoch=?
    AND expires_at>? ORDER BY created_at DESC,id`, a.session, a.member.ID, a.epoch, s.bus.Now().UnixMilli())
 		if err != nil {

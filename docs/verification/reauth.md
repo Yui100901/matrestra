@@ -41,7 +41,7 @@
 
 | 工单 | 页面 | 预览 | 复核接口 | 提交 | Confirm | Consume |
 | --- | --- | --- | --- | --- | --- | --- |
-| #366 | products/Products.tsx | productPreview | productReview | productApply | products/app/change.go#Review | products/app/change.go#Apply |
+| #366 | products/Confirmation.tsx | productPreview | productReview | productApply | products/app/change.go#Review | products/app/change.go#Apply |
 | #366 | ~~projects/Projects.tsx~~ | projectPreview | projectReview | projectApply | ~~projects/app/change.go#Review~~ | ~~projects/app/change.go#Apply~~ |
 | #366 | projects/Settings.tsx | settingPreview | settingReview | settingApply | ~~projects/app/setting_change.go#ReviewSetting~~ | ~~projects/app/setting_change.go#ApplySetting~~ |
 | #366 | clients/Editor.tsx | clientPreview | clientReview | clientApply | clients/app/change.go#Review | clients/app/apply.go#Apply |
@@ -55,13 +55,13 @@
 | #367 | ssh/Connections.tsx | — | sshReview | sshApply | ssh/app/bindings.go#Review | ssh/app/bindings.go#Apply |
 | #367 | vault/Vault.tsx | vaultPreview | vaultReview | vaultApply | vault/app/change.go#Review | vault/app/change.go#Apply |
 | #368 | delivery/Repositories.tsx | repoPreview | repoReview | repoApply | ~~delivery/app/repos.go#Review~~ | ~~delivery/app/repos.go#Apply~~ |
-| #368 | delivery/Builds.tsx | deliveryBuildPreview | deliveryBuildReview | deliveryBuildApply | ~~delivery/app/profiles.go#ReviewBuild~~ | ~~delivery/app/profiles.go#ApplyBuild~~ |
-| #368 | delivery/Deployments.tsx | targetPreview | targetReview | targetApply | ~~delivery/app/targets.go#ReviewTarget~~ | ~~delivery/app/targets.go#ApplyTarget~~ |
+| #368 | delivery/ProjectChainsProfile.tsx | deliveryBuildPreview | deliveryBuildReview | deliveryBuildApply | ~~delivery/app/profiles.go#ReviewBuild~~ | ~~delivery/app/profiles.go#ApplyBuild~~ |
+| #368 | delivery/ServiceTarget.tsx | targetPreview | targetReview | targetApply | ~~delivery/app/targets.go#ReviewTarget~~ | ~~delivery/app/targets.go#ApplyTarget~~ |
 | #368 | delivery/Hooks.tsx | repoHookPreview | repoHookReview | repoHookApply | delivery/app/hooks.go#HookReview | delivery/app/hooks.go#HookApply |
 | #368 | delivery/Migrations.tsx | — | migrationReview | migrationApply | ~~delivery/app/migration_change.go#ReviewMigration~~ | ~~delivery/app/migration_change.go#ApplyMigration~~ |
-| #368 | delivery/Deployments.tsx | deployPreview | deployReview | deployApply | ~~delivery/app/plan.go#ReviewDeploy~~ | ~~delivery/app/plan.go#ApplyDeploy~~ |
+| #368 | ~~delivery/Deployments.tsx~~ | deployPreview | deployReview | deployApply | ~~delivery/app/plan.go#ReviewDeploy~~ | ~~delivery/app/plan.go#ApplyDeploy~~ |
 | #368 | ~~delivery/Deployments.tsx~~ | — | deployCheckReview | deployCheck | ~~delivery/app/reconcile.go#ReviewReconcile~~ | ~~delivery/app/reconcile.go#Reconcile~~ |
-| #368 | delivery/ReleaseRecord.tsx | releasePreview、releaseCheck | releaseReview | releaseApply | delivery/app/release_actions.go#ReviewRelease | delivery/app/release_actions.go#ApplyRelease |
+| #368 | ~~delivery/ReleaseRecord.tsx~~ | releasePreview、releaseCheck | releaseReview | releaseApply | ~~delivery/app/release_actions.go#ReviewRelease~~ | ~~delivery/app/release_actions.go#ApplyRelease~~ |
 | #368 | delivery/Artifacts.tsx | — | deliveryPruneReview | deliveryPrune | ~~delivery/app/artifacts.go#ReviewPrune~~ | ~~delivery/app/artifacts.go#Prune~~ |
 | #368 | containers/Record.tsx | containerPreview、containerDecisionPreview | containerReview | containerApply | containers/app/decision.go#Review | containers/app/decision.go#Apply |
 | #368 | services/Services.tsx | servicePreview | serviceReview | serviceApply | ~~services/app/policy.go#Review~~ | ~~services/app/policy.go#Apply~~ |
@@ -411,8 +411,6 @@
 | internal/modules/delivery/app/profiles.go#ReviewBuild | Acknowledge | #368 确认构建所在主机和修订的变动 |
 | internal/modules/delivery/app/reconcile.go#Reconcile | ConsumeImpact | #368 登记后不补发部署，不覆盖已知结果 |
 | internal/modules/delivery/app/reconcile.go#ReviewReconcile | Acknowledge | #368 核对操作编号及未知回执的处置结论 |
-| internal/modules/delivery/app/release_actions.go#ApplyRelease | ConsumeImpact | #368 核对申请修订及驳回或撤回的决定 |
-| internal/modules/delivery/app/release_actions.go#ReviewRelease | Acknowledge | #368 驳回或撤回前展示申请状态变化 |
 | internal/modules/delivery/app/repos.go#Apply | ConsumeImpact | #368 复查仓库修订、关联锁定、启用中的触发器和来源 |
 | internal/modules/delivery/app/repos.go#Review | Acknowledge | #368 显示受影响仓库及重新锁定范围 |
 | internal/modules/delivery/app/targets.go#ApplyTarget | ConsumeImpact | #368 复查原主机、部署路径及使用方修订 |
@@ -427,7 +425,6 @@
 | web/src/features/delivery/DeploymentDetail.tsx | Sensitive | #368 将部署回执核对移入列表和详情共用组件 |
 | web/src/features/delivery/DeploymentDetail.tsx | deployCheckReview | #368 展示原操作与本次核对结果 |
 | web/src/features/delivery/Hooks.tsx | repoHookReview | #368 停用和手工轮询使用各自的确认 |
-| web/src/features/delivery/ReleaseRecord.tsx | releaseReview | #368 驳回或撤回前核对发布对象与回滚原件 |
 | web/src/features/ops/Ops.tsx | opsReview | #368 仅影响确认使用免密码复核，整机启停核验身份 |
 
 ### 交付证据
@@ -470,7 +467,7 @@
 | 文件或函数 | 记号 | 用途及工单 |
 | --- | --- | --- |
 | internal/modules/nodes/app/write.go#Review | Acknowledge | #367 核对端点、能力、外部引用、冻结目标或退役 |
-| internal/modules/nodes/app/write.go#Save | ConsumeImpact | #367 写入时比较引用、成员和仍有效的快照集合 |
+| internal/modules/nodes/app/write.go#save | ConsumeImpact | #367 写入时比较引用、成员和仍有效的快照集合 |
 | internal/modules/nodes/app/groups.go#GroupReview | Acknowledge | #367 核对成员增减、角色变化和退役 |
 | internal/modules/nodes/app/groups.go#GroupSave | ConsumeImpact | #367 保留空组和纯改名直存 |
 | internal/modules/nodes/app/import_apply.go#ReviewTable | Acknowledge | #367 依照用户实际选中的覆盖行确认 |
@@ -491,7 +488,7 @@
 
 | 文件或函数 | 记号 | 用途及工单 |
 | --- | --- | --- |
-| web/src/features/products/Products.tsx | productReview | #366 普通影响确认，不提交身份字段 |
+| web/src/features/products/Confirmation.tsx | productReview | #366 普通影响确认，不提交身份字段 |
 | web/src/patterns/Sensitive.tsx | IdentityReview ImpactReview | #365 公共组件分流，普通确认不加载验证器 |
 | internal/modules/products/app/change.go#Review | Acknowledge | #366 依据当前影响签发普通确认票据 |
 | internal/modules/products/app/change.go#Apply | ConsumeImpact | #366 在业务事务中校验并消费普通影响票据 |
@@ -515,10 +512,10 @@
 | web/src/features/delivery/RuntimeLogs.tsx | Sensitive logReview | 项目服务按部署目标指定运行名，确认一次后开启后台读取，可单独停用 |
 | internal/modules/containers/app/registries.go#RegistryReview | Acknowledge | #509 预览单台测试引擎的仓库、地址和凭据引用变化 |
 | internal/modules/containers/app/registries.go#RegistryApply | ConsumeImpact | #509 复核引擎和策略版本，消费一次确认 |
-| web/src/features/containers/ImageTools.tsx | containerReview | #509 批量导入、导出和回收按已预览测试项逐条确认，生产目标需独立审批 |
+| web/src/features/containers/ImageTools.tsx | containerReview | #509 批量导入、导出和回收按已预览目标逐项确认，生产与测试共用服务器权限校验 |
 | web/src/features/containers/RegistrySettings.tsx | Sensitive registryReview | #509 设置或移除仓库前确认目标、用途和变更 |
-| internal/modules/containers/app/host_settings.go#DetectDocker | Acknowledge | #509 检测已核验服务器的引擎，绑定目标和实际身份 |
-| internal/modules/containers/app/host_settings.go#BindDocker | ConsumeImpact | #509 仅在主机与项目授权未变且引擎独占时接入 |
+| internal/modules/containers/app/server.go#ServerDockerReview | Acknowledge | #509 检测已核验服务器的引擎，绑定目标和实际身份 |
+| internal/modules/containers/app/server.go#ServerDockerApply | ConsumeImpact | #509 在服务器授权和核验结果未变时接入 |
 | internal/modules/ssh/app/system_services.go#ServiceReview | Acknowledge | #510 核对服务器、单元和动作，并排除生产主机 |
 | internal/modules/ssh/app/system_services.go#ServiceControl | ConsumeImpact | #510 核对 SSH、服务授权和单次确认票据 |
 | web/src/features/ssh/SystemServices.tsx | Sensitive sshServiceReview | #510 仅对明确选择的单个 systemd 服务执行一次启动、停止或重启 |
@@ -633,6 +630,29 @@
 | web/src/features/account/Security.tsx | sessions revoke | #370 仅列本人会话，按会话标识撤销 |
 | web/src/features/account/Workspace.tsx | switchSpace logout | #370 切换后轮换会话，退出清理访问上下文 |
 | web/src/patterns/Sensitive.tsx | authenticator cancelConfirmation cancelConfirmation cancelConfirmation cancelConfirmation | #365 仅重验读取因素，取消、失败或卸载清理本次票据 |
+
+## 服务器管理和项目执行图
+
+项目的构建、部署和重用历史产物统一由执行图控制。旧版测试部署提交、生产申请和生产审批入口已删除。上面的 deployReview 与 releaseReview 表格仅记录历史行为。执行图运行检查实际服务器、产物、目标修订和每一步的权限，生产目标还要求执行生产部署的权限与健康检查。
+
+| 文件或函数 | 记号 | 用途及工单 |
+| --- | --- | --- |
+| web/src/features/containers/ServerDocker.tsx | serverDockerReview | #509 在服务器详情核对 Docker 身份和接入范围 |
+| web/src/features/servers/ServerEditor.tsx | Sensitive nodeReview | #505 核对端点或退役影响。登记和仅更新标签无需重复认证 |
+| web/src/features/ops/Settings.tsx | Sensitive opsSettingsReview | #510 核对服务器运维权限、命令和文件目录变化 |
+| internal/modules/ops/app/settings.go#SettingsReview | Acknowledge | #510 核对主机用途与目录、命令和生命周期 |
+| internal/modules/ops/app/settings.go#SettingsApply | ConsumeImpact | #510 写入时重新核对授权和原修订 |
+
+| 文件或函数 | 记号 | 用途及工单 |
+| --- | --- | --- |
+| internal/modules/ai/app/catalog.go#ReviewCatalog | Acknowledge | #515 核对模型、上下文能力及计费显示变更 |
+| internal/modules/ai/app/catalog.go#ApplyCatalog | ConsumeImpact | #515 核对模型目录修订并消费确认票据 |
+| internal/modules/services/app/network_impact.go#PreviewNetworks | Acknowledge | #511 核对监测请求可访问范围和已有检查的影响 |
+| internal/modules/services/app/networks.go#ApplyNetworks | ConsumeImpact | #511 重新验证权限、修订与网络变更 |
+| web/src/features/ai/Catalog.tsx | Sensitive assistantCatalogReview | #515 显示模型目录变更影响 |
+| web/src/features/delivery/AddressProbe.tsx | Sensitive serviceReview | #507 核对关联监控的地址和可探测范围 |
+| web/src/features/delivery/ProjectServices.tsx | targetReview | #507 解绑实例前核对受影响的目标和项目 |
+| web/src/features/devices/MqttSettings.tsx | Password new-password | #513 配置接入密钥，不要求重输登录密码 |
 
 ## 更新与复验
 

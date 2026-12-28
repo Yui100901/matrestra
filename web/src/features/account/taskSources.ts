@@ -8,13 +8,10 @@ export const sources = [
   { id: 'actions', query: 'actionTasks', label: '单台动作核对', needs: ['actions.read'] },
 ] as const
 
-const release = ['projects.read', 'delivery.read', 'delivery.artifacts', 'delivery.approve']
 export const reviews = [
-  { id: 'release', query: 'releaseReviews', label: '生产发布', to: 'delivery', needs: release },
   { id: 'freeze', query: 'freezeReviews', label: '分组冻结', to: 'node-groups', needs: ['nodes.approve', 'nodes.read'] },
   { id: 'control', query: 'controlReviews', label: 'AI 受限提案', to: 'ai', needs: ['ai.use', 'ai.review'] },
   { id: 'proposal', query: 'proposalReviews', label: 'AI 草稿', to: 'ai', needs: ['ai.use', 'ai.approve', 'engine.read'] },
-  { id: 'container', query: 'containerReviews', label: '容器打包与恢复', to: 'containers', needs: [...release, 'containers.read', 'containers.approve'] },
 ] as const
 export type ReviewSource = (typeof reviews)[number]
 

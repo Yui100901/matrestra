@@ -12,7 +12,7 @@
 .view { font-size: 14px; }
 .cards, .list { display: grid; gap: var(--gap); min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .cards { grid-template-columns: repeat(auto-fill, minmax(min(328px, 100%), 1fr)); }
-.project {
+.project { cursor: pointer;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;

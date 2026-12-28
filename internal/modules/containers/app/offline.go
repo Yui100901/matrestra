@@ -12,7 +12,7 @@ import (
 )
 
 // UploadArchive stages only an image package. The separate import operation
-// retains the ordinary target review, worker lease and production approval.
+// retains the ordinary target confirmation and worker lease.
 func (s *Service) UploadArchive(ctx context.Context, in api.ContainerTarget, src io.Reader) (api.ContainerOperation, error) {
 	var b binding
 	err := s.Run(ctx, "containers.upload", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
@@ -68,9 +68,6 @@ func (s *Service) DownloadArchive(ctx context.Context, in api.ContainerRef, writ
 	var o operation
 	var sealed []byte
 	err := s.Run(ctx, "containers.download", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if _, err := s.read(ctx, tx, a, in.ProjectID); err != nil {
-			return err
-		}
 		v, err := load(ctx, tx, a.Space, in.ID)
 		if err != nil || v.ProjectID != in.ProjectID || v.Revision != in.Revision {
 			return access.ErrDenied

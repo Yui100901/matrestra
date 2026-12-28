@@ -27,6 +27,13 @@ func actionService(ctx context.Context, rt access.Runtime, master []byte) (*acti
 		return nil, err
 	}
 	s := &actions.Service{Runtime: rt, Inventory: nodes.Inventory, Resolve: nodes.Resolve, Identity: identities.ByNode, Values: schema.Values, Gateway: g}
+	key, err := rt.Bus.DB.Subkey(ctx, master, actions.GatewayKeyPurpose)
+	if err != nil {
+		return nil, err
+	}
+	if err = s.BindGatewayKey(key); err != nil {
+		return nil, err
+	}
 	s.Reading = func(ctx context.Context, tx *sql.Tx, space, node, key string) (*api.Reading, error) {
 		if err := rt.Bus.Require(ctx, tx, "telemetry"); err != nil {
 			if errors.Is(err, work.ErrUnavailable) {

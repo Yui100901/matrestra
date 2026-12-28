@@ -152,20 +152,20 @@ func (p *pilotTeam) releaseSequence(t *testing.T, j *pilotJob, a api.Artifact) {
 	}
 	pilotDriver(t, "read", "current", "A")
 	p.actor = p.publisher
-	first := p.runRelease(t, p.reviewer, releaseInput(a.ID, "", p.one, p.two), "success")
+	first := p.runDeployment(t, a.ID, "success", p.one, p.two)
 	contents("A", "A")
 	p.actor = p.dev
 	b := p.push(t, j, "B")
 	pilotDriver(t, "read", "current", "B")
 	p.actor = p.publisher
-	paused := p.runRelease(t, p.reviewer, releaseInput(b.ID, "", p.one, p.two), "paused")
-	if paused.Targets[0].Reason != "health_failed" || paused.Targets[1].Phase != "skipped" {
+	paused := p.runDeployment(t, b.ID, "failed", p.one, p.two)
+	if paused.Targets[0].Reason != "health_failed" || len(paused.Targets) != 1 {
 		t.Fatal("unsafe batch")
 	}
 	contents("B", "A")
-	restored := p.runRelease(t, p.reviewer, releaseInput(a.ID, first.ID, p.one), "success")
+	restored := p.runDeployment(t, a.ID, "success", p.one)
 	target := restored.Targets[0]
-	if target.Before.Slot != paused.Targets[0].ID || target.After.Digest != a.Digest || target.Artifact.BuildID != a.BuildID || target.Artifact.RunID != a.RunID || restored.ID == first.ID || restored.RestoreID != first.ID {
+	if target.Before.Slot != paused.Targets[0].ID || target.After.Digest != a.Digest || target.Artifact.BuildID != a.BuildID || target.Artifact.RunID != a.RunID || restored.ID == first.ID {
 		t.Fatal("invalid rollback")
 	}
 	contents("A", "A")

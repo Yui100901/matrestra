@@ -2,7 +2,7 @@
 // a grant from a neighbouring tool. Each row takes its first usable member.
 export const groups = [
   { title: '资源', rows: [
-    ['catalog'], ['nodes', 'node-types', 'node-groups', 'ssh'], ['vault'],
+    ['servers'], ['nodes', 'node-types', 'node-groups'], ['catalog'], ['vault'],
   ] },
   { title: '设备运行', rows: [
     ['device-overview', 'devices', 'telemetry', 'actions'], ['batches'], ['inbox'],

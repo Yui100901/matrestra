@@ -134,6 +134,49 @@ func sampleFeatures() []api.ProductFeature {
 	}
 }
 
+func TestProductInstallChecksDisplayedDeviceAfterRename(t *testing.T) {
+	h := softwareFixture(t)
+	device := h.issue(t, false).invite.Device
+	p, release := h.release(t, h.product(t, "测试产品"), "1.0")
+	change := api.ProductChange{Action: "install", ID: p.ID, Revision: p.Revision, ReleaseID: release, DeviceID: device.ID}
+	preview, err := h.products.Preview(h.manager, change)
+	if err != nil || preview.DeviceName != h.node.Name || preview.DeviceNodeRevision != h.node.Revision || preview.RequiresProof {
+		t.Fatal("device identity", preview, err)
+	}
+	ticket, err := h.products.Review(h.manager, api.ProductReview{Change: change})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inv := nodeService(h.roleLab)
+	old, err := inv.Detail(h.manager, api.NodeRef{ID: h.node.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	edit := api.NodeChange{Action: "update", ID: old.ID, Revision: old.Revision, TypeID: old.TypeID, Version: old.Version, Endpoints: old.Endpoints, Name: "新工作站"}
+	impact, err := inv.Preview(h.manager, edit)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rename := api.SaveNode{Change: edit}
+	if impact.RequiresConfirmation {
+		approved, err := inv.Review(h.manager, api.NodeReview{Change: edit})
+		if err != nil {
+			t.Fatal(err)
+		}
+		rename.Token = approved.Token
+	}
+	if _, err := inv.Save(h.manager, rename); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.products.Apply(h.manager, api.ApplyProduct{Change: change, Token: ticket.Token}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("old installation review accepted after rename", err)
+	}
+	latest, err := h.products.Preview(h.manager, change)
+	if err != nil || latest.DeviceName != edit.Name || latest.DeviceNodeRevision <= preview.DeviceNodeRevision || len(h.details(t, p).Installations) != 0 {
+		t.Fatal("recheck", latest, err)
+	}
+}
+
 func TestProductReleaseAdmissionAndIsolation(t *testing.T) {
 	h := softwareFixture(t)
 	c := h.issue(t, false)

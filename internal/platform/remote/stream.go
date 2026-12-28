@@ -96,7 +96,7 @@ func line(out *bufio.Reader) string {
 
 func (b *Bundle) start(action string, in io.Writer, out *bufio.Reader) error {
 	switch action {
-	case "build", "deploy", "logs", "ops":
+	case "build", "deploy", "logs", "ops", "archive":
 	default:
 		return preflight.ErrBootstrap
 	}

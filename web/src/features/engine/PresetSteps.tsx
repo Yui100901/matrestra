@@ -5,13 +5,15 @@ import type { GraphDraft, GraphNode, StepSpec } from '../../api/generated'
 import { productOptions } from '../../api/productPorts'
 import { arrange, freeId, nodeOf, title } from './model'
 import { profilePin } from './products'
+import { dockerInputs, imageSteps } from './dockerSteps'
 import { pin, ProjectScope } from './ProjectScope'
 import type { ChainScope } from './ProjectScope'
 import s from '../../patterns/Fields.module.css'
 
 const presets = [
-  ['delivery.shell', 'Shell 构建'], ['delivery.deploy', '部署产物'],
-  ['engine.wait', '等待'], ['engine.branch', '条件分支'], ['engine.parallel', '并行与汇合'],
+  ['delivery.shell', 'Shell 构建'], ['delivery.deploy', '部署产物'], ['engine.call', '调用子流'],
+  ...imageSteps,
+  ['engine.wait', '等待'], ['engine.branch', '条件分支'], ['engine.switch', '多路选择'], ['engine.parallel', '并行与汇合'],
   ['engine.concat', '拼接文本'], ['engine.add', '数值相加'], ['engine.greater', '数值比较'],
 ] as const
 
@@ -29,15 +31,17 @@ function insert(draft: GraphDraft, index: number, type: string, project?: ChainS
   const step = create(type)
   const left = nodes.find(n => n.id === edge.from)
   edges.push({ ...edge, to: step.id })
-  if (type === 'engine.parallel' || type === 'engine.branch') {
+  if (type === 'engine.parallel' || type === 'engine.branch' || type === 'engine.switch') {
     const branch = type === 'engine.branch'
+    const multi = type === 'engine.switch'
     const join = create('engine.join')
     if (branch) step.inputs = [{ name: 'condition', value: 'true' }]
+    if (multi) step.inputs = [{ name: 'case', value: 'ok' }]
     for (const first of [true, false]) {
       const wait = create('engine.wait')
       wait.inputs = [{ name: 'seconds', value: '1' }]
-      wait.label = branch ? first ? '条件成立' : '条件不成立' : first ? '并行 A' : '并行 B'
-      edges.push({ from: step.id, to: wait.id, when: branch ? String(first) : undefined }, { from: wait.id, to: join.id })
+      wait.label = multi ? first ? '匹配 ok' : '默认路径' : branch ? first ? '条件成立' : '条件不成立' : first ? '并行 A' : '并行 B'
+      edges.push({ from: step.id, to: wait.id, when: multi ? first ? 'ok' : 'default' : branch ? String(first) : undefined }, { from: wait.id, to: join.id })
     }
     edges.push({ from: join.id, to: edge.to })
   } else {
@@ -52,11 +56,14 @@ function insert(draft: GraphDraft, index: number, type: string, project?: ChainS
       const repo = left?.type === 'engine.start' && left.parameters?.find(p => p.kind === 'repository')
       if (left && repo) step.inputs.push({ name: 'repository', from: left.id, port: repo.name })
     }
+    if (project && imageSteps.some(([key]) => key === type)) step.inputs = dockerInputs(type, project, left)
     if (type === 'delivery.deploy') {
       step.inputs = []
       if (project?.targets.length === 1) step.inputs.push({ name: 'target', value: pin(project.targets[0]!) })
       const products = productOptions(project?.profiles.find(p => left && pin(p) === profilePin(left))?.products)
       if (left && products.length === 1) step.inputs.push({ name: 'artifact', from: left.id, port: products[0]!.value })
+      const artifacts = left?.parameters?.filter(p => p.kind === 'artifact')
+      if (left && artifacts?.length === 1) step.inputs.push({ name: 'artifact', from: left.id, port: artifacts[0]!.name })
     }
     edges.push({ from: step.id, to: edge.to })
   }
@@ -78,13 +85,14 @@ export default function PresetSteps({ draft, catalog, selected, edit, busy }: {
     edit(result.draft, result.id)
   }
   const items = choices.map(([key, label]) => ({
-    key, label, disabled: draft.nodes.length + (['engine.branch', 'engine.parallel'].includes(key) ? 4 : 1) > 256,
+    key, label, disabled: draft.nodes.length + (['engine.branch', 'engine.parallel', 'engine.switch'].includes(key) ? 4 : 1) > 256,
     ...(edges.length === 1 ? { onClick: () => add(edges[0]!.i, key) } : {
       children: edges.map(e => ({ key: key + e.i, label: e.from + (e.when ? ' [' + e.when + '] ' : '') + ' → ' + e.to, onClick: () => add(e.i, key) })),
     }),
   }))
   return <div className={s.actions}>
-    <Dropdown trigger={['click']} disabled={busy || !edges.length} menu={{ items }}>
+    <Dropdown trigger={['click']} disabled={busy || !edges.length}
+      menu={{ items, style: { maxHeight: 'min(390px, 42dvh)', overflowY: 'auto', overscrollBehavior: 'contain' } }}>
       <Button icon={<PlusOutlined />}>插入预设节点</Button>
     </Dropdown>
     <span className={s.muted}>{node && edges.length ? '在「' + title(node, catalog) + '」' + (before ? '前' : '后') + '自动连线' : '请选择已连接的节点'}</span>

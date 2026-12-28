@@ -9,6 +9,7 @@ import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { has } from '../inventory/labels'
 import { NoticePanel } from './History'
+import AlarmSnapshot from './AlarmSnapshot'
 import Subscriptions from './Subscriptions'
 import { fieldKey } from '../../patterns/deviceFields'
 import { ErrorLine, kinds, Pager, time } from './common'
@@ -30,10 +31,11 @@ function Timeline({ readable, names, before, jump, query, alertsOnly, filter, ac
         <div className={s.grow}>
           <div>{names.get(v.nodeId) ?? v.nodeId}</div>
           <strong>{kinds[v.kind] ?? v.kind}</strong> · {v.field}
+          <AlarmSnapshot event={v} />
           <div className={s.muted}>{time(v.at)} · 事件 {v.id}</div>
         </div>
         {readable.has(v.nodeId) && <NodeLink to="nodes" node={v.nodeId} label="节点详情" />}
-        <PageLink to="telemetry" label="查看节点告警" params={{ node: v.nodeId, panel: 'feed', field: v.field }} />
+        <PageLink to="telemetry" label="查看节点告警" params={{ node: v.nodeId, panel: 'feed', field: v.field, event: v.id }} />
       </div>)}
       <Pager before={before} next={data.next} jump={jump} />
     </>}
@@ -72,7 +74,7 @@ export default function Center({ client, account }: Context) {
   return <div className={s.stack}>
     <PageHeader title="通知与告警" description="汇总本空间内本人仍有权查看的通知和订阅记录。标为已读只影响自己的收件箱。"
       actions={<><PageLink to="device-overview" /><PageLink to="telemetry" label="前往设备观测" /></>} />
-    {notices && <NoticePanel client={client} readable={readable} names={names} before={before} jump={jump} query={inbox} unread={unread} only={only} />}
+    {notices && <NoticePanel client={client} snapshots={follow && !denied} readable={readable} names={names} before={before} jump={jump} query={inbox} unread={unread} only={only} />}
     {events && (follow && !denied ? <>
       <Subscriptions client={client} query={subscriptions} keyword={keyword} search={search} offset={offset} move={page} refresh={refresh} />
       <Timeline readable={readable} names={names} before={feedBefore} jump={move} query={feed}

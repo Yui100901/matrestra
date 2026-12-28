@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
 import { acknowledge, api, assign, bootstrap, button, check, choose, enable, field, member, noOverflow, secret, settledDialog, text, verify } from './live.mjs'
+import { checkEntitlements } from './license-setup.mjs'
 import { licenseApprovals, parkTerms } from './license-approvals.mjs'
 import { authenticatorCode } from './totp.mjs'
 import { adminPoints, commands, grantRenewal, licenseCommand, product, scope } from './commerce.mjs'
@@ -285,6 +286,7 @@ try {
     console.log('One-time issuance, scoped operator, renewal recovery, archived search, UTC cutover and 320 px license views passed')
   }, run => run('setup-code'), 'license')
   await licenseApprovals(browser)
+  await checkEntitlements(browser)
 } finally {
   await browser.close()
 }

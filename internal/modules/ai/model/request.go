@@ -14,6 +14,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/ai/agent"
+	"github.com/Yui100901/matrestra/internal/platform/egress"
 )
 
 var (
@@ -46,6 +47,9 @@ func present(v json.RawMessage) bool { return len(v) > 0 && !bytes.Equal(v, []by
 // Complete accepts one non-streaming, text-only choice. Never include a
 // response body, request, URL, or remote diagnostic in an error.
 func (c *Catalog) Complete(ctx context.Context, m api.AssistantModel, p agent.Prompt, key []byte) (string, error) {
+	if c != nil && c.preset != nil && c.preset.urls[m.ID] != "" {
+		return c.preset.Complete(ctx, m, p, key)
+	}
 	if c == nil || c.urls[m.ID] == "" || m.Target != "model."+digest([3]string{m.ID, m.Model, c.urls[m.ID]}) {
 		return "", ErrConfiguration
 	}
@@ -71,7 +75,7 @@ func (c *Catalog) Complete(ctx context.Context, m api.AssistantModel, p agent.Pr
 			return "", ctx.Err()
 		}
 		var cert *tls.CertificateVerificationError
-		if errors.As(err, &cert) {
+		if errors.Is(err, egress.ErrDenied) || errors.As(err, &cert) {
 			return "", ErrDenied
 		}
 		return "", ErrTransient

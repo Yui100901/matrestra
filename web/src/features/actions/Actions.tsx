@@ -6,6 +6,7 @@ import { Failure, type Client } from '../../api/client'
 import { useAction } from '../../patterns/useAction'
 import CopyableID from '../../patterns/CopyableID'
 import DeviceSections from '../devices/DeviceSections'
+import GatewaySettings from './GatewaySettings'
 import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
 import { useListPosition } from '../../patterns/visits'
@@ -219,7 +220,7 @@ function ConsoleView(props: Viewer) {
   </>
 }
 
-export default function Actions({ client }: Context) {
+export default function Actions({ client, account }: Context) {
   const caps = useRead(client, 'capabilities')
   const list = useRead(client, 'actionNodes')
   const { node: id, selectNode, params } = useNavigation()
@@ -237,7 +238,10 @@ export default function Actions({ client }: Context) {
   </div>
   return <div className={s.stack}>
     <PageHeader title="设备动作" description={item ? undefined : '预检固定版本的单台动作，按操作号跟踪送达、回执与状态确认。'}
-      actions={<Button icon={<ReloadOutlined />} onClick={reload}>刷新连接状态</Button>} />
+      actions={<div className={s.actions}>
+        <GatewaySettings client={client} account={account} changed={reload} />
+        <Button icon={<ReloadOutlined />} onClick={reload}>刷新连接状态</Button>
+      </div>} />
     {error ? <ErrorLine error={error} retry={reload} /> : !caps.data || !list.data ? <LoadState state="loading" /> :
       !list.data.length && !id ? <LoadState state="empty" /> : <>
         <Panel>

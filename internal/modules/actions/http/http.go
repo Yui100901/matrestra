@@ -12,6 +12,9 @@ import (
 )
 
 func Mount(r chi.Router, s *app.Service) {
+	r.Get(api.Path("actionGateways"), httpx.Get(s.Gateways))
+	r.Post(api.Path("actionGatewayCheck"), httpx.Post(s.GatewayCheck))
+	r.Post(api.Path("actionGatewayApply"), httpx.Post(s.GatewayApply))
 	r.Get(api.Path("actionNodes"), httpx.Get(s.Nodes))
 	r.Post(api.Path("actionPreview"), manual(s.Preview))
 	r.Post(api.Path("actionReview"), manual(s.Review))

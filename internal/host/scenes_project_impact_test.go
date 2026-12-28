@@ -33,9 +33,12 @@ func TestSceneProjectDeletionWithoutResourceLinks(t *testing.T) {
 	if err != nil || visible.Blocked || !slices.Equal(visible.Scenes, []string{first.ID}) || len(visible.References) != 0 {
 		t.Fatal("project deletion did not identify the affected scene", visible, err)
 	}
+	if !slices.Equal(visible.SceneDetails, []api.ProjectSceneImpact{{ID: first.ID, Name: first.Name, Environment: first.Environment}}) {
+		t.Fatal("scene label or environment missing", visible)
+	}
 	h.checkDeletionChanged(t, empty, approved)
 	hidden, err := h.service.Preview(limited, del)
-	if err != nil || hidden.Blocked || len(hidden.Scenes) != 0 {
+	if err != nil || hidden.Blocked || len(hidden.Scenes) != 0 || len(hidden.SceneDetails) != 0 {
 		t.Fatal("scene exposed to project-only member", hidden, err)
 	}
 	limitedApproval, err := h.service.Review(limited, api.ProjectReview{Change: del, Stamp: hidden.Stamp})

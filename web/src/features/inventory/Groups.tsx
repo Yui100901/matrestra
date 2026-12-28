@@ -29,7 +29,8 @@ export default function Groups({ client, account }: Context) {
   const reviewer = has(account, 'nodes.approve')
   const canRead = has(account, 'nodes.read')
   const canManage = canRead && editor && has(account, 'nodes.manage')
-  const list = useRead(client, 'nodeGroups', canRead && !targeted)
+  const allGroups = useRead(client, 'nodeGroups', canRead && !targeted)
+  const list = { ...allGroups, data: allGroups.data?.filter(g => !g.servers) }
   const exact = useQuery(client, 'freezeDetail', { id: snapshot }, !!snapshot && canRead && reviewer)
   const nodes = useRead(client, 'nodeList', canRead)
   const rights = useRead(client, 'capabilities', canManage)
@@ -137,7 +138,7 @@ export default function Groups({ client, account }: Context) {
           onChange={e => edit({ ...draft, name: e.target.value })} /></label>
         <label className={s.field}>加入节点<Select aria-label="加入节点" placeholder="搜索可管理的节点" showSearch={{ optionFilterProp: 'label' }}
           disabled={busy || !available.size || draft.members.length >= 500} value={null}
-          options={nodes.data?.filter(n => available.has(n.id) && !selectedIDs.has(n.id)).map(n => ({ value: n.id, label: n.name + ' · ' + n.id }))}
+          options={nodes.data?.filter(n => n.kind !== 'server' && available.has(n.id) && !selectedIDs.has(n.id)).map(n => ({ value: n.id, label: n.name + ' · ' + n.id }))}
           onChange={(id: string) => {
             const n = byId.get(id)
             if (n) edit({ ...draft, members: [...draft.members, { id, revision: n.revision, sceneRole: '' }] })

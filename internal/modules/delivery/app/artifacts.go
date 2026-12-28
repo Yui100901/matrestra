@@ -121,8 +121,7 @@ func (s *Service) retention(ctx context.Context, tx *sql.Tx, space string, v api
 	err := tx.QueryRowContext(ctx, `SELECT CASE
  WHEN EXISTS(SELECT 1 FROM delivery_holds WHERE space_id=? AND artifact_id=?) THEN 'held'
  WHEN EXISTS(SELECT 1 FROM delivery_plans WHERE space_id=? AND artifact_id=? AND expires_at>?) THEN 'plan'
- WHEN EXISTS(SELECT 1 FROM delivery_releases WHERE space_id=? AND artifact_id=? AND state='preview' AND expires_at>?) THEN 'release'
- ELSE '' END`, space, v.ID, space, v.ID, now.UnixMilli(), space, v.ID, now.UnixMilli()).Scan(&reason)
+ ELSE '' END`, space, v.ID, space, v.ID, now.UnixMilli()).Scan(&reason)
 	if err != nil || reason != "" {
 		return reason, err
 	}

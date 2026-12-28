@@ -4,7 +4,7 @@ import { api, assign, bootstrap, button, enable, field, member, noOverflow, text
 import { resourceTarget } from '../src/features/account/searchDestinations.ts'
 
 const cases = {
-  server: 'nodes?node=x', node: 'nodes?node=x', group: 'node-groups?group=x', device: 'devices?node=p',
+  server: 'servers?server=x', node: 'nodes?node=x', group: 'node-groups?group=x', device: 'devices?node=p',
   project: 'projects?project=x', environment: 'projects?project=p&tab=environments&environment=x',
   service: 'services?service=x', resource: 'catalog?resource=x', repository: 'projects?project=p&repository=x&tab=delivery',
   build: 'projects?project=p&build=x&tab=delivery', artifact: 'projects?project=p&artifact=x&tab=delivery',
@@ -180,7 +180,8 @@ try {
     await query.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
 
-    await page.goto(address + '?create=setup')
+    await page.goto(address)
+    await button(page,'新建项目').click()
     const draft = field(page, '项目名称')
     await draft.fill('草稿不会丢失')
     await open('Control+k')
@@ -195,12 +196,17 @@ try {
     await query.fill(host.id)
     await option(host.id).click()
     await button(guard, '放弃并离开').click()
-    await page.waitForURL(url + '/console/nodes?node=' + host.id)
+    await page.waitForURL(url + '/console/servers?server=' + host.id)
 
     // Resolve the actual group, not just a hyperlink to the group list.
+    const deviceType = await post('nodes/types/publish', { definition: {
+      name: '照明', kind: 'device', schema: { properties: [], actions: [], events: [] },
+    } })
+    const memberNode = await post('nodes/save', { change: { action:'create', name:'庭院灯',
+      typeId:deviceType.id, version:1, endpoints:[] } })
     const groups = []
     for (const name of ['值守轮次一', '值守轮次二']) {
-      const group = { name, members: [{ id: host.id, revision: host.revision, sceneRole: '主机' }] }
+      const group = { name, members: [{ id: memberNode.id, revision: memberNode.revision, sceneRole:'灯' }] }
       const { token } = await post('nodes/groups/review', { group })
       groups.push(await post('nodes/groups/save', { group, token }))
     }

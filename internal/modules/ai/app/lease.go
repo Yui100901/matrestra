@@ -22,6 +22,7 @@ type Vault interface {
 }
 
 type lease struct {
+	catalog         *model.Catalog
 	plan            *api.AssistantPlan
 	basis           string
 	specs           []api.StepSpec
@@ -47,11 +48,16 @@ func (s *Service) snapshot(ctx context.Context, tx *sql.Tx, a access.Subject, pl
 		}
 		return s.withDraftBasis(ctx, tx, p)
 	}
-	p.order, err = s.order(ctx, tx, a.Space)
+	data, err := s.catalog(ctx, tx, a.Space)
 	if err != nil {
 		return p, err
 	}
-	p.models, err = s.Models.Select(p.order)
+	p.catalog = data.models
+	p.order, err = s.order(ctx, tx, a.Space, p.catalog.Revision())
+	if err != nil {
+		return p, err
+	}
+	p.models, err = p.catalog.Select(p.order)
 	if err != nil || len(p.models) == 0 {
 		return p, model.ErrConfiguration
 	}

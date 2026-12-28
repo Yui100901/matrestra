@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/Yui100901/matrestra/internal/modules/containers/engine"
@@ -26,12 +27,16 @@ func (o operation) current() binding {
 func (s *Service) workerAccess(ctx context.Context, tx *sql.Tx, o operation) (Policy, error) {
 	if o.State == "inspecting" {
 		b := o.Inspector
-		if err := s.Background(ctx, tx, b.Actor, "delivery.reconcile", projects.Scope(o.ProjectID)); err != nil {
+		point, scope := "delivery.reconcile", projects.Scope(o.ProjectID)
+		if o.ProjectID == "" {
+			point, scope = "containers.bind", serverScope(strings.TrimPrefix(o.Host.TargetID, serverPrefix))
+		}
+		if err := s.Background(ctx, tx, b.Actor, point, scope); err != nil {
 			return Policy{}, err
 		}
 		return s.recheck(ctx, tx, b)
 	}
-	return s.authorized(ctx, tx, o, true)
+	return s.authorized(ctx, tx, o)
 }
 
 func (s *Service) leased(ctx context.Context, tx *sql.Tx, j work.Job) (operation, error) {
@@ -98,13 +103,13 @@ func (s *Service) begin(ctx context.Context, tx *sql.Tx, j work.Job) (dispatch, 
 		}
 		return dispatch{}, s.finish(ctx, tx, a, &o, status, reason, nil)
 	}
-	if d.lookup && o.Kind != "restore" && o.Kind != "deploy" {
+	if d.lookup && o.Kind != "restore" && o.Kind != "deploy" && o.Kind != "create" {
 		return blocked("lost_receipt")
 	}
 	if d.policy, err = s.workerAccess(ctx, tx, o); err != nil {
 		return blocked("stale_or_denied")
 	}
-	if o.Kind == "import" {
+	if o.Kind == "import" || o.Kind == "archive" {
 		d.source, d.sealed, err = readPackage(ctx, tx, o.Binding, o.PackageID, "export")
 		if err != nil || d.source.Digest != o.Digest || d.source.Manifest != o.Manifest || d.source.Image != o.Image || d.source.Bytes != o.Bytes {
 			return blocked("invalid_package")
@@ -169,6 +174,13 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 		if !d.lookup {
 			status = "failed"
 		}
+	} else if o.Kind == "archive" {
+		call, cancel := context.WithTimeout(ctx, 30*time.Minute)
+		defer cancel()
+		err = s.publishArchive(call, d, guard)
+		if err == nil {
+			status, reason = "success", "verified"
+		}
 	} else {
 		call, cancel := context.WithTimeout(ctx, 5*time.Minute)
 		defer cancel()
@@ -179,6 +191,17 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 				return err
 			}
 			switch o.Kind {
+			case "recreate", "recover":
+				if d.lookup {
+					return access.ErrDenied
+				}
+				return o.runRecreation(call, c)
+			case "remove_volume":
+				cleaner, ok := c.(volumeCleaner)
+				if !ok || d.lookup || b.ControlStamp == "" || b.Permission != "containers.image" {
+					return access.ErrDenied
+				}
+				return cleaner.RemoveVolume(call, o.Name, o.Configuration)
 			case "start", "stop", "restart":
 				controller, ok := c.(Controller)
 				if d.lookup || !ok || b.Permission != "containers.control" || o.Process.ID != o.ContainerID || o.Process.Name != o.Name || o.Process.Image != o.Image {
@@ -219,6 +242,11 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 				if receipt.Configuration != o.Configuration {
 					return access.ErrConflict
 				}
+			case "create":
+				if !d.lookup {
+					return access.ErrDenied
+				}
+				return s.launch(call, c, &o, false, true)
 			case "deploy":
 				if !d.lookup || b.Host.Stage != "test" {
 					return access.ErrDenied
@@ -241,9 +269,11 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 			status, reason = "success", "verified"
 		} else if o.Kind == "export" {
 			status, reason = "failed", "export_failed"
-		} else if directImage(o.Kind) && errors.Is(err, engine.ErrImageChanged) {
+		} else if (directImage(o.Kind) || o.Kind == "remove_volume") && errors.Is(err, engine.ErrImageChanged) {
 			status, reason = "failed", "image_changed"
-		} else if control(o.Kind) && errors.Is(err, engine.ErrProcessChanged) {
+		} else if o.Kind == "recreate" && errors.Is(err, engine.ErrRestored) {
+			status, reason = "failed", "restored_original"
+		} else if (control(o.Kind) || recreation(o.Kind)) && errors.Is(err, engine.ErrProcessChanged) {
 			// No write was sent. A stale plan does not hold the host lock.
 			status, reason = "failed", "process_changed"
 		}
@@ -259,7 +289,7 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 		if _, err = s.workerAccess(ctx, tx, live); err != nil {
 			status, reason = "review", "postcheck_failed"
 		}
-		if status != "success" {
+		if status != "success" && reason != "restored_original" {
 			o = live
 		}
 		return s.finish(ctx, tx, b.Actor, &o, status, reason, ciphertext)

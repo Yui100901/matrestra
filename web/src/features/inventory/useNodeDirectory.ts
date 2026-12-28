@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
-import type { Device, Node, NodeGroup, NodeType, SSHStatus } from '../../api/generated'
+import type { Device, Node, NodeGroup, NodeType } from '../../api/generated'
 import { endpoints } from '../../api/routes'
 import { connected, states } from '../../patterns/deviceSession'
 import { useNavigation } from '../../patterns/Navigation'
@@ -7,22 +7,9 @@ import { useRead } from '../../patterns/useRead'
 import type { Context } from '../account/Workspace'
 import { has, kinds, typeTitle } from './labels'
 
-const statuses: Record<string, string> = {
-  registered: '已登记', unconfigured: '待配置', pending: '待核验', trusted: '已信任',
-  connected: '上次测试通过', issue: '需处理', online: '已联网', offline: '未联网',
-}
-const sshLabels: Record<string, string> = {
-  unconfigured: 'SSH 未配置', unverified: '等待观测指纹', pending: '待核验指纹', trusted: '指纹已信任',
-  changed: '指纹变化，已阻断', stale: '接入配置已失效', connected: '上次测试通过',
-  unreachable: '连接超时或不可达', authentication_failed: '认证失败', credential_expired: '凭据版本不可用',
-}
-type Summary = { state: string; label: string; at?: number; collection?: SSHStatus['collection'] }
-function summary(n: Node, ssh: SSHStatus | undefined, device: Device | undefined, now: number): Summary {
-  if (ssh && ssh.nodeRevision === n.revision) {
-    const value = ssh.state === 'trusted' && ssh.probeStatus ? ssh.probeStatus : ssh.state
-    const state = value === 'unverified' ? 'pending' : statuses[value] ? value : 'issue'
-    return { state, label: sshLabels[value] ?? '请核对接入', at: ssh.probedAt, collection: ssh.collection }
-  }
+const statuses: Record<string, string> = { registered: '已登记', online: '已联网', offline: '未联网' }
+type Summary = { state: string; label: string; at?: number }
+function summary(n: Node, device: Device | undefined, now: number): Summary {
   if (device && device.node.revision === n.revision) {
     const online = connected(device, now)
     return { state: online ? 'online' : 'offline', label: online ? '已联网' :
@@ -57,10 +44,9 @@ export function useNodeDirectory({ account, client }: Context, rows: Node[] | un
   keyword: string, enabled: boolean) {
   const { params, replaceQuery, memory, navigate, node } = useNavigation()
   const canSeeGroups = has(account, 'nodes.read') && (has(account, 'nodes.groups') || has(account, 'nodes.approve'))
-  const groups = useRead(client, 'nodeGroups', canSeeGroups && (enabled || !!node))
-  const seeSSH = enabled && !!endpoints.sshStatuses && has(account, 'ssh.read')
+  const allGroups = useRead(client, 'nodeGroups', canSeeGroups && (enabled || !!node))
+  const groups = { ...allGroups, data: allGroups.data?.filter(g => !g.servers) }
   const seeDevices = enabled && !!endpoints.deviceList && has(account, 'identity.read')
-  const ssh = useRead(client, 'sshStatuses', seeSSH)
   const devices = useRead(client, 'deviceList', seeDevices)
   const [now, tick] = useState(Date.now)
   useEffect(() => {
@@ -81,7 +67,6 @@ export function useNodeDirectory({ account, client }: Context, rows: Node[] | un
       memberships.set(m.id, items)
     }
   }
-  const bindings = new Map(ssh.data?.map(b => [b.nodeId, b]))
   const sessions = new Map(devices.data?.map(d => [d.node.id, d]))
   const definitions = new Map(types?.map(t => [t.id, t]))
   const group = canSeeGroups ? one(params, 'group') : ''
@@ -93,7 +78,7 @@ export function useNodeDirectory({ account, client }: Context, rows: Node[] | un
   const details = new Map<string, Summary & { typeName: string }>()
   const term = keyword.trim().toLowerCase()
   const matches = rows?.filter(n => {
-    const status = summary(n, bindings.get(n.id), sessions.get(n.id), now)
+    const status = summary(n, sessions.get(n.id), now)
     const definition = definitions.get(n.typeId)
     const typeName = definition ? typeTitle(definition) : kinds[n.kind] ?? n.kind
     typesInUse.set(definition ? n.typeId : n.kind, typeName)
@@ -126,13 +111,13 @@ export function useNodeDirectory({ account, client }: Context, rows: Node[] | un
     replaceQuery(q => { for (const key of ['group', 'type', 'state', 'page', 'focus']) q.delete(key) })
   }
   const ready = !!rows && (!canSeeGroups || !!groups.data || !!groups.error) &&
-    (!seeSSH || !!ssh.data || !!ssh.error) && (!seeDevices || !!devices.data || !!devices.error)
+    (!seeDevices || !!devices.data || !!devices.error)
   return {
     groups, memberships, group, selected, type, state, matches, items, details, pages, page, choose, open, clear, ready,
     types: Array.from(typesInUse, ([value, label]) => ({ value, label })),
     statuses: Array.from(statusOptions, value => ({ value, label: statuses[value] })),
-    error: groups.error || ssh.error || devices.error,
-    reload: () => Promise.all([groups.reload(), ssh.reload(), devices.reload()]),
+    error: groups.error || devices.error,
+    reload: () => Promise.all([groups.reload(), devices.reload()]),
   }
 }
 export type NodeDirectory = ReturnType<typeof useNodeDirectory>

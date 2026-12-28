@@ -27,11 +27,11 @@ import (
 
 type pilotTeam struct {
 	*buildLab
-	dev, qa, publisher, reviewer context.Context
-	testerID                     string
-	test, one, two               api.DeployTarget
-	hooks                        map[string]api.Credential
-	service                      string
+	dev, qa, publisher context.Context
+	testerID           string
+	test, one, two     api.DeployTarget
+	hooks              map[string]api.Credential
+	service            string
 }
 
 func pilotSetup(t *testing.T) *pilotTeam {
@@ -41,11 +41,10 @@ func pilotSetup(t *testing.T) *pilotTeam {
 	common := []string{"nodes.read", "ssh.read", "ssh.use", "vault.use", "catalog.read", "projects.read", "projects.automate", "delivery.read", "delivery.artifacts"}
 	developer, dev, grant := r.operator(t, "developer", append(common, "projects.create", "projects.link", "projects.manage", "delivery.sources", "delivery.checkout", "delivery.configure", "delivery.build", "delivery.trigger", "engine.create", "engine.read", "engine.edit", "engine.publish", "engine.run", "engine.rules")...)
 	tester, qa, setup := r.operator(t, "tester", append(common, "nodes.types", "nodes.define", "nodes.create", "nodes.manage", "ssh.probe", "ssh.manage", "ssh.observe", "ssh.trust", "vault.manage", "delivery.targets")...)
-	publisher, pub, _ := r.operator(t, "publisher", append(common, "delivery.request", "delivery.execute", "delivery.rollback")...)
-	approver, reviewer, _ := r.operator(t, "approver", "projects.read", "delivery.read", "delivery.artifacts", "delivery.approve")
+	publisher, pub, _ := r.operator(t, "publisher", append(common, "delivery.deploy", "delivery.execute", "engine.read", "engine.create", "engine.edit", "engine.publish", "engine.run")...)
 	h := &projectLab{roleLab: r, service: projectService(r.runtime()), ctx: dev}
 	b, p := registerBuildHosts(t, h, tester, qa, []string{"build", "test", "prod1", "prod2"})
-	team := &pilotTeam{buildLab: b, dev: dev, qa: qa, testerID: tester.ID, publisher: pub, reviewer: reviewer, service: p4File(t, "service"), hooks: map[string]api.Credential{}}
+	team := &pilotTeam{buildLab: b, dev: dev, qa: qa, testerID: tester.ID, publisher: pub, service: p4File(t, "service"), hooks: map[string]api.Credential{}}
 
 	// The publishing clone is local. The driver checks its head against the
 	// actual Gitea branch after every push, before the consumer runs.
@@ -120,7 +119,7 @@ func pilotSetup(t *testing.T) *pilotTeam {
 			t.Fatal("credential scope", active, want, err)
 		}
 	}
-	t.Log("project", p.ID, "management", r.owner.ID, "development", developer.ID, "test", tester.ID, "publication", publisher.ID, "approval", approver.ID)
+	t.Log("project", p.ID, "management", r.owner.ID, "development", developer.ID, "test", tester.ID, "publication", publisher.ID)
 	t.Log("service", team.service, "test", team.test.ID, "prod1", team.one.ID, "prod2", team.two.ID)
 	return team
 }

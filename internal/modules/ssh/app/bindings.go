@@ -158,6 +158,11 @@ func (s *Service) persist(ctx context.Context, tx *sql.Tx, a access.Subject, act
 	if _, err = tx.ExecContext(ctx, "INSERT INTO ssh_verifications(space_id,node_id,revision,record) VALUES(?,?,?,?)", a.Space, b.NodeID, b.Revision, record); err != nil {
 		return err
 	}
+	if old.Revision > 0 {
+		if err := clearMetrics(ctx, tx, a.Space, b.NodeID); err != nil {
+			return err
+		}
+	}
 	return s.Audit(ctx, tx, a, "ssh."+action, b.NodeID)
 }
 

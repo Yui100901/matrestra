@@ -1,4 +1,9 @@
+import { ProjectLink } from './ProjectLink'
 import GitSources from './GitSources'
+import GitCredential from './GitCredential'
+import RepositoryBrowser from './RepositoryBrowser'
+import { RepositoryCardRefs } from './RepositoryCheckout'
+import { useQuery } from '../../patterns/useQuery'
 import Capacity, { checkoutFailure } from './Capacity'
 import { useNavigation } from '../../patterns/Navigation'
 import NextStep from '../../patterns/NextStep'
@@ -18,14 +23,17 @@ const kinds: Record<string, string> = { branch: '分支', tag: 'Tag', sha: '完�
 function empty(origin: string): RepoSpec {
   return { alias: '', origin, kind: 'branch', ref: 'main', directory: '', submodules: [], version: 0, credentialId: '', lfs: false }
 }
-type Row = { value: RepoSpec, index: number, page: RepoPage, edit: (v: RepoSpec) => void, remove: () => void }
-function Repository({ value: r, index, page, edit, remove }: Row) {
+type Row = { client: Client, value: RepoSpec, index: number, page: RepoPage, edit: (v: RepoSpec) => void, remove: () => void }
+function Repository({ client, value: r, index, page, edit, remove }: Row) {
   const prefix = '仓库' + (index + 1)
   const update = (v: Partial<RepoSpec>) => edit({ ...r, ...v })
   const origins = page.origins.map(o => ({ value: o.name, label: o.name + ' · ' + o.repository }))
   const restricted = page.origins.find(o => o.name === r.origin)?.private
+  const saved = page.set.items.find(v => v.alias === r.alias && v.origin === r.origin && v.credentialId === r.credentialId && v.version === r.version)
   return <div className={s.stack}>
-    <div className={s.actions}><strong>{prefix}</strong><Button danger onClick={remove}>移除仓库</Button></div>
+    <div className={s.actions}><strong>{prefix}</strong>
+      {saved && <RepositoryBrowser client={client} compact page={page} item={saved} use={update} />}
+      <Button danger onClick={remove}>移除仓库</Button></div>
     <div className={s.fields}>
       <label className={s.field}>稳定别名<Input aria-label={prefix + '别名'} placeholder="app" maxLength={40} value={r.alias} onChange={e => update({ alias: e.target.value })} /></label>
       <div className={s.field}>仓库来源<Select aria-label={prefix + '来源'} options={origins} value={r.origin || undefined} onChange={origin => update({ origin, credentialId: '', version: 0 })} /></div>
@@ -33,11 +41,13 @@ function Repository({ value: r, index, page, edit, remove }: Row) {
       <label className={s.field}>引用值<Input aria-label={prefix + '引用'} value={r.ref} onChange={e => update({ ref: e.target.value })} /></label>
       <label className={s.field}>检出目录<Input aria-label={prefix + '目录'} value={r.directory} placeholder="src/app" onChange={e => update({ directory: e.target.value })} /></label>
       {restricted && <>
+        <GitCredential client={client} purpose="delivery" target={'git.' + r.origin} credentialId={r.credentialId} version={r.version} change={update} />
         <label className={s.field}>凭据标识<Input value={r.credentialId} onChange={e => update({ credentialId: e.target.value })} /></label>
         <div className={s.field}>凭据版本<InputNumber min={1} precision={0} aria-label={prefix + '凭据版本'} value={r.version} onChange={v => update({ version: v || 0 })} /></div>
         <div className={s.code}>用途 delivery · 引用 job · 目标 git.{r.origin}</div>
       </>}
     </div>
+    {!saved && page.canCheckout && <span className={s.muted}>请先保存仓库。保存后可测试连接、选择分支或标签、浏览文件与提交记录。</span>}
     <div className={s.actions}>拉取 Git LFS<Switch aria-label={prefix + '启用 LFS'} checked={r.lfs} onChange={lfs => update({ lfs })} />
       <Button onClick={() => update({ submodules: [...r.submodules, { path: '', origin: '' }] })}>添加子模块</Button>
     </div>
@@ -61,6 +71,12 @@ function SourceFacts({ item: v, label }: { item: RepoSpec, label: string }) {
 export default function Repositories({ client, project, alias }: { client: Client, project: Project, alias: string }) {
   const { replaceQuery } = useNavigation()
   const [page, set] = useState<RepoPage>()
+  const [offset, move] = useState(0)
+  const [lockId, search] = useState('')
+  const exact = /^[A-Z2-7]{26}$/.test(lockId.trim()) ? lockId.trim() : ''
+  const paging = !!exact || !!offset || page?.locks.length === 50
+  const history = useQuery(client, 'repoHistory', { projectId: project.id, offset, id: exact }, paging, page?.locks[0]?.id)
+  const locks = paging ? history.data?.items : page?.locks
   const [draft, edit] = useState<RepoSet>()
   const [review, confirm] = useState<{ set: RepoSet, impact: RepoImpact }>()
   const [failure, fail] = useState('')
@@ -71,7 +87,10 @@ export default function Repositories({ client, project, alias }: { client: Clien
     void client.call('repositories', { id: project.id }).then(v => { if (active) set(v) }, err => { if (active) fail(reason(err)) })
     return () => { active = false }
   }, [client, project.id])
-  const reload = async () => set(await client.call('repositories', { id: project.id }))
+  const reload = async () => {
+    const next = await client.call('repositories', { id: project.id })
+    move(0); search(''); set(next); history.reload()
+  }
   const save = async (value: RepoSet, token?: string) => {
     const updated = await client.call('repoApply', { set: value, token })
     edit(undefined)
@@ -89,6 +108,12 @@ export default function Repositories({ client, project, alias }: { client: Clien
   })
   if (failure) return <Alert type="error" title={failure} />
   if (!page) return <LoadState state="loading" />
+  function selectReference(item: RepoSpec, value: Pick<RepoSpec, 'kind' | 'ref'>) {
+    if (!page?.canManage) return
+    clear()
+    edit({ ...page.set, items: page.set.items.map(v => v.alias === item.alias ? { ...v, ...value } : v) })
+    if (alias) replaceQuery(p => p.delete('repository'))
+  }
   if (alias) {
     const item = page.set.projectId === project.id && page.set.items.find(v => v.alias === alias)
     return <Panel title="仓库详情" extra={<Button onClick={() => replaceQuery(p => p.delete('repository'))}>全部仓库</Button>}>
@@ -96,6 +121,11 @@ export default function Repositories({ client, project, alias }: { client: Clien
         <strong className={s.wrap}>{item.alias}</strong>
         <div className={s.wrap}>来源 {item.origin} · {kinds[item.kind]} {item.ref}</div>
         <div className={s.wrap}>检出目录 {item.directory} · 子模块 {item.submodules.length} 个</div>
+        <div className={s.actions}>
+          <RepositoryBrowser client={client} page={page} item={item} use={v => selectReference(item, v)} />
+          <ProjectLink project={project.id} panel="hooks" label="变更触发" />
+          <ProjectLink project={project.id} panel="chains" label="查看项目执行图" />
+        </div>
         <div className={s.muted}>仓库配置修订 {page.set.revision} · 锁定与配置操作会影响整组仓库。</div>
       </div> : <Alert type="warning" title="当前仓库不可用，请重新选择仓库。" />}
     </Panel>
@@ -109,6 +139,7 @@ export default function Repositories({ client, project, alias }: { client: Clien
     })
   return <div className={s.stack}>
     {error && <Alert type="error" title={error} />}
+    <div className={s.actions}><ProjectLink project={project.id} panel="hooks" label="变更触发" /></div>
     <Panel title="代码来源" extra={!draft && page.canManage && (!!page.origins.length || !!page.set.items.length) && <Button onClick={() => { clear(); edit(page.set) }}>配置仓库</Button>}>
       <div className={s.stack}>
         {page.canManage && <GitSources client={client} changed={async name => {
@@ -116,7 +147,10 @@ export default function Repositories({ client, project, alias }: { client: Clien
           set(next)
           if (name && next.origins.some(v => v.name === name)) {
             const current = draft ?? page.set
-            edit({ ...current, items: [...current.items, { ...empty(name), alias: name, directory: name }] })
+            let nextAlias = name
+            for (let suffix = 2; current.items.some(v => v.alias === nextAlias || v.directory.toLowerCase().split('/')[0] === nextAlias); suffix++)
+              nextAlias = name.slice(0, 32) + '_' + suffix
+            edit({ ...current, items: [...current.items, { ...empty(name), alias: nextAlias, directory: nextAlias }] })
           }
         }} />}
         <Capacity client={client} projectId={project.id} lock={page.locks.find(m => m.revision === page.set.revision)} />
@@ -125,7 +159,7 @@ export default function Repositories({ client, project, alias }: { client: Clien
         {draft ? <>
           {!!page.origins.length && !page.set.items.length && !draft.items.length && <span className={s.muted}>请先添加仓库并填写别名、来源和检出目录。</span>}
           <span className={s.muted}>保存只登记来源。锁定提交会另外拉取代码，两项操作都不会启动构建。</span>
-          {draft.items.map((v, i) => <Repository key={i} value={v} index={i} page={page} edit={r => edit({ ...draft, items: draft.items.with(i, r) })}
+          {draft.items.map((v, i) => <Repository key={i} client={client} value={v} index={i} page={page} edit={r => edit({ ...draft, items: draft.items.with(i, r) })}
             remove={() => edit({ ...draft, items: draft.items.filter((_, j) => i !== j) })} />)}
           <div className={s.actions}>
             {!!page.origins.length && <Button disabled={busy} onClick={() => edit({ ...draft, items: [...draft.items, empty(page.origins[0]?.name || '')] })}>添加仓库</Button>}
@@ -134,7 +168,13 @@ export default function Repositories({ client, project, alias }: { client: Clien
           </div>
         </> : <>
           {page.set.items.map(v => <div className={s.row} key={v.alias}>
-            <strong>{v.alias}</strong><Tag>{kinds[v.kind]}</Tag>{v.origin} · {v.ref} → {v.directory} {v.lfs && ' · LFS'} · 子模块 {v.submodules.length}
+            <div className={s.grow}><strong>{v.alias}</strong> <Tag>{kinds[v.kind]}</Tag>{v.origin} · {v.ref} → {v.directory} {v.lfs && ' · LFS'} · 子模块 {v.submodules.length}
+              <RepositoryCardRefs key={page.set.revision} client={client} page={page} item={v} choose={value => selectReference(v, value)} />
+            </div>
+            <div className={s.actions}>
+              <Button size="small" onClick={() => replaceQuery(p => p.set('repository', v.alias))}>仓库详情</Button>
+              <RepositoryBrowser client={client} page={page} item={v} use={value => selectReference(v, value)} />
+            </div>
           </div>)}
           {!page.set.items.length && !!page.origins.length && <NextStep kind={page.canManage ? "empty" : "readonly"} message={page.canManage ? "点击「配置仓库」选择可信来源，填写别名和检出目录。" : "请联系有仓库配置权限的管理员登记代码来源。"} />}
           <div className={s.actions}>
@@ -148,19 +188,32 @@ export default function Repositories({ client, project, alias }: { client: Clien
       </div>
     </Panel>
     <Panel title="锁定记录">
-      {!page.locks.length && <NextStep kind={page.canCheckout ? 'required' : 'readonly'}
+      {!!page.locks.length && <div className={s.actions}>
+        <Input className={s.grow} allowClear aria-label="按锁定编号查找" placeholder="输入完整锁定编号查找历史版本"
+          value={lockId} onChange={e => { move(0); search(e.target.value) }} />
+        {lockId && !exact && <span className={s.muted}>请输入完整的 26 位编号</span>}
+      </div>}
+      {history.error && <Alert type="warning" title={history.error} action={<Button onClick={history.reload}>重试</Button>} />}
+      {paging && !history.data && !history.error && <LoadState state="loading" />}
+      {locks && !locks.length && (exact || !!offset) && <p>未找到匹配的历史版本。</p>}
+      {!page.locks.length && !exact && <NextStep kind={page.canCheckout ? 'required' : 'readonly'}
         message={page.canCheckout ? '先登记代码来源，再点击「锁定提交」生成提交摘要及锁定记录。' : '需要仓库检出权限。请联系有权限的成员登记来源并锁定提交。'} />}
-      {page.locks.map(m => <div key={m.id} className={s.row}>
+      {locks?.map(m => <div key={m.id} className={s.row}>
         <div className={s.grow}>
           <strong>{new Date(m.createdAt).toLocaleString()}</strong> · 仓库修订 {m.revision} · {m.bytes} 字节 · {m.files == null ? '文件数待实测' : m.files + ' 个文件'}
           <div>版本 <CopyableID value={m.id} label="复制仓库锁定编号" /></div>
           <div>SHA-256 <CopyableID value={m.digest} label="复制仓库锁定摘要" /></div>
           {m.pins.map(p => <div className={s.note} key={p.alias}>
-            <strong>{p.alias} · {p.origin}</strong> · {p.directory} {p.credentialVersion > 0 && ' · 凭据版本 ' + p.credentialVersion}
+            <strong>{p.alias} · {p.origin}</strong> · {p.directory} · {p.kind && kinds[p.kind]} {p.ref} {p.credentialVersion > 0 && ' · 凭据版本 ' + p.credentialVersion}
             <div>提交 <CopyableID value={p.commit} label="复制提交编号" /></div>
           </div>)}
         </div>
       </div>)}
+      {!exact && (!!offset || history.data?.more) && <div className={s.actions}>
+        <Button disabled={!offset} onClick={() => move(offset - 50)}>较新一页</Button>
+        <span>第 {offset / 50 + 1} 页</span>
+        <Button disabled={!history.data?.more} onClick={() => move(offset + 50)}>更早一页</Button>
+      </div>}
     </Panel>
     {review && <Sensitive client={client} title="确认仓库变更" danger="整组仓库将换版。旧锁定记录仅供查阅，构建前需重新锁定。已启用的变更入口需重新绑定。"
       acknowledge={() => client.call('repoReview', { set: review.set })}

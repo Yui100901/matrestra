@@ -6,6 +6,7 @@ import { useAction } from '../../patterns/useAction'
 import { useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import Sensitive from '../../patterns/Sensitive'
+import CommandInput from './CommandInput'
 import HostReceipt from './HostReceipt'
 import { results } from './CommandOutput'
 import s from '../../patterns/Fields.module.css'
@@ -24,7 +25,7 @@ function Impact({ detail, node, choice }: { detail: SSHDetail; node: NodeDetail;
     <strong>{node.name} · {item.id}</strong> · {item.readOnly ? '只读查询' : '可能更改主机'}
     <div>{item.description}</div>
     <div>执行身份 {b.user}@{b.address} · 超时 {item.timeoutSeconds} 秒</div>
-    <div>仅此服务器 · 节点修订 {node.revision} · 接入修订 {b.revision} · 凭据 v{b.version}</div>
+    <div>仅此服务器 · 服务器修订 {node.revision} · 接入修订 {b.revision} · 凭据 v{b.version}</div>
     <div>参数组 {item.presets.find(p => p.id === change.preset)?.label ?? '默认参数'}</div>
   </div>
 }
@@ -47,7 +48,8 @@ export default function HostCommands({ client, node, detail, disabled }: {
   const current = target && target.nodeId === node.id && target.nodeRevision === node.revision && target.revision === b.revision
   const incoming = params.get('commandRun')
   const id = incoming && params.getAll('commandRun').length === 1 && /^[a-zA-Z0-9_.-]{1,80}$/.test(incoming) ? incoming : ''
-  const open = params.get('commands') === '1' || !!id
+  const dedicated = params.get('server') === node.id && params.get('tab') === 'ops'
+  const open = dedicated || params.get('commands') === '1' || !!id
   const item = data?.commands.find(v => v.id === command)
   const choice: Choice | undefined = current && data.version && item && (!preset || item.presets.some(v => v.id === preset)) ?
     { item, change: { target, command, preset, version: data.version, requestId: key } } : undefined
@@ -71,10 +73,10 @@ export default function HostCommands({ client, node, detail, disabled }: {
       history.reload()
     }
   }
-  function execute() {
-    if (!choice || busy || disabled) return
-    if (!choice.item.readOnly) review(choice)
-    else void run(() => submit(choice.change))
+  function execute(next?: Choice) {
+    if (!next || busy || disabled || plan) return
+    if (!next.item.readOnly) review(next)
+    else void run(() => submit(next.change))
   }
   if (history.denied) return null
   if (history.error) return <Alert type="warning" title="单机命令暂不可用" action={<Button onClick={history.reload}>重试读取</Button>} />
@@ -83,17 +85,26 @@ export default function HostCommands({ client, node, detail, disabled }: {
     <div className={s.actions}>
       <strong className={s.grow}>单机命令</strong>
       {open && <Button onClick={() => { turn(1); history.reload() }} disabled={busy}>刷新执行历史</Button>}
-      <Button disabled={busy} onClick={() => replaceQuery(q => {
+      {!dedicated && <Button disabled={busy} onClick={() => replaceQuery(q => {
         if (open) { q.delete('commands'); q.delete('commandRun') }
         else q.set('commands', '1')
-      })}>{open ? '收起单机命令' : '查看单机命令'}</Button>
+      })}>{open ? '收起单机命令' : '查看单机命令'}</Button>}
     </div>
     {open && <>
       {error && <Alert showIcon type="error" title={error} description="请先核对执行历史，避免重复操作。" />}
       {!data ? <span>正在读取授权与历史…</span> : data.blocked ? <div className={s.muted}>{reasons[data.blocked] ?? '当前无法执行命令。'}</div> :
         !current ? <Alert type="warning" title="服务器接入已变化，请刷新 SSH 接入。" /> : <>
+          {dedicated && !!data.commands.length && <CommandInput key={data.version} commands={data.commands}
+            disabled={busy || disabled || !!plan} submit={(item, preset) => {
+              if (data.version) execute({ item, change: { target, command: item.id, preset, version: data.version, requestId: crypto.randomUUID() } })
+            }} />}
+          {dedicated && <div className={s.actions}>
+            {data.commands.filter(v => v.readOnly).slice(0, 6).map(v =>
+              <Button key={v.id} disabled={busy || disabled} onClick={() => reset(v.id)}>{v.description}</Button>)}
+          </div>}
+          {!data.commands.length && <Alert type="info" title="此服务器暂时没有启用的命令，请核对运维设置。" />}
           <div className={s.fields}>
-            <label className={s.field}>已授权命令<Select aria-label="已授权命令" disabled={busy || disabled}
+            <label className={s.field}>已授权命令<Select aria-label="已授权命令" showSearch={{ optionFilterProp: 'label' }} disabled={busy || disabled}
               placeholder="选择命令" value={command || undefined} onChange={v => reset(v)}
               options={data.commands.map(v => ({ value: v.id, label: v.id + ' · ' + v.description }))} /></label>
             {!!item?.presets.length && <label className={s.field}>参数组<Select aria-label="命令参数组" value={preset}
@@ -102,7 +113,7 @@ export default function HostCommands({ client, node, detail, disabled }: {
           </div>
           {choice && <>
             <Impact node={node} detail={detail} choice={choice} />
-            <div><Button type="primary" disabled={disabled || !!plan} loading={busy} onClick={execute}>
+            <div><Button type="primary" disabled={disabled || !!plan} loading={busy} onClick={() => execute(choice)}>
               {item?.readOnly ? '运行只读命令' : '核对运行影响'}</Button></div>
           </>}
         </>}

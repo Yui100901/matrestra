@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+import CopyableID from '../../patterns/CopyableID'
 import NameEditor from '../../patterns/NameEditor'
 import { Alert, Button, Input, Select } from 'antd'
 import type { Device, ProductChange, ProductDetail } from '../../api/generated'
@@ -18,15 +20,16 @@ type Props = {
   busy: boolean
 }
 
-export function summary(d: ProductDetail | undefined, c: ProductChange): [string, string][] {
-  const rows: [string, string][] = [['产品', d?.product.name ?? c.name ?? '']]
-  if (c.id) rows.push(['固定标识', c.id])
+export function summary(d: ProductDetail | undefined, c: ProductChange, deviceName?: string): [string, ReactNode][] {
+  const rows: [string, ReactNode][] = [['产品', d?.product.name ?? c.name ?? '']]
+  if (c.id) rows.push(['固定标识', c.action === 'install' ? <CopyableID value={c.id} label="复制产品编号" /> : c.id])
   if (c.action === 'rename') rows.push(['新名称', c.name ?? ''])
   if (c.action === 'draft') rows.push(['版本名称', c.label ?? ''])
   if (c.action === 'minimum') rows.push(['原最低版本', label(d, d?.product.minimum)], ['新最低版本', label(d, c.releaseId)])
-  else if (c.releaseId) rows.push(['目标版本', label(d, c.releaseId)])
+  else if (c.releaseId) rows.push(['目标版本', c.action === 'install' ?
+    <>{label(d, c.releaseId)} <CopyableID value={c.releaseId} label="复制版本编号" /></> : label(d, c.releaseId)])
   if (c.scheduledAt) rows.push(['计划发布', date(c.scheduledAt)])
-  if (c.deviceId) rows.push(['固定设备', c.deviceId])
+  if (c.deviceId) rows.push(['固定设备', <>{deviceName} <CopyableID value={c.deviceId} label="复制设备编号" /></>])
   if (c.installationId) {
     const before = d?.installations.find(i => i.id === c.installationId)
     rows.push(['安装实例', c.installationId])

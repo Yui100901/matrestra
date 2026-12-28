@@ -28,7 +28,7 @@ func newOperation(b binding, id, kind string, now time.Time) operation {
 }
 
 func (o operation) target() engine.Target {
-	return engine.Target{Operation: o.ID, Name: o.Name, Digest: o.Digest}
+	return engine.Target{Operation: o.ID, Name: o.Name, Digest: o.Digest, RuntimeUser: o.Binding.RuntimeUser}
 }
 func mounts(all []domain.Mount) []api.ContainerMount {
 	result := []api.ContainerMount{}
@@ -46,16 +46,21 @@ func control(kind string) bool {
 }
 
 func validPreview(in api.ContainerPreview) bool {
-	if !explanation(in.Reason) {
+	if !explanation(in.Reason) || (in.Create != nil) != (in.Kind == "create") {
 		return false
 	}
 	if directImage(in.Kind) {
 		return validImageRequest(in)
 	}
+	if in.Kind == "recreate" {
+		return in.Manifest == "" && in.Tag == "" && domain.ContainerID.MatchString(in.ContainerID) && domain.Digest(in.Image) && in.PackageID == "" && in.Name == ""
+	}
 	if in.Image != "" || in.Manifest != "" || in.Tag != "" {
 		return false
 	}
 	switch in.Kind {
+	case "recover":
+		return in.ContainerID == "" && object.MatchString(in.PackageID) && in.Name == ""
 	case "capture", "start", "stop", "restart":
 		return domain.ContainerID.MatchString(in.ContainerID) && in.PackageID == "" && in.Name == ""
 	case "restore":
@@ -66,8 +71,17 @@ func validPreview(in api.ContainerPreview) bool {
 }
 
 func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.ContainerOperation, error) {
+	if retentionKind(in.Kind) || in.Kind == "remove_volume" {
+		return s.previewRetention(ctx, in)
+	}
+	if in.Kind == "archive" {
+		return s.previewArchive(ctx, in)
+	}
 	if !validPreview(in) {
 		return api.ContainerOperation{}, access.ErrInvalid
+	}
+	if in.Target.ProjectID == "" && !control(in.Kind) && !recreation(in.Kind) && in.Kind != "remove" && in.Kind != "tag" && in.Kind != "untag" && in.Kind != "create" && in.Kind != "deploy" && in.Kind != "import" && in.Kind != "export" {
+		return api.ContainerOperation{}, access.ErrDenied
 	}
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
@@ -81,21 +95,40 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 		if control(in.Kind) {
 			point = "containers.control"
 		}
-		if directImage(in.Kind) {
+		if directImage(in.Kind) || recreation(in.Kind) {
 			point = "containers.image"
 		}
 		b, p, err = s.bind(ctx, tx, a, in.Target, point, api.GraphRef{}, in.Kind == "push" || in.Kind == "pull")
 		if err != nil {
 			return err
 		}
+		if in.Create != nil && in.Create.Start || recreation(in.Kind) {
+			if err = s.withControl(ctx, tx, &b); err != nil {
+				return err
+			}
+		}
 		o = newOperation(b, rand.Text(), in.Kind, s.Bus.Now())
 		o.Reason = in.Reason
 		o.Image, o.RegistryTag, o.Manifest = in.Image, in.Tag, in.Manifest
-		if in.Kind == "deploy" {
+		if in.Kind == "deploy" || in.Kind == "create" {
 			if b.Host.Stage != "test" {
 				return access.ErrDenied
 			}
 			o.Name, o.Digest = in.Name, in.Image
+			if in.Create != nil {
+				if err = s.prepareLaunch(&o, *in.Create); err != nil {
+					return err
+				}
+			}
+		}
+		if in.Kind == "recover" {
+			prior, err := load(ctx, tx, a.Space, in.PackageID)
+			if err != nil {
+				return err
+			}
+			if err = o.original(prior); err != nil {
+				return err
+			}
 		}
 		if in.Kind == "import" {
 			src, sealed, err = readPackage(ctx, tx, b, in.PackageID, "export")
@@ -132,6 +165,9 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 	err = s.Connect(ctx, b.Actor, b.Machine, p, s.guard(b), func(c Engine) error {
 		if directImage(in.Kind) {
 			return s.previewImage(ctx, c, p, &o)
+		}
+		if recreation(in.Kind) {
+			return o.previewRecreation(ctx, c, in.ContainerID)
 		}
 		if control(in.Kind) {
 			controller, ok := c.(Controller)
@@ -183,6 +219,9 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 			return access.ErrDenied
 		}
 		if _, err := s.recheck(ctx, tx, b); err != nil {
+			return err
+		}
+		if err := protection(ctx, tx, &o, true); err != nil {
 			return err
 		}
 		if err := s.save(ctx, tx, a, &o); err != nil {

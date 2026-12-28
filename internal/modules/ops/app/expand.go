@@ -15,7 +15,14 @@ import (
 // changes the user's selection. The same checks run again on confirmation.
 func (s *Service) Expand(ctx context.Context, in api.OpsGroupRequest) (api.OpsExpansion, error) {
 	var out api.OpsExpansion
-	err := s.Run(ctx, "ops.expand", "nodes.groups", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	point := "nodes.groups"
+	if len(in.Nodes) > 0 {
+		if in.SnapshotID != "" || len(in.Nodes) > domain.MaxHosts {
+			return out, access.ErrInvalid
+		}
+		point = ""
+	}
+	err := s.Run(ctx, "ops.expand", point, func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		var err error
 		out, err = s.expand(ctx, tx, a, in)
 		return err
@@ -41,10 +48,10 @@ func checkPoints(grants access.GrantLookup, tx *sql.Tx, id, kind string, schedul
 func (s *Service) expand(ctx context.Context, tx *sql.Tx, a access.Subject, in api.OpsGroupRequest) (api.OpsExpansion, error) {
 	var out api.OpsExpansion
 	point := domain.Point(in.Kind)
-	if !domain.ID.MatchString(in.SnapshotID) || point == "" || point == "ops.lifecycle" && (!s.Lifecycle || in.Scheduled) {
+	if (len(in.Nodes) == 0 && !domain.ID.MatchString(in.SnapshotID)) || point == "" || point == "ops.lifecycle" && in.Scheduled {
 		return out, access.ErrInvalid
 	}
-	if s.RequireTargets == nil || s.Candidate == nil || s.Protect == nil {
+	if (len(in.Nodes) == 0 && s.RequireTargets == nil) || s.Candidate == nil || s.Protect == nil {
 		return out, access.ErrDenied
 	}
 	if err := s.Bus.Require(ctx, tx, "ops"); err != nil {
@@ -53,9 +60,23 @@ func (s *Service) expand(ctx context.Context, tx *sql.Tx, a access.Subject, in a
 	if _, err := s.ScopeFilter(ctx, tx, "ops.read"); err != nil {
 		return out, err
 	}
-	f, err := s.RequireTargets(ctx, tx, a, in.SnapshotID)
-	if err != nil {
-		return out, err
+	var f api.FrozenGroup
+	manual := len(in.Nodes) > 0
+	if manual {
+		unique := map[string]bool{}
+		for _, id := range in.Nodes {
+			if !domain.ID.MatchString(id) || unique[id] {
+				return out, access.ErrInvalid
+			}
+			unique[id] = true
+			f.Group.Members = append(f.Group.Members, api.NodePlacement{ID: id})
+		}
+	} else {
+		var err error
+		f, err = s.RequireTargets(ctx, tx, a, in.SnapshotID)
+		if err != nil {
+			return out, err
+		}
 	}
 	grants, err := s.GrantLookup(ctx, tx, a)
 	if err != nil {
@@ -66,12 +87,29 @@ func (s *Service) expand(ctx context.Context, tx *sql.Tx, a access.Subject, in a
 	out.Group, out.Revision = f.Group.Name, f.Group.Revision
 	out.Targets, out.Excluded = []api.OpsCandidate{}, []api.OpsCandidate{}
 	hosts := map[string]string{}
+	selected := snapshot{Change: api.OpsChange{Definition: api.OpsDefinition{Kind: in.Kind, Command: in.Command, Preset: in.Preset}}}
 	for _, m := range f.Group.Members {
+		// Hand-picked IDs are untrusted. Do not resolve a node or disclose any
+		// of its metadata before both object-level read grants are established.
+		hidden := api.OpsCandidate{Node: m.ID, Reason: "permission"}
+		if manual {
+			if _, err := grants(tx, access.ObjectCheck{Point: "nodes.read", Target: scope(m.ID)}, access.ObjectCheck{Point: "ops.read", Target: scope(m.ID)}); err != nil {
+				if !errors.Is(err, access.ErrDenied) {
+					return api.OpsExpansion{}, err
+				}
+				out.Excluded = append(out.Excluded, hidden)
+				continue
+			}
+		}
 		n, err := s.Resolve(ctx, tx, a.Space, m.ID)
+		if manual && (err != nil || n.Retired || n.ID != m.ID || n.Kind != "server") {
+			out.Excluded = append(out.Excluded, hidden)
+			continue
+		}
 		if err != nil {
 			return api.OpsExpansion{}, err
 		}
-		if n.Retired || n.ID != m.ID || n.Revision != m.Revision {
+		if n.Retired || n.ID != m.ID || !manual && n.Revision != m.Revision {
 			return api.OpsExpansion{}, access.ErrConflict
 		}
 		v := api.OpsCandidate{Node: n.ID, Name: n.Name, NodeRevision: n.Revision}
@@ -83,6 +121,29 @@ func (s *Service) expand(ctx context.Context, tx *sql.Tx, a access.Subject, in a
 			}
 			v.Reason = "permission"
 		} else {
+			policy, err := s.loadPolicy(ctx, tx, a.Space, n.ID)
+			if err != nil {
+				return api.OpsExpansion{}, err
+			}
+			var unavailable string
+			if point == "ops.lifecycle" && !policy.Lifecycle {
+				unavailable = "lifecycle_disabled"
+			}
+			if manual && point == "ops.command" {
+				catalog := s.catalogFor(policy)
+				if out.Commands == nil {
+					out.Commands = catalog
+				} else {
+					out.Commands = commonCommands(out.Commands, catalog)
+				}
+				if in.Command != "" {
+					if err := s.pinPolicy(&selected, policy); errors.Is(err, access.ErrConflict) {
+						unavailable = "command_mismatch"
+					} else if err != nil {
+						unavailable = "command_disabled"
+					}
+				}
+			}
 			t, reason, err := s.Candidate(ctx, tx, a, n.ID)
 			pin := t.Binding.Trusted.Fingerprint
 			switch {
@@ -99,6 +160,8 @@ func (s *Service) expand(ctx context.Context, tx *sql.Tx, a access.Subject, in a
 						return api.OpsExpansion{}, err
 					}
 					v.Reason = "production"
+				} else if unavailable != "" {
+					v.Reason = unavailable
 				} else if first, ok := hosts[pin]; ok {
 					v.Reason, v.DuplicateOf = "duplicate", first
 				} else {
@@ -114,6 +177,24 @@ func (s *Service) expand(ctx context.Context, tx *sql.Tx, a access.Subject, in a
 	}
 	out.TooMany = len(out.Targets) > domain.MaxHosts
 	return out, nil
+}
+
+func commonCommands(previous, current []api.OpsCommand) []api.OpsCommand {
+	out := []api.OpsCommand{}
+	for _, cmd := range previous {
+		if _, _, ok := command(current, cmd.ID, ""); !ok {
+			continue
+		}
+		presets := []api.OpsCommandPreset{}
+		for _, preset := range cmd.Presets {
+			if _, label, ok := command(current, cmd.ID, preset.ID); ok && label == preset.Label {
+				presets = append(presets, preset)
+			}
+		}
+		cmd.Presets = presets
+		out = append(out, cmd)
+	}
+	return out
 }
 
 // Reordering is explicit. Neither an omitted nor an extra host may slip

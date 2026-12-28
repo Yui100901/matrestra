@@ -3,6 +3,8 @@ import { Alert, Button, Checkbox, Input, Select } from 'antd'
 import type { Reading } from '../../api/generated'
 import { NodeLink, PageLink } from '../../patterns/Navigation'
 import Trend from './Trend'
+import AlarmSnapshot from './AlarmSnapshot'
+import { endpoints } from '../../api/routes'
 import { numeric } from './readingTrend'
 import { useQuery } from '../../patterns/useQuery'
 import CopyableID from '../../patterns/CopyableID'
@@ -83,17 +85,25 @@ export function History({ client, id, events, rights }: Selection & { events: bo
   </Panel>
 }
 
-export function Inbox({ client, id }: Pick<Selection, 'client' | 'id'>) {
+export function Inbox({ client, id, rights }: Pick<Selection, 'client' | 'id' | 'rights'>) {
   const [before, jump] = useState(0)
   const query = useQuery(client, 'noticesList', { nodeId: id, before, all: false, unread: false })
-  return <NoticePanel client={client} query={query} before={before} jump={jump} />
+  const snapshots = ['events.read', 'events.subscribe', 'telemetry.read'].every(v => rights.includes(v))
+  return <NoticePanel client={client} snapshots={snapshots} query={query} before={before} jump={jump} />
 }
 
-export function NoticePanel({ client, readable, names, before, jump, query, unread, only }: {
+export function NoticePanel({ client, readable, names, before, jump, query, unread, only, snapshots }: {
+  snapshots: boolean
   client: Selection['client']; names?: Map<string, string>; readable?: Set<string>; before: number; jump: (n: number) => void
   query: ReturnType<typeof useQuery<'noticesList'>>; unread?: boolean; only?: (value: boolean) => void
 }) {
   const { data, error, reload } = query
+  const eventIds = data?.items.filter(v => ['sustained', 'recovery'].includes(v.kind)).map(v => v.eventId) ?? []
+  // Notices only hold identifiers. Resolve each page of alarms in one query
+  // against live subscription, event and telemetry read permissions.
+  const alarms = useQuery(client, 'eventFeed', { nodeId: '', field: '', mine: true, all: true, alertsOnly: true, before: 0, eventIds },
+    !!endpoints.eventFeed && snapshots && !!eventIds.length)
+  const byEvent = new Map(alarms.data?.items.map(v => [v.id, v]))
   const action = useAction()
   function mark(key: string, nodeId: string) {
     void action.run(async () => { await client.call('noticesRead', { id: key, nodeId }); reload() })
@@ -107,9 +117,12 @@ export function NoticePanel({ client, readable, names, before, jump, query, unre
         <div className={s.grow}>
           {names && <div>{names.get(v.nodeId) ?? v.nodeId}</div>}
           <strong>{kinds[v.kind] ?? v.kind}</strong> · {v.field}
+          {byEvent.has(v.eventId) && <AlarmSnapshot event={byEvent.get(v.eventId)!} />}
           <div className={s.muted}>{time(v.at)} · 事件 <CopyableID value={v.eventId} label="复制事件编号" /></div>
         </div>
         {readable?.has(v.nodeId) && <NodeLink to="nodes" node={v.nodeId} label="节点详情" />}
+        {byEvent.has(v.eventId) && <PageLink to="telemetry" label="定位历史事件"
+          params={{ node: v.nodeId, panel: 'feed', field: v.field, event: v.eventId }} />}
         {names && <PageLink to="telemetry" label="查看节点通知" params={{ node: v.nodeId, panel: 'inbox' }} />}
         {v.readAt ? <Status>已读 · {time(v.readAt)}</Status> :
           <Button disabled={action.busy} onClick={() => mark(v.id, v.nodeId)}>标为已读</Button>}

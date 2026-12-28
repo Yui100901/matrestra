@@ -65,7 +65,7 @@ func Secret(c config.Config, file string) ([]byte, error) {
 	return readPEM(path, true)
 }
 
-func Listen(c config.Config) (net.Listener, error) {
+func Certificate(c config.Config) (*tls.Certificate, error) {
 	key, err := Secret(c, c.DeviceKey)
 	if err != nil {
 		return nil, err
@@ -84,9 +84,17 @@ func Listen(c config.Config) (net.Listener, error) {
 	if now.Before(pair.Leaf.NotBefore) || !now.Before(pair.Leaf.NotAfter) {
 		return nil, errTLS
 	}
+	return &pair, nil
+}
+
+func Listen(c config.Config) (net.Listener, error) {
+	pair, err := Certificate(c)
+	if err != nil {
+		return nil, err
+	}
 	ln, err := net.Listen("tcp", c.DeviceListen)
 	if err != nil {
 		return nil, errors.New("device TLS listener unavailable")
 	}
-	return tls.NewListener(ln, &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{pair}}), nil
+	return tls.NewListener(ln, &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{*pair}}), nil
 }

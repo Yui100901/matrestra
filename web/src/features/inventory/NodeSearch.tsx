@@ -22,7 +22,7 @@ export default function NodeSearch({ client, term, go }: {
   return <div className={css.hits} role="group" aria-label="节点搜索结果">
     <small role="status">匹配节点 · {hits.length}{hits.length > 8 && '，显示前 8 台，请缩小范围'}</small>
     {hits.slice(0, 8).map(n => {
-      const href = nodeHref('/console/nodes', n.id)
+      const href = n.kind === 'server' ? '/console/servers?' + new URLSearchParams({ server:n.id }) : nodeHref('/console/nodes', n.id)
       return <a key={n.id} href={href} aria-label={'节点详情 · ' + n.name + ' · ' + n.id} onClick={e => {
         if (e.ctrlKey || e.shiftKey || e.metaKey || e.altKey) return
         e.preventDefault()

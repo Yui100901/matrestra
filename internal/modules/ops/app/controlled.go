@@ -55,7 +55,14 @@ func (s *Service) PreviewControlled(ctx context.Context, tx *sql.Tx, a access.Su
 		if err != nil || n.ID != t.ID || n.Kind != "server" || n.Retired || n.Revision != t.Revision {
 			return out, "", access.ErrConflict
 		}
-		return api.ControlImpact{Name: n.Name, Steps: 1}, s.ConfigVersion, nil
+		policy, err := s.loadPolicy(ctx, tx, a.Space, t.ID)
+		if err != nil {
+			return out, "", err
+		}
+		if _, _, ok := command(s.catalogFor(policy), t.Option, ""); !ok {
+			return out, "", access.ErrDenied
+		}
+		return api.ControlImpact{Name: n.Name, Steps: 1}, s.policyVersion(policy), nil
 	}
 	f, err := s.diagnostic(ctx, tx, a, t)
 	if err != nil {

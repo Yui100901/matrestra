@@ -17,7 +17,7 @@ type Scope = { items: LogSummary[]; title?: string; missing?: boolean; source?: 
 // Parse only identifiers, never a search string or command. Unmatched valid
 // selectors can prefill an editor, but never initiate remote discovery.
 export function scope(params: URLSearchParams, items: LogSummary[]): Scope {
-  const keys = ['source', ...Object.keys(targets), 'project', 'target', 'container', 'unit'].filter(key => params.has(key))
+  const keys = ['source', ...Object.keys(targets), 'project', 'target', 'server', 'container', 'unit'].filter(key => params.has(key))
   const bad = { items: [], missing: true }
   if (params.has('open') && (params.getAll('open').length !== 1 || params.get('open') !== '1')) return bad
   if (!keys.length) return params.has('open') ? bad : { items }
@@ -31,7 +31,12 @@ export function scope(params: URLSearchParams, items: LogSummary[]): Scope {
   }
   let preset: Preset
   let title: string
-  if (keys.join() === 'project,target,container') {
+  if (keys.join() === 'server,container') {
+    const name = params.get('container')!
+    if (!/^[A-Z2-7]{26}$/.test(id) || !validContainerName.test(name)) return bad
+    preset = { kind:'container', target:'server.' + id, selector:'name:' + name }
+    title = '容器日志 · ' + name
+  } else if (keys.join() === 'project,target,container') {
     const name = params.get('container')!, target = params.get('target')!
     if (!validID.test(target) || !validContainerName.test(name)) return bad
     preset = { kind: 'container', target, selector: 'name:' + name, project: id }
@@ -43,7 +48,8 @@ export function scope(params: URLSearchParams, items: LogSummary[]): Scope {
     title = '系统日志 · ' + selector
   } else if (keys.length === 1 && Object.hasOwn(targets, key)) {
     const [heading, kinds] = targets[key as keyof typeof targets]
-    return { items: items.filter(v => kinds.some(k => k === v.kind) && v.target === id),
+    return { items: items.filter(v => kinds.some(k => k === v.kind) && v.target === id ||
+      key === 'node' && v.kind === 'container' && v.target === 'server.' + id),
       title: heading, preset: { kind: kinds[0], target: id, selector: '' } }
   } else return bad
   const matches = items.filter(v => v.kind === preset.kind && v.target === preset.target && v.selector === preset.selector &&

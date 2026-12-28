@@ -48,9 +48,9 @@ export function ProjectView({ client, project }: { client: Client, project: Proj
   }
   const item = data.items[0]
   if (plan) return <Transfer client={client} plan={plan} hosts={data.targets} back={() => prepare(undefined)} open={open} />
-  if (id && item) return <RecordView client={client} item={item} quick={control === item.id} consumed={() => confirm('')} back={back} reload={reload} restore={restore(item)} />
+  if (id && item) return <RecordView hosts={data.targets} open={open} client={client} item={item} quick={control === item.id} consumed={() => confirm('')} back={back} reload={reload} restore={restore(item)} />
   return <>
-    <DockerAccess client={client} projectId={project.id} changed={reload} />
+    <DockerAccess client={client} projectId={project.id} />
     <Inventory client={client} project={project.id} page={data} review={id => { confirm(id); open(id) }} capture={(source, item) => prepare({ kind: 'capture', source, item })} />
     <Panel title="项目记录" extra={<Button onClick={reload}>刷新项目记录</Button>}>
       {!data.items.length && <span className={s.muted}>暂无容器操作、迁移或镜像记录</span>}
@@ -90,7 +90,7 @@ export default function Containers({ client, generation, account }: Context) {
   }, [keyword, data, target])
   const options = data?.items ?? []
   return <div className={s.stack}>
-    <PageHeader title="容器管理" actions={<PageLink to="images" params={project ? { project:project.id } : {}} label="镜像管理" />} description="按项目和服务器查看 Docker 容器、镜像与卷，管理启停和应用迁移。" />
+    <PageHeader title="容器管理" actions={<><PageLink to="servers" label="服务器管理" /><PageLink to="images" params={project ? { project:project.id } : {}} label="镜像管理" /></>} description="按项目和服务器查看 Docker 容器、镜像与卷，管理启停和应用迁移。" />
     <Panel title="项目范围">
       <div className={s.stack}>
         <Select aria-label="选择项目" showSearch={{ filterOption: false, onSearch: search }}
@@ -110,8 +110,8 @@ export default function Containers({ client, generation, account }: Context) {
     </Panel>
     {!project && (data || !canRead) && (!canRead || !account.permissions.includes('projects.create') ?
       <NextStep kind="readonly" message="请先申请可读项目、容器主机及项目服务器的访问权限。" /> :
-      <NextStep kind="required" message="请先创建项目并接入服务器。核验 SSH 后，选择部署目标并连接 Docker 引擎。"
-        action={<><PageLink to="projects" label="前往项目管理" /><PageLink to="ssh" label="核对 SSH 接入" /></>} />)}
+      <NextStep kind="required" message="可直接在服务器管理中接入 Docker，也可以先选择项目查看关联主机。"
+        action={<><PageLink to="projects" label="前往项目管理" /><PageLink to="servers" label="服务器管理" /></>} />)}
     {project && <ProjectView key={project.id + ':' + generation} client={client} project={project} />}
   </div>
 }

@@ -61,11 +61,9 @@ export async function checkServerInfo(browser, capture) {
       if (capture) await capture(panel, width)
     }
     await page.clock.setFixedTime(new Date(first.expiresAt + 1000))
-    for (const path of ['ssh', 'nodes']) {
-      await page.goto(url + '/console/' + path)
-      await page.getByText(/最近成功 · .*已过期/).waitFor()
-      await noOverflow(page)
-    }
+    await page.goto(url + '/console/servers')
+    await page.getByRole('article').first().getByText(/资源采样 · .*已过期/).waitFor()
+    await noOverflow(page)
     await page.goto(link)
     await panel.getByText(/最近成功 · .*已过期/).waitFor()
     assert.equal((await host.control()).collections, 1)

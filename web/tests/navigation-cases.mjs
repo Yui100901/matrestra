@@ -85,7 +85,7 @@ export function paths({ node, server, endpoint, snapshot, graph, service, projec
     entry('calendar', '计划周历', 'services.read', 'services/week', week, { ...week, conflicts: 0, inactive: 0, page: 1 }),
     entry('catalog', '资源目录', 'catalog.read', 'catalog/search', {}),
     entry('nodes', '节点清单', 'nodes.read', 'nodes', undefined, device),
-    entry('node-types', '节点类型', 'nodes.types', 'nodes/types', undefined, { kind: 'server' }),
+    entry('node-types', '节点类型', 'nodes.types', 'nodes/types', undefined, { kind: 'device' }),
     entry('node-groups', '节点分组', 'nodes.groups nodes.read', 'nodes/groups', undefined, { snapshot: snapshot.id }),
     entry('devices', '设备接入', 'identity.read', 'devices', undefined, device),
     entry('vault', '凭据管理', 'vault.manage', 'vault', undefined, { node: server.id, endpoint: endpoint.id }),
@@ -120,7 +120,7 @@ export function paths({ node, server, endpoint, snapshot, graph, service, projec
   ]
   assert.equal(legacy.length, 35)
   const all = [...legacy,
-    entry('ssh', 'SSH 主机连接', 'ssh.read nodes.read', 'ssh/detail', { id: server.id }),
+    entry('servers', '服务器管理', 'nodes.read', 'nodes/servers', undefined, { view: 'groups' }),
     entry('grant-groups', '授权组', binding, 'iam/authorization', undefined, { group: grant.id }),
     entry('delegation', '委派上限', binding + ' iam.delegation', 'iam/authorization'),
     entry('inbox', '通知与告警', 'notices.read', 'notices/list', { all: true }),

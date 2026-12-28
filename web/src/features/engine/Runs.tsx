@@ -1,8 +1,13 @@
 import CopyableID from '../../patterns/CopyableID'
 import { useContext, useEffect, useState } from 'react'
-import { pin, ProjectScope } from './ProjectScope'
+import { pin, ProjectScope, targetLabel } from './ProjectScope'
+import { deliveryInput, fromEntry, projectPlan, resolvedDelivery, resourceSelections } from './projectPlan'
+import { hostLabel, imagePlan } from './dockerSteps'
+import ProjectRunSteps, { ProjectRunLinks } from './ProjectRunSteps'
+import { useQuery } from '../../patterns/useQuery'
+import { productLabel } from '../../api/productPorts'
 import EditorModal from '../../patterns/EditorModal'
-import { Alert, Button, Select, Tabs, Tag } from 'antd'
+import { Alert, Button, Input, Select, Tabs, Tag } from 'antd'
 import type { GraphRecord, GraphRules, GraphRun, GraphValue, PublishedGraph, RunDetail } from '../../api/generated'
 import type { Context } from '../account/Workspace'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
@@ -11,12 +16,11 @@ import { useAction } from '../../patterns/useAction'
 import { Review } from '../../patterns/Review'
 import { runStatus } from '../../patterns/runStatus'
 import { acceptable, channels, requestKey } from './model'
+import { downloadEvidence, matchingRuns, stepReason } from './runEvidence'
 import { Parameters, PinnedInputs } from './Ports'
 import Rules from './Rules'
 import RelatedLogs from '../../patterns/RelatedLogs'
 import s from '../../patterns/Fields.module.css'
-
-const signalReasons: Record<string, string> = { window_incomplete: '日志窗口过大，请缩短回看时间', event_unavailable: '未找到对应修订的事件，未发送通知' }
 
 export default function Runs({ context: { client }, base, close, tab }: {
   context: Context; base: GraphRecord; close: () => void; tab?: string
@@ -26,7 +30,9 @@ export default function Runs({ context: { client }, base, close, tab }: {
   const pinned = params.get('run')
   const { run, busy, error, clear } = useAction()
   const [confirm, review] = useState(false)
+  const [verified, verify] = useState<{ blocked: boolean; rows: React.ReactNode }>()
   const [editing, mark] = useState(false)
+  const [section, open] = useState(tab ?? 'runs')
   const [changed, update] = useState(false)
   const discard = useDraft(editing || changed)
   function leave() {
@@ -38,6 +44,19 @@ export default function Runs({ context: { client }, base, close, tab }: {
   const [version, publish] = useState<PublishedGraph>()
   const [data, rules] = useState<GraphRules>()
   const [history, list] = useState<GraphRun[]>([])
+  const [search, find] = useState('')
+  const [status, filter] = useState<string>()
+  const [revision, narrow] = useState<number>()
+  const [query, commitQuery] = useState('')
+  const [before, page] = useState<string[]>([])
+  const paged = !!project && !pinned
+  useEffect(() => {
+    if (search === query) return
+    const timer = window.setTimeout(() => { page([]); commitQuery(search) }, 200)
+    return () => window.clearTimeout(timer)
+  }, [query, search])
+  const archive = useQuery(client, 'graphHistoryPage',
+    { id: base.id, version: revision, status, search: query, before: before.at(-1) }, paged)
   const [detail, show] = useState<RunDetail>()
   const [invalid, mismatch] = useState(false)
   const [entry, select] = useState('')
@@ -49,6 +68,14 @@ export default function Runs({ context: { client }, base, close, tab }: {
   const entries = version?.plan.draft.nodes.filter(n => n.type === 'engine.start') ?? []
   const manual = entries.filter(n => n.sources?.includes('MANUAL'))
   const current = manual.find(n => n.id === entry) ?? manual[0]
+  const selectedNodes = version && current ? fromEntry(version.plan.draft, current.id) : []
+  const plan = project && current ? projectPlan(resolvedDelivery(selectedNodes, current, inputs), project) : []
+  const images = project ? imagePlan(selectedNodes, project) : []
+  const blocked = !!verified?.blocked || !!plan.length && (project?.loading || plan.some(v => v.issue)) ||
+    !!images.length && (project?.dockerLoading || images.some(v => v.issue))
+  const historic = useQuery(client, 'graphVersion', { id: base.id, version: detail?.run.version ?? 0 },
+    !!project && !!detail && detail.run.version !== base.latest)
+  const executed = (detail?.run.version === base.latest ? version : historic.data)?.plan.draft
   const active = detail?.run.status === 'running' && project && !busy ? detail.run.id : ''
   useEffect(() => {
     if (!active) return
@@ -57,20 +84,21 @@ export default function Runs({ context: { client }, base, close, tab }: {
       void client.call('graphProgress', { id: active }).then(next => {
         if (!live || next.run.id !== active || next.run.graphId !== base.id || next.run.version !== detail?.run.version) return
         show(next)
-        list(old => old.map(row => row.id === active ? next.run : row))
+        if (next.run.status !== 'running') archive.reload()
       }).catch(() => { /* The explicit refresh remains available after a failed poll. */ })
     }, 1500)
     return () => { live = false; window.clearTimeout(timer) }
   }, [active, client, base.id, detail])
-  async function reload() {
-    const [config, runs] = await Promise.all([client.call('graphRules', graph), client.call('graphHistory', { ...graph, version: 0 })])
+  async function reload(refresh = true) {
+    if (paged && refresh) archive.reload()
+    const [config, runs] = await Promise.all([client.call('graphRules', graph), project ? [] : client.call('graphHistory', { ...graph, version: 0 })])
     rules(config); list(runs)
   }
   useEffect(() => {
     void run(async () => {
       if (pinned) await progress(pinned)
       publish(await client.call('graphVersion', graph))
-      await reload()
+      await reload(false)
     })
   }, [base.id, base.latest, pinned])
   async function progress(id: string) {
@@ -82,7 +110,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
     show(result)
   }
   function start() {
-    if (!current || pinned || !confirm) return
+    if (!current || pinned || !confirm || blocked) return
     void run(async () => {
       const result = await client.call('graphStart', { ...graph, key, entry: current.id, inputs })
       review(false); update(false); reset(requestKey())
@@ -90,6 +118,12 @@ export default function Runs({ context: { client }, base, close, tab }: {
     })
   }
   const actual = base.versions.find(v => v.version === detail?.run.version)
+  const match = project ? matchingRuns(archive.data?.items ?? [], search, status, revision) : history
+  const older = archive.data?.items.at(-1)?.id
+  function lookup() {
+    const id = search.trim()
+    if (!busy && /^[A-Z2-7]{26}$/.test(id)) void run(() => progress(id))
+  }
   const summary = <div className={s.stack}>
     {invalid && <Alert type="warning" title="运行与指定的执行图或版本不匹配。" />}
     {!pinned && (canRun && current && version?.available ? <>
@@ -97,10 +131,34 @@ export default function Runs({ context: { client }, base, close, tab }: {
       <label className={s.field}>手动入口<Select aria-label="手动入口" options={manual.map(n => ({ value: n.id, label: n.label || n.id }))}
         value={current.id} onChange={id => { if (!busy) { select(id); change([]); update(false); reset(requestKey()) } }} /></label>
       <PinnedInputs client={client} nodes={[current]} />
+      {project?.renderVariables(current.parameters ?? [], { inputs, disabled: busy || confirm,
+        fill: values => { change(values); update(true); reset(requestKey()) } })}
       <Parameters key={current.id} source="MANUAL" ports={current.parameters ?? []} inputs={inputs}
-        renderResource={(p, v, update) => project?.renderResource(p, v, update, busy || confirm)}
+        renderResource={(p, v, update) => {
+          if (!project) return null
+          const binding = p.kind === 'text' && deliveryInput(selectedNodes, current.id, p.name)
+          const value = v ?? p.default ?? undefined
+          if (!binding) return project.renderResource(p, value, update, busy || confirm, selectedNodes.some(n =>
+            n.type === 'containers.build' && n.inputs?.some(i => i.name === 'artifact' && i.from === current.id && i.port === p.name)))
+          const build = binding === 'profile'
+          const options = build ? project.profiles.map(profile => ({ value: pin(profile),
+            label: profile.name + ' · ' + project.machineName(profile.machine) + ' · 修订 ' + profile.revision })) :
+            project.targets.map(t => ({ value: pin(t), label: targetLabel(t, project) + ' · 修订 ' + t.revision }))
+          return <>
+            <Select aria-label={build ? '本次构建配置' : '本次部署服务'} value={value} allowClear
+              options={options} placeholder="按名称或服务器选择" showSearch={{ optionFilterProp: 'label' }}
+              onChange={update} loading={project.loading} disabled={busy || confirm} />
+            {value && !project.loading && !options.some(o => o.value === value) &&
+              <span role="alert">原选择已不可见或修订已变更，请重新选择。</span>}
+            <div><Button size="small" onClick={project.refresh} disabled={busy || confirm}>刷新项目资源</Button></div>
+          </>
+        }}
         set={v => { if (!busy && !confirm) { change(v); update(!!v.length); reset(requestKey()) } }} />
-      <div><Button type="primary" disabled={busy || !acceptable(current.parameters ?? [], inputs, 'MANUAL')} onClick={() => { clear(); review(true) }}>手动启动</Button></div>
+      <div><Button type="primary" loading={busy && !confirm} disabled={busy || !acceptable(current.parameters ?? [], inputs, 'MANUAL')} onClick={() => void run(async () => {
+        if (plan.length || images.length) project?.refresh()
+        verify(await project?.verifySelections(resourceSelections(selectedNodes, current, inputs)))
+        review(true)
+      })}>手动启动</Button></div>
     </> : version && <Alert showIcon type="info" title={version.available ? '当前没有获准的手动入口。' : '发布版所需步骤不可用，请恢复对应模块或发布修复版本。'} />)}
     {detail && <div className={s.note}>
       <strong>运行结果 · {runStatus(detail.run.status)}</strong>
@@ -111,28 +169,54 @@ export default function Runs({ context: { client }, base, close, tab }: {
         <PageLink to="engine" params={{ graph: base.id, version: String(actual.version) }} label="查看对应版本" />
       </>}
       <div>运行编号 <CopyableID value={detail.run.id} label="复制运行编号" /></div>
+      {project && <div className={s.actions}>
+        <ProjectRunLinks project={project} current={detail.run} client={client} />
+        <Button size="small" onClick={() => downloadEvidence(detail)}>导出运行记录</Button>
+        <span className={s.muted}>仅包含本次运行的状态、时间、摘要与操作编号，不包含参数、输出和日志。</span>
+      </div>}
       <div>业务关联号 <CopyableID value={detail.run.cause} label="复制业务关联号" />
         <span className={s.muted}> 在空间审计中查找同一业务过程的操作。</span>
       </div>
       <RelatedLogs kind="run" id={detail.run.id} label="查看运行日志" />
       {detail.run.parent && <div>上级运行 <CopyableID value={detail.run.parent} label="复制上级运行编号" /></div>}
-      {detail.steps.map(v => <div key={v.node} className={s.row}>
-        <strong>{v.node}</strong><span>{runStatus(v.status)} {v.reason === 'retry_exit_75' ? '退出码 75，等待第 ' + v.iteration + ' 次构建' : v.reason && (signalReasons[v.reason] ?? v.reason)}</span>
-        {v.dueAt > 0 && <span>{new Date(v.dueAt).toLocaleString()}</span>}
-        {v.outputs?.map(o => <span className={s.code} key={o.name}>{o.name} = {JSON.stringify(o.value)}
-          {project && ['build', 'deployment'].includes(o.name) && /^[A-Z2-7]{26}$/.test(o.value) &&
-            <PageLink to="projects" params={{ project: project.id, tab: 'delivery', panel: o.name === 'build' ? 'builds' : 'deploy', [o.name]: o.value }}
-              label={o.name === 'build' ? '查看构建日志' : '查看部署详情'} />}
-        </span>)}
-      </div>)}
+      {project && ['failed', 'partial', 'review', 'timeout'].includes(detail.run.status) && <Alert type="warning" showIcon
+        title="先核对执行尝试和外部操作结果。重新启动会从入口执行，已完成的步骤也可能再次运行。"
+        description="定位到草稿后请核对版本，修复后重新保存并发布。草稿可能已与本次运行不同。" />}
+      {project && historic.error && <Alert type="warning" title="实际图版本暂不可见，以下仅显示运行记录。" action={<Button onClick={historic.reload}>重试</Button>} />}
+      {project ? <ProjectRunSteps key={detail.run.id} client={client} project={project} detail={detail} base={base} draft={executed} /> : detail.steps.map(v => {
+        const step = executed?.nodes.find(n => n.id === v.node)
+        return <div key={v.node} className={s.row}>
+          <strong>{step?.label || v.node}</strong><span>{runStatus(v.status)} {v.reason && stepReason(v.reason, v.iteration)}</span>
+          {v.dueAt > 0 && <span>{new Date(v.dueAt).toLocaleString()}</span>}
+          {v.outputs?.map(o => <span className={s.code} key={o.name}>{o.name} = {JSON.stringify(o.value)}</span>)}
+        </div>
+      })}
       <details><summary>执行尝试 · {detail.attempts.length}</summary>
-        {detail.attempts.map(v => <div key={v.operation + v.generation} className={s.code}>{v.node} · 第 {v.iteration} 次 · 第 {v.generation} 代 · {v.status} · <CopyableID value={v.operation} label="复制操作编号" /></div>)}
+        {detail.attempts.map(v => <div key={v.operation + v.generation} className={s.code}>{v.node} · 第 {v.iteration} 次 · 第 {v.generation} 代 · {runStatus(v.status)} ·{' '}
+          {v.finishedAt > 0 && v.startedAt > 0 && v.finishedAt >= v.startedAt && <span>{((v.finishedAt - v.startedAt) / 1000).toFixed(2)} 秒 · </span>}
+          <CopyableID value={v.operation} label="复制操作编号" /></div>)}
       </details>
       {canRun && detail.run.status === 'running' && <Button danger onClick={() => stop(detail.run.id)}>取消运行</Button>}
     </div>}
-    <div className={s.actions}><strong className={s.grow}>运行历史 · {history.length}</strong>
+    <div className={s.actions}><strong className={s.grow}>{pinned && project ? '查看单次运行' : '运行历史 · ' + match.length}</strong>
       <Button disabled={busy} onClick={() => void run(async () => { await reload(); if (detail) await progress(detail.run.id) })}>刷新运行</Button></div>
-    {history.map(v => <div className={s.row} key={v.id}>
+    {project && !pinned && <>
+      <div className={s.fields}>
+        <Select aria-label="筛选运行状态" placeholder="全部状态" value={status} onChange={v => { page([]); filter(v) }} allowClear
+          options={['running', 'success', 'failed', 'partial', 'review', 'cancelled', 'timeout'].map(value => ({ value, label: runStatus(value) }))} />
+        <Select aria-label="筛选运行版本" placeholder="全部版本" value={revision} onChange={v => { page([]); narrow(v) }} allowClear
+          options={base.versions.map(v => ({ value: v.version, label: 'v' + v.version }))} />
+      </div>
+      <div className={s.actions}>
+        <Input aria-label="搜索运行记录" className={s.grow} value={search} allowClear maxLength={128} onChange={e => find(e.target.value)}
+          onPressEnter={lookup} placeholder="入口、运行编号或业务关联号" />
+        <Button disabled={busy || !/^[A-Z2-7]{26}$/.test(search.trim())} onClick={lookup}>按运行编号直查</Button>
+      </div>
+      {archive.error ? <Alert type="error" title={archive.error} action={<Button onClick={() => { page([]); archive.reload() }}>返回最新</Button>} /> :
+        !archive.data || search !== query ? '正在查询历史运行…' :
+        <div className={s.muted}>第 {before.length + 1} 页 · 本页匹配 {match.length} 条。输入完整编号可直接定位运行。</div>}
+    </>}
+    {match.map(v => <div className={s.row} key={v.id}>
       <div className={s.grow}>
         <Tag color={v.status === 'success' ? 'green' : 'default'}>{runStatus(v.status)}</Tag>
         v{v.version} · {v.entry} · {channels[v.source]} · {new Date(v.startedAt).toLocaleString()}
@@ -141,41 +225,64 @@ export default function Runs({ context: { client }, base, close, tab }: {
       {tab && !project ? <PageLink to="engine" params={{ graph: base.id, run: v.id }} label="运行详情" /> :
         <Button disabled={busy} onClick={() => void run(() => progress(v.id))}>运行详情</Button>}
     </div>)}
+    {paged && (!!before.length || archive.data?.more) && <div className={s.actions}>
+      <Button disabled={busy || !before.length} onClick={() => page(before.slice(0, -1))}>较新一页</Button>
+      <Button disabled={busy || !archive.data?.more || !older || search !== query}
+        onClick={() => { if (older) page([...before, older]) }}>更早一页</Button>
+      <Button disabled={busy || !before.length} onClick={() => page([])}>返回最新</Button>
+    </div>}
   </div>
   return <EditorModal title={pinned ? actual ? actual.name + ' · 运行版本 v' + actual.version : '运行详情' :
     base.name + ' · 发布版 v' + base.latest} width={760} onCancel={leave}
     footer={<Button disabled={busy} onClick={leave}>关闭面板</Button>}>
     {error && <Alert type="error" title={error} showIcon />}
-    <Tabs defaultActiveKey={tab ?? 'runs'} items={[
+    <Tabs activeKey={section} onChange={open} items={[
       { key: 'runs', label: '运行记录', children: summary },
-      { key: 'rules', label: '触发规则', children: data && <Rules client={client} base={base} entries={entries} data={data} reload={reload} editing={mark} /> },
+      { key: 'rules', label: '触发规则', children: data && <Rules client={client} base={base} entries={entries} data={data} reload={reload} editing={mark}
+        manual={current && canRun ? () => open('runs') : undefined} /> },
       { key: 'versions', label: '发布历史', children: base.versions.map(v => <div className={s.row} key={v.version}>
         <div className={s.grow}><strong>v{v.version} · {v.name}</strong> · 草稿修订 {v.revision} · {new Date(v.publishedAt).toLocaleString()}
           <div>版本摘要 <CopyableID value={v.digest} label="复制版本摘要" /></div>
         </div>
       </div>) },
     ]} />
-    {current && version && <Review open={confirm} title="核对手动运行" action="确认启动" disabled={busy}
+    {current && version && <Review open={confirm} title="核对手动运行" action="确认启动" disabled={busy || blocked}
       close={() => { if (!busy) { review(false); clear() } }} confirm={start} error={error}
       danger="确认后立即运行，可能触发设备动作或外部服务。已发生的操作无法自动撤回。">
       <strong>{version.release.name} · v{version.release.version} · 草稿修订 {version.release.revision}</strong>
-      <div>入口 {current.id} · 手动 · {version.plan.draft.nodes.length} 个流程节点</div>
-      {project && version.plan.draft.nodes.map(node => {
-        const build = node.type === 'delivery.shell'
-        if (!build && node.type !== 'delivery.deploy') return null
-        const ref = node.inputs?.find(i => i.name === (build ? 'profile' : 'target'))
-        const config = build ? project.profiles.find(v => pin(v) === ref?.value) : project.targets.find(v => pin(v) === ref?.value)
-        return <div key={node.id} className={s.note}>
-          {build ? '构建配置' : '部署服务'} · {config ? config.name + ' · 修订 ' + config.revision :
-            ref?.value ?? (ref?.from + '.' + ref?.port)}
-          {config && 'path' in config && <div>部署路径 · {config.path}</div>}
-        </div>
-      })}
+      <div>{project && '项目 ' + project.name + ' · '}入口 {current.id} · 手动 · {selectedNodes.length} 个流程节点</div>
+      {project && (project.loading && plan.length ? '正在核对项目配置…' :
+        plan.map(({ node, build, input, profile, target, issue, product, transfer }) =>
+          <div key={node.id} className={s.note}>
+            <strong>{node.label || node.id} · {build ? '构建配置' : '部署服务'}</strong>
+            {profile && <>
+              <div>{profile.name} · 修订 {profile.revision} · {project.machineName(profile.machine)} · {profile.timeout} 秒</div>
+              {profile.script ? <pre className={s.wrap}>{profile.script}</pre> : <span>当前账号不可见脚本内容。</span>}
+              {profile.products?.map(p => <div key={p.name}>产物 · {productLabel(p)}</div>)}
+            </>}
+            {target && <>
+              <div>{targetLabel(target, project)} · 修订 {target.revision}</div>
+              {target.stage === 'production' && <Tag color="orange">将执行生产部署</Tag>}
+              {transfer} {product && ' · 产物 ' + product}
+            </>}
+            {input?.from && <div>来自 {input.from}.{input.port}</div>}
+            {issue && <Alert type="error" title={issue} />}
+          </div>))}
+      {project && (project.dockerLoading && images.length ? '正在核对 Docker 服务器…' :
+        images.map(({ node, host, title, issue }) => <div key={node.id} className={s.note}>
+          <strong>{title} · {node.label || node.id}</strong>
+          <div>{host ? hostLabel(host) : '运行时指定服务器'}</div>
+          {node.inputs?.filter(i => !['project', 'target', 'platform'].includes(i.name)).map(i =>
+            <div key={i.name} className={s.code}>{i.name} · {i.from ? i.from + '.' + i.port : i.value}</div>)}
+          {issue && <Alert type="error" title={issue} />}
+        </div>))}
       {(current.parameters ?? []).map(port => {
         const given = inputs.find(i => i.name === port.name)
         return <div key={port.name} className={s.code}>{port.label || port.name} · {given ? JSON.stringify(given.value) :
-          port.setting ? '固定配置 v' + port.setting.version : port.default != null ? '默认 ' + JSON.stringify(port.default) : '未填写'}</div>
+          port.setting ? '固定配置 v' + port.setting.version : port.default != null ? '默认 ' + JSON.stringify(port.default) : '未填写'}
+        </div>
       })}
+      {verified?.rows}
       {!current.parameters?.length && <span>此入口无参数</span>}
       <PinnedInputs client={client} nodes={[current]} />
     </Review>}

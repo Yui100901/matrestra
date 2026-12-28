@@ -18,6 +18,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/iam/app"
+	iamhttp "github.com/Yui100901/matrestra/internal/modules/iam/http"
 
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/config"
@@ -113,34 +114,33 @@ func Serve(ctx context.Context, c config.Config, out io.Writer) error {
 		}
 		defer root.Close()
 	}
-	var devicePort net.Listener
-	var deviceAPI http.Handler
-	if c.DeviceListen != "" || c.DeviceCert != "" || c.DeviceKey != "" {
-		if deviceGateway == nil || c.DeviceListen == "" || c.DeviceCert == "" || c.DeviceKey == "" {
-			return errors.New("device TLS listener not installed or not configured")
-		}
-		devicePort, deviceAPI, err = deviceGateway(ctx, c, access.Runtime{Bus: bus, Authority: accounts}, master)
-		if err != nil {
-			return err
-		}
-		defer devicePort.Close()
-	}
-	var serveBroker func(context.Context)
-	if c.MQTTURL != "" {
-		if brokerGateway == nil {
-			return errors.New("broker adapter not installed")
-		}
-		serveBroker, err = brokerGateway(ctx, c, access.Runtime{Bus: bus, Authority: accounts}, master)
-		if err != nil {
-			return err
-		}
-	}
-	checks.devices(devicePort != nil, serveBroker != nil)
-	clear(master)
+	// Reserve the management address first. A saved device port conflict
+	// must leave the console available to repair the device listener.
 	ln, err := net.Listen("tcp", c.Listen)
 	if err != nil {
 		return errors.New("HTTP listener unavailable")
 	}
+	defer ln.Close()
+	checks.devices(false, false)
+	if deviceGateway != nil {
+		_, handler, err := deviceGateway(ctx, c, access.Runtime{Bus: bus, Authority: accounts}, master, brokerOptions{routes: r.With(iamhttp.Protect(accounts)), checks: checks})
+		if err != nil {
+			return err
+		}
+		defer handler.(io.Closer).Close()
+	} else if c.DeviceListen != "" || c.DeviceCert != "" || c.DeviceKey != "" {
+		return errors.New("device TLS listener not installed or not configured")
+	}
+	var serveBroker func(context.Context)
+	if brokerGateway != nil {
+		serveBroker, err = brokerGateway(ctx, c, access.Runtime{Bus: bus, Authority: accounts}, master, brokerOptions{routes: r.With(iamhttp.Protect(accounts)), checks: checks})
+		if err != nil {
+			return err
+		}
+	} else if c.MQTTURL != "" {
+		return errors.New("broker adapter not installed")
+	}
+	clear(master)
 	jobs, cancel := context.WithCancel(ctx)
 	stopped := make(chan struct{})
 	w.AfterCycle = manager.Recover
@@ -151,7 +151,7 @@ func Serve(ctx context.Context, c config.Config, out io.Writer) error {
 	} else {
 		close(brokerStopped)
 	}
-	err = runListeners(ctx, ln, r, devicePort, deviceAPI, func() { stopping.Store(true) })
+	err = run(ctx, ln, r, func() { stopping.Store(true) })
 	cancel()
 	<-stopped
 	<-brokerStopped
@@ -162,9 +162,14 @@ func run(ctx context.Context, ln net.Listener, h http.Handler, drain func()) err
 	return serveListener(ctx, ln, h, drain, false)
 }
 
-type featureBroker func(context.Context, config.Config, access.Runtime, []byte) (func(context.Context), error)
+type brokerOptions struct {
+	routes chi.Router
+	checks moduleChecks
+}
 
-type featureGateway func(context.Context, config.Config, access.Runtime, []byte) (net.Listener, http.Handler, error)
+type featureBroker func(context.Context, config.Config, access.Runtime, []byte, ...brokerOptions) (func(context.Context), error)
+
+type featureGateway func(context.Context, config.Config, access.Runtime, []byte, ...brokerOptions) (net.Listener, http.Handler, error)
 
 // Both listeners are bound before either accepts connections. A failure on
 // either side drains its peer before the database or workers are stopped.

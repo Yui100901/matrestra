@@ -14,9 +14,11 @@
     "device_sessions",
     "device_receipts",
     "device_challenges",
-    "device_last_denials"
+    "device_last_denials",
+    "device_tls_settings"
   ],
   "permissions": [
+    {"id":"identity.listener","label":"管理设备 HTTPS/WSS 监听（安装超级管理员）","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":[]},
     {"id":"identity.read","label":"查看设备接入状态","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},
     {"id":"identity.enroll","label":"签发或重发设备注册码","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["identity.read"]},
     {"id":"identity.approve","label":"人工准入设备","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["identity.read"]},

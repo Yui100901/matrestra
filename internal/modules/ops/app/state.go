@@ -17,11 +17,13 @@ import (
 
 type Guard func(context.Context, *sql.Tx) error
 type Call struct {
-	Actor      access.Subject
-	Target     contract.Target
-	Definition api.OpsDefinition
-	Before     string
-	Check      bool
+	RunID, RestoreDigest string
+	Actor                access.Subject
+	Target               contract.Target
+	Definition           api.OpsDefinition
+	Before               string
+	Check                bool
+	Policy               InvocationPolicy
 }
 type Service struct {
 	access.Runtime
@@ -29,6 +31,7 @@ type Service struct {
 	Catalog        []api.OpsCommand
 	Lifecycle      bool
 	ConfigVersion  string
+	BaseRoot       string
 	RequireTargets func(context.Context, *sql.Tx, access.Subject, string) (api.FrozenGroup, error)
 	CheckFrozen    func(context.Context, *sql.Tx, access.Subject, string) error
 	Candidate      func(context.Context, *sql.Tx, access.Subject, string) (contract.Target, string, error)
@@ -40,11 +43,12 @@ type Service struct {
 	Invoke         func(context.Context, Call, Guard) (api.OpsResult, error)
 }
 type snapshot struct {
-	Actor   access.Subject
-	Change  api.OpsChange
-	Targets []api.OpsTarget
-	Hosts   []contract.Target
-	Config  string
+	Actor    access.Subject
+	Change   api.OpsChange
+	Targets  []api.OpsTarget
+	Hosts    []contract.Target
+	Config   string
+	Policies map[string]InvocationPolicy `json:",omitempty"`
 }
 type confirmation struct {
 	ID, Stamp    string
@@ -132,6 +136,16 @@ func (s *Service) List(ctx context.Context) (api.OpsPage, error) {
 		allow, err := s.ScopeFilter(ctx, tx, "ops.read")
 		if err != nil {
 			return err
+		}
+		out.SavedTargets, err = s.savedTargets(ctx, tx, a, allow)
+		if err != nil {
+			return err
+		}
+		if !out.Lifecycle {
+			out.Lifecycle, err = s.hasLifecycle(ctx, tx, a, allow)
+			if err != nil {
+				return err
+			}
 		}
 		rows, err := tx.QueryContext(ctx, "SELECT snapshot,next_at FROM ops_plans WHERE space_id=? AND member=? ORDER BY id", a.Space, a.Member)
 		if err != nil {

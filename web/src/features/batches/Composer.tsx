@@ -17,6 +17,7 @@ import Inputs, { encode, inputError, type Values } from '../../patterns/Inputs'
 import Preflight from '../../patterns/Preflight'
 import { actionName } from '../../patterns/deviceFields'
 import Results from './Results'
+import GatewaySettings from '../actions/GatewaySettings'
 import s from '../../patterns/Fields.module.css'
 
 type Editor = { client: Client; saved: (v: Batch) => void }
@@ -176,7 +177,10 @@ export default function Composer({ client, saved, account }: Editor & { account:
   const reload = () => void Promise.all([groups.reload(), devices.reload()])
   useDraft(!!plan)
   return <div className={s.stack}>
-    <Panel title="选择设备组" extra={<Button onClick={() => requestLeave(reload)} disabled={!!plan}>更新成员</Button>}>
+    <Panel title="选择设备组" extra={<div className={s.actions}>
+      {!plan && <GatewaySettings client={client} account={account} changed={devices.reload} />}
+      <Button onClick={() => requestLeave(reload)} disabled={!!plan}>更新成员</Button>
+    </div>}>
       <div className={s.stack}>
         {error ? <ErrorLine error={error} retry={reload} /> : !groups.data || !devices.data ? <LoadState state="loading" /> :
           !options?.length ? account.scoped.includes('nodes.manage') ?

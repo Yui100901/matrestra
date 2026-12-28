@@ -38,6 +38,8 @@ type testACL struct {
 	broker.HookBase
 	device, enroll, serverPass, nodePass string
 	ready                                chan struct{}
+	published                            chan struct{}
+	beforeSecond                         <-chan struct{}
 	rejected, commands                   atomic.Int32
 }
 
@@ -90,18 +92,44 @@ func (a *testACL) OnSubscribed(c *broker.Client, _ packets.Packet, codes []byte)
 }
 func (a *testACL) OnPublished(c *broker.Client, p packets.Packet) {
 	if string(c.Properties.Username) == "server" && strings.HasSuffix(p.TopicName, "/commands/reply") && p.FixedHeader.Qos == 1 && !p.FixedHeader.Retain {
+		if a.beforeSecond != nil && a.commands.Load() == 1 {
+			<-a.beforeSecond
+		}
 		a.commands.Add(1)
+		select {
+		case a.published <- struct{}{}:
+		default:
+		}
+	}
+}
+
+func (a *testACL) waitCommands(t *testing.T, want int32) {
+	t.Helper()
+	timeout := time.After(10 * time.Second)
+	for {
+		if got := a.commands.Load(); got >= want {
+			if got != want {
+				t.Fatalf("unexpected command count: got %d, want %d", got, want)
+			}
+			return
+		}
+		select {
+		case <-a.published:
+		case <-timeout:
+			t.Fatalf("timed out waiting for broker command callbacks: got %d, want %d", a.commands.Load(), want)
+		}
 	}
 }
 
 type brokerLab struct {
-	cfg     config.Config
-	roots   *x509.CertPool
-	server  *broker.Server
-	ws      *httptest.Server
-	acl     *testACL
-	address string
-	first   *mqttclient.Conn
+	beforeSecond <-chan struct{}
+	cfg          config.Config
+	roots        *x509.CertPool
+	server       *broker.Server
+	ws           *httptest.Server
+	acl          *testACL
+	address      string
+	first        *mqttclient.Conn
 }
 
 func (b *brokerLab) listen(t *testing.T, admission api.DeviceResult) {
@@ -113,7 +141,7 @@ func (b *brokerLab) listen(t *testing.T, admission api.DeviceResult) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		b.acl = &testACL{device: "device." + admission.Device.ID, enroll: key, nodePass: rand.Text(), serverPass: rand.Text(), ready: make(chan struct{}, 1)}
+		b.acl = &testACL{device: "device." + admission.Device.ID, enroll: key, nodePass: rand.Text(), serverPass: rand.Text(), ready: make(chan struct{}, 1), published: make(chan struct{}, 1), beforeSecond: b.beforeSecond}
 		b.cfg.MQTTCA = b.cfg.DeviceCert
 		b.cfg.MQTTUser = "server"
 		b.cfg.MQTTPasswordFile = filepath.Join(filepath.Dir(b.cfg.DeviceKey), "broker-pass")

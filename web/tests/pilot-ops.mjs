@@ -98,14 +98,14 @@ async function setup(admin, page, url, code, hosts) {
   await register('待核验', hosts[1], 'untrusted')
   await register('引用停用', hosts[2], 'credential')
   await register('无配置', hosts[3], 'unconfigured')
-  await register('设备')
+  const deviceId = await register('设备')
   if (fromList) {
-    const group = await createFromList(page, url, nodes, hosts[0].pin)
+    const group = await createFromList(page, url, nodes.filter(v => v.id !== deviceId), hosts[0].pin)
     assert.deepEqual(await call('nodes/groups/snapshots', { id: group.id }), [])
     const extra = { name: '备用服务器', host: await host() }
     assert.ok(!hosts.some(v => v.pin === extra.host.pin))
     extra.id = await register(extra.name, extra.host)
-    console.log('selected 10 across filters, one explicit SSH probe, no automatic freeze or execution')
+    console.log('selected 9 servers across filters, one explicit SSH probe, no automatic freeze or execution')
     return { protectedId, call, save, group, extra }
   }
   const members = nodes.map(({ id, revision }) => ({ id, revision, sceneRole: '' }))
@@ -137,7 +137,9 @@ async function pilot(browser, hosts, url, code) {
   await choose(page, '来源分组', group.name)
   const expanded = await response('/ops/expand', () => button(page, '冻结当前成员').click())
   const reasons = expanded.excluded.map(v => v.reason).sort()
-  assert.deepEqual(reasons, ['credential', 'duplicate', 'not_server', 'production', 'unconfigured', 'untrusted'])
+  const expected = ['credential', 'duplicate', 'production', 'unconfigured', 'untrusted']
+  if (!fromList) expected.push('not_server')
+  assert.deepEqual(reasons, expected.sort())
   assert.equal(expanded.targets.length, 4)
   assert.ok(!JSON.stringify(expanded).includes('SHA256:'))
   await page.getByText(/同一 SSH 主机/).waitFor()
@@ -221,7 +223,7 @@ async function pilot(browser, hosts, url, code) {
     assert.equal(next.revision, changed.revision)
     assert.deepEqual(next.targets.map(t => t.node).sort(), [...order, extra.id].sort())
     assert.deepEqual(next.excluded, expanded.excluded)
-    console.log('11 members after append, 5 eligible only on the new snapshot, exclusions unchanged')
+    console.log('10 servers after append, 5 eligible only on the new snapshot, exclusions unchanged')
   } else {
     await save('nodes/groups', { group: { ...group, members: group.members.slice(1) } })
   }

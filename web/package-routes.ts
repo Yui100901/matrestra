@@ -33,7 +33,7 @@ export const packages = new Map<string, ReadonlyArray<{ id: string }>>([
 const owners = new Map<string, string>([
   ['notifications', 'notifications'], ['ai', 'ai'],
   ['containers', 'containers'],
-  ['projects', 'projects'], ['ssh', 'ssh'], ['services', 'services'], ['logs', 'logs'], ['ops', 'ops'], ['delivery', 'delivery'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['telemetry', 'telemetry'], ['events', 'events'], ['notices', 'notices'], ['actions', 'actions'], ['batches', 'batches'], ['scenes', 'scenes'], ['clients', 'clients'], ['vault', 'vault'],
+  ['projects', 'projects'], ['ssh', 'ssh'], ['services', 'services'], ['logs', 'logs'], ['ops', 'ops'], ['delivery', 'delivery'], ['engine', 'engine'], ['catalog', 'catalog'], ['nodes', 'nodes'], ['devices', 'identity'], ['mqtt', 'mqtt'], ['telemetry', 'telemetry'], ['events', 'events'], ['notices', 'notices'], ['actions', 'actions'], ['batches', 'batches'], ['scenes', 'scenes'], ['clients', 'clients'], ['vault', 'vault'],
   ['products', 'products'], ['licenses', 'licenses'], ['objects', 'notes'],
   ['iam', 'iam'], ['login', 'iam'], ['logout', 'iam'], ['me', 'iam'],
   ['setup', 'iam'], ['spaces', 'iam'], ['modules', 'platform'], ['resources', 'platform'],
@@ -45,6 +45,7 @@ export function routesFor(mode: string) {
   return Object.fromEntries(Object.entries(endpoints).filter(([, e]) => {
     if (e.path === '/readyz' || e.path === '/healthz') return true
     const family = e.path.split('/')[3]
+    if (family === 'device-tls') return installed.has('https') || installed.has('wss')
     const owner = family && owners.get(family)
     if (!owner) throw new Error('Missing module for endpoint ' + e.path)
     return installed.has(owner)

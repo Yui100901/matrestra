@@ -62,7 +62,7 @@ export default function TypeEditor({ editor, draft, edit, close, published, fixe
         <div className={s.fields}>
           <label className={s.field}>类型名称<Input aria-label="类型名称" maxLength={80} value={draft.name}
             onChange={e => edit({ ...draft, name: e.target.value })} /></label>
-          <label className={s.field}>节点类别<Select aria-label="节点类别" options={options(kinds)} disabled={!!draft.id || fixedKind}
+          <label className={s.field}>节点类别<Select aria-label="节点类别" options={options(kinds).filter(o => o.value !== 'server')} disabled={!!draft.id || fixedKind}
             value={draft.kind} onChange={kind => edit({ ...draft, kind })} /></label>
         </div>
         <Schema value={draft.schema} change={schema => edit({ ...draft, schema })} />

@@ -9,12 +9,14 @@ export async function checkNodeDirectory(browser, capture) {
     await enable(admin, url, 'catalog', 'nodes')
     const user = await member(admin, page, url, 'registrar', '节点维护员')
     const peer = await member(admin, reader, url, 'limited', '受限读者')
-    await assign(admin, url, user.id, '维护节点', ['nodes.types', 'nodes.create', 'nodes.read', 'nodes.manage', 'nodes.groups', 'catalog.read'])
+    await assign(admin, url, user.id, '维护节点', ['nodes.types', 'nodes.define', 'nodes.create', 'nodes.read', 'nodes.manage', 'nodes.groups', 'catalog.read'])
     const call = (path, body, status) => api(page, url, path, body, status)
-    const [type] = await call('nodes/types')
+    const type = await call('nodes/types/publish', { definition: {
+      kind: 'device', name: '机房终端', schema: { properties: [], actions: [], events: [] }
+    } })
     const nodes = []
     for (let i = 0; i < 15; i++) {
-      const name = '机房主机 ' + String(i + 1).padStart(2, '0')
+      const name = '机房终端 ' + String(i + 1).padStart(2, '0')
       nodes.push(await call('nodes/save', { change: { action: 'create', name, typeId: type.id, version: 1, endpoints: [] } }))
     }
     const group = { name: '机房', members: nodes.slice(0, 14).map(({ id, revision }) => ({ id, revision, sceneRole: '主机' })) }
@@ -22,7 +24,7 @@ export async function checkNodeDirectory(browser, capture) {
     const room = await call('nodes/groups/save', { group, token })
     await call('nodes/groups/freeze', room)
     const last = nodes.at(-1), target = nodes.at(-2)
-    await assign(admin, url, peer.id, '单机', ['nodes.read'], { project: 'inventory', environment: 'server', node: last.id, object: last.id })
+    await assign(admin, url, peer.id, '单机', ['nodes.read'], { project: 'inventory', environment: 'device', node: last.id, object: last.id })
     const reads = [], errors = []
     reader.on('request', r => { if (/\/(ssh|nodes\/groups|devices)\b/.test(r.url())) reads.push(new URL(r.url()).pathname) })
     page.on('pageerror', e => errors.push(e.name))
@@ -112,10 +114,10 @@ export async function checkNodeDirectory(browser, capture) {
     await text(page, '资源详情').waitFor()
     await text(page, '新名称').waitFor()
     assert.equal(new URL(page.url()).searchParams.get('resource'), last.id)
-    await page.getByText(/服务器 · 节点管理 · 修订 2/).waitFor()
+    await page.getByText(/设备 · 节点管理 · 修订 2/).waitFor()
     await page.goto(url + '/console/nodes')
     await button(page, '未分组 · 2').click()
-    await choose(page, '筛选节点类型', '服务器（内置）')
+    await choose(page, '筛选节点类型', '机房终端')
     await choose(page, '筛选节点状态', '已登记')
     await field(page, '搜索节点').fill(target.id)
     await text(page, '匹配 1 台 · 第 1 / 1 页').waitFor()

@@ -34,7 +34,7 @@ const usePolicyDraft = parkedForm(policyDraft, '不暂存目标、口令或审�
 
 function Views({ runtime = false }: { runtime?: boolean }) {
   const { links, navigate } = useNavigation()
-  const servers = links.find(v => v.id === 'ssh')?.ServiceRuntime
+  const servers = links.find(v => v.id === 'servers')?.ServiceRuntime
   const containers = links.some(v => v.id === 'containers')
   if (!servers && !containers) return null
   return <nav aria-label="服务管理视图" className={css.views}>
@@ -50,7 +50,7 @@ export default function Services(props: Context) {
   const { links, params } = useNavigation()
   if (params.get('networks') === '1') return <Networks client={props.client} allowed={props.account.permissions.includes('platform.modules')} />
   if (params.get('view') === 'systemd') {
-    const Runtime = links.find(v => v.id === 'ssh')?.ServiceRuntime
+    const Runtime = links.find(v => v.id === 'servers')?.ServiceRuntime
     return <div className={s.stack}>
       <PageHeader title="服务监控" />
       <Views runtime />

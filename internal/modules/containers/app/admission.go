@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"strings"
 
 	"github.com/Yui100901/matrestra/api"
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
@@ -12,6 +13,9 @@ import (
 )
 
 type binding struct {
+	ArchivePath, ArchiveRoot  string
+	ArchiveRevision           int64
+	ControlStamp              string
 	Host                      api.ContainerHost
 	Actor                     access.Subject
 	Machine                   remote.Target
@@ -19,6 +23,7 @@ type binding struct {
 	Policy, Grant, Permission string
 	Graph                     api.GraphRef
 	Registry                  api.VaultUse
+	RuntimeUser               string
 }
 
 func (s *Service) read(ctx context.Context, tx *sql.Tx, a access.Subject, id string) (api.Project, error) {
@@ -43,6 +48,9 @@ func projectChecks(id string, points ...string) []access.ObjectCheck {
 
 func (s *Service) bind(ctx context.Context, tx *sql.Tx, a access.Subject, ref api.ContainerTarget, point string, g api.GraphRef, registry bool) (binding, Policy, error) {
 	var b binding
+	if strings.HasPrefix(ref.TargetID, serverPrefix) {
+		return s.bindServer(ctx, tx, a, ref, point, g, registry)
+	}
 	// Do not reveal whether an inaccessible target or revision exists.
 	project, err := s.read(ctx, tx, a, ref.ProjectID)
 	if err != nil {
@@ -53,7 +61,7 @@ func (s *Service) bind(ctx context.Context, tx *sql.Tx, a access.Subject, ref ap
 		return b, Policy{}, err
 	}
 	if v.ProjectID != ref.ProjectID || v.Stage != "test" && v.Stage != "production" ||
-		machine.Binding.User == "root" || machine.Binding.Trusted.Fingerprint != v.Fingerprint ||
+		machine.Binding.Trusted.Fingerprint != v.Fingerprint ||
 		machine.Binding.NodeID != v.Machine.Target || v.Machine.ProjectID != v.ProjectID {
 		return b, Policy{}, access.ErrDenied
 	}
@@ -61,13 +69,18 @@ func (s *Service) bind(ctx context.Context, tx *sql.Tx, a access.Subject, ref ap
 	if err != nil {
 		return b, p, err
 	}
+	if p.Server != nil && p.ssh != machine.Binding.SSHRef {
+		return b, p, access.ErrConflict
+	}
+	if !permitted(p, point, machine.Binding.User) {
+		return b, p, access.ErrDenied
+	}
 	points := []string{}
 	if point != "containers.read" {
 		points = append(points, point)
 	}
 	if v.Stage == "production" {
-		// Local image operations join the existing approval workflow.
-		// Graph jobs and registry transfers are still test-only.
+		// Automatic graph jobs and registry transfers are still test-only.
 		if g.ID != "" || registry || !v.Probe {
 			return b, p, access.ErrDenied
 		}
@@ -75,7 +88,7 @@ func (s *Service) bind(ctx context.Context, tx *sql.Tx, a access.Subject, ref ap
 			if a.Person == "" {
 				return b, p, access.ErrDenied
 			}
-			points = append(points, "delivery.request", "delivery.execute")
+			points = append(points, "delivery.execute")
 		}
 	}
 	checks := projectChecks(v.ProjectID, points...)
@@ -90,6 +103,9 @@ func (s *Service) bind(ctx context.Context, tx *sql.Tx, a access.Subject, ref ap
 		return b, p, err
 	}
 	b = binding{Host: host, Actor: a, Machine: machine, ProjectRevision: project.Revision, Grant: stamp, Policy: p.stamp(), Permission: point, Graph: g}
+	if p.Server != nil {
+		b.RuntimeUser = p.Server.RuntimeUser
+	}
 	if registry {
 		err = s.registryGrant(ctx, tx, &b, p)
 	}
@@ -111,19 +127,20 @@ func (s *Service) recheck(ctx context.Context, tx *sql.Tx, b binding) (Policy, e
 	if err != nil {
 		return Policy{}, err
 	}
+	if b.ControlStamp != "" {
+		if err = s.withControl(ctx, tx, &live); err != nil {
+			return Policy{}, err
+		}
+	}
+	if b.ArchivePath != "" {
+		if err = s.destination(ctx, tx, &live, b.ArchivePath); err != nil {
+			return Policy{}, err
+		}
+	}
 	if live != b {
 		return Policy{}, access.ErrConflict
 	}
 	return p, nil
-}
-
-func (s *Service) approver(ctx context.Context, tx *sql.Tx, b binding, a access.Subject) (string, error) {
-	owner := b.Actor
-	if b.Host.Stage != "production" || a.Space != owner.Space || a.Person == "" || owner.Person == "" ||
-		a.Person == owner.Person || a.Member == owner.Member || a.Principal == owner.Principal {
-		return "", access.ErrDenied
-	}
-	return s.GrantStamp(ctx, tx, a, projectChecks(b.Host.ProjectID, "delivery.approve", "containers.approve")...)
 }
 
 func (s *Service) guard(b binding) Guard {

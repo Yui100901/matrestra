@@ -15,7 +15,10 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/tlsport"
 )
 
-type deviceMux struct{ routes map[string]http.Handler }
+type deviceMux struct {
+	routes map[string]http.Handler
+	stop   func()
+}
 
 func (m *deviceMux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -28,6 +31,9 @@ func (m *deviceMux) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNotFound)
 }
 func (m *deviceMux) Close() error {
+	if m.stop != nil {
+		m.stop()
+	}
 	var err error
 	for _, h := range m.routes {
 		if c, ok := h.(io.Closer); ok {
@@ -40,7 +46,7 @@ func (m *deviceMux) Close() error {
 type binder func(context.Context, *deviceMux, *devices.Service, devices.Effect) error
 
 func openDeviceTLS(adapters ...binder) featureGateway {
-	return func(ctx context.Context, c config.Config, rt access.Runtime, master []byte) (net.Listener, http.Handler, error) {
+	return func(ctx context.Context, c config.Config, rt access.Runtime, master []byte, options ...brokerOptions) (net.Listener, http.Handler, error) {
 		identities, err := deviceService(ctx, rt, master)
 		if err != nil {
 			return nil, nil, err
@@ -49,14 +55,25 @@ func openDeviceTLS(adapters ...binder) featureGateway {
 		if err != nil {
 			return nil, nil, err
 		}
-		ln, err := tlsport.Listen(c)
-		if err != nil {
-			return nil, nil, err
+		var ln net.Listener
+		if len(options) == 0 {
+			ln, err = tlsport.Listen(c)
+			if err != nil {
+				return nil, nil, err
+			}
 		}
 		m := &deviceMux{routes: map[string]http.Handler{}}
 		for _, bind := range adapters {
 			if err := bind(ctx, m, identities, effect); err != nil {
-				ln.Close()
+				if ln != nil {
+					ln.Close()
+				}
+				m.Close()
+				return nil, nil, err
+			}
+		}
+		if len(options) > 0 {
+			if _, err := manageDeviceTLS(ctx, c, rt, master, m, options[0]); err != nil {
 				m.Close()
 				return nil, nil, err
 			}

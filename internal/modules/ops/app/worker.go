@@ -104,7 +104,7 @@ func (s *Service) perform(ctx context.Context, j work.Job, r run, i int) (api.Op
 	started := time.Now()
 	call, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
-	out, err := s.Invoke(call, Call{Actor: r.Frozen.Actor, Target: r.Frozen.Hosts[i], Definition: r.Frozen.Change.Definition, Before: r.Frozen.Targets[i].Before}, guard)
+	out, err := s.Invoke(call, Call{RunID: r.Summary.ID, RestoreDigest: r.Frozen.Targets[i].RestoreDigest, Actor: r.Frozen.Actor, Target: r.Frozen.Hosts[i], Definition: r.Frozen.Change.Definition, Before: r.Frozen.Targets[i].Before, Policy: r.Frozen.Policies[r.Frozen.Hosts[i].Binding.NodeID]}, guard)
 	result.DurationMs = max(1, time.Since(started).Milliseconds())
 	switch {
 	case preflight.Code(err) != "":
@@ -124,6 +124,7 @@ func (s *Service) perform(ctx context.Context, j work.Job, r run, i int) (api.Op
 		result.Status, result.Exit = out.Status, out.Exit
 		if kind := r.Frozen.Change.Definition.Kind; kind == "read" || kind == "write" {
 			result.After, result.Changed = out.After, out.Changed
+			result.Backup = kind == "write" && out.Status == "success" && out.Backup && out.Changed && r.Frozen.Change.Definition.RestoreRun == ""
 		}
 		result.Retryable = out.Status == "failed" && out.Exit == 75 && out.Retryable
 		result.Output = domain.SafeOutput(out.Output)

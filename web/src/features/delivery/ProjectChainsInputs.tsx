@@ -6,51 +6,79 @@ import { productLabel } from '../../api/productPorts'
 import { useQuery } from '../../patterns/useQuery'
 import { useAction } from '../../patterns/useAction'
 import { checkoutFailure } from './Capacity'
+import { RepositoryCheckout } from './RepositoryCheckout'
+import { ArtifactSummary } from './ProjectChainsAttempt'
 import s from '../../patterns/Fields.module.css'
 
 type Props = {
   client: Client; projectId: string; port: GraphPort; value?: string
-  change: (v?: string) => void; busy: boolean
+  change: (v?: string) => void; busy: boolean; executable?: boolean
 }
 
-export function ProjectChainsInputs({ client, projectId, port, value, change, busy }: Props) {
+export function ProjectChainsInputs({ client, projectId, port, value, change, busy, executable }: Props) {
   const repo = port.kind === 'repository'
   const [offset, move] = useState(0)
+  const [search, find] = useState('')
   const source = useQuery(client, 'repositories', { id: projectId }, repo)
-  const artifacts = useQuery(client, 'deliveryArtifacts', { projectId, offset }, !repo)
+  const exact = /^[A-Z2-7]{26}$/.test(search.trim()) ? search.trim() : ''
+  const checkout = repo && !!source.data?.canCheckout && !!source.data.set.items.length
+  const history = useQuery(client, 'repoHistory', { projectId, id: exact, offset: exact ? 0 : offset, forRun: true }, checkout)
+  const locks = history.data?.items ?? []
+  const found = locks.find(v => v.id === value)
+  const pinned = useQuery(client, 'repoHistory', { projectId, id: value, offset: 0, forRun: true }, checkout && !!value && !!history.data && !found)
+  const selection = found ?? pinned.data?.items.find(v => v.id === value)
+  const artifacts = useQuery(client, 'deliveryArtifacts', exact ? { projectId, offset: 0, id: exact } : { projectId, offset }, !repo)
+  const items = artifacts.data?.items ?? []
+  const local = items.find(v => v.id === value)
+  const remote = useQuery(client, 'deliveryArtifacts', { projectId, offset: 0, id: value },
+    !repo && !!value && !!artifacts.data && !local)
+  const selected = local ?? remote.data?.items.find(v => v.id === value && v.projectId === projectId)
   const action = useAction()
   const latest = useRef(change)
   useEffect(() => {
     latest.current = change
     return () => { latest.current = () => {} }
   }, [change])
-  const options = repo ? source.data?.locks.filter(v => v.revision === source.data?.set.revision).map(v => ({
-    value: v.id, label: v.pins.map(p => p.alias + ' · ' + p.ref + '@' + p.commit.slice(0, 8)).join('，') + ' · ' + new Date(v.createdAt).toLocaleString(),
-  })) : artifacts.data?.items.map(v => ({ value: v.id, label: productLabel(v.product) + ' · ' + new Date(v.createdAt).toLocaleString() + ' · ' + v.id }))
-  const error = action.error || source.error || artifacts.error
-  const refresh = repo ? source.reload : artifacts.reload
+  const options = repo ? (selection && !found ? [selection, ...locks] : locks).map(v => ({
+    value: v.id, label: v.pins.map(p => p.alias + ' · ' + p.ref + '@' + p.commit.slice(0, 8)).join('，') + ' · ' + new Date(v.createdAt).toLocaleString() + ' · ' + v.id,
+  })) : (selected && !local ? [selected, ...items] : items).filter(v => !executable || v.executable && v.product.kind === 'file').map(v => ({
+    value: v.id, label: [productLabel(v.product), v.platform, 'v' + v.version, new Date(v.createdAt).toLocaleString(),
+      ...(v.pins ?? []).map(p => p.ref + '@' + p.commit.slice(0, 8)), v.id].join(' · '),
+  }))
+  const error = action.error || source.error || history.error || pinned.error || artifacts.error || remote.error
+  const refresh = repo ? () => { source.reload(); history.reload(); pinned.reload() } : () => { artifacts.reload(); remote.reload() }
+  const locked = (id: string) => { latest.current(id); move(0); find(''); history.reload(); pinned.reload() }
   const disabled = busy || action.busy
   return <>
-    <Select aria-label={'选择' + (repo ? '仓库提交' : '部署产物') + ' ' + port.name} showSearch={{ optionFilterProp: 'label' }}
-      placeholder={repo ? '选择已锁定提交或拉取当前版本' : '选择当前项目的历史产物'} loading={!options && !error}
+    <Select aria-label={'选择' + (repo ? '仓库提交' : '部署产物') + ' ' + port.name}
+      showSearch={{ optionFilterProp: 'label', onSearch: find }} onOpenChange={open => { if (!open) find('') }}
+      placeholder={repo ? '选择已锁定提交或拉取当前版本' : '按名称、平台、提交搜索，或粘贴完整产物编号'}
+      loading={!(repo ? checkout ? history.data : source.data : artifacts.data) && !error}
       value={value} options={options ?? []} allowClear onChange={change} disabled={disabled} />
+    <span className={s.muted}>{repo ? '仅列出本人当前项目版本的锁定记录。' : executable && '仅显示可执行文件。'}搜索当前批次，输入完整编号可跨批次查找。</span>
+    {selection?.pins.map(v => <span key={v.alias} className={s.code}>{v.alias} · {v.ref} · {v.commit}</span>)}
+    {pinned.data && !selection && <Alert type="warning" title="该锁定版本已失效或不属于当前操作人，请重新选择。" />}
+    {selected && <ArtifactSummary artifact={selected} />}
+    {selected && executable && (!selected.executable || selected.product.kind !== 'file') &&
+      <Alert type="warning" title="该产物无法构建镜像，请改选可执行文件。" />}
+    {remote.data && !selected && <Alert type="warning" title="指定产物不存在或已清理，请重新选择。" />}
     {error && <Alert type="error" title={error} />}
     <div className={s.actions}>
       {repo && source.data?.canCheckout && !!source.data.set.items.length && <Button loading={action.busy} disabled={busy}
         onClick={() => void action.run(async () => {
           const revision = source.data!.set.revision
-          change()
           const lock = await client.call('repoLock', { projectId, revision }).catch(checkoutFailure)
-          latest.current(lock.id)
-          refresh()
+          locked(lock.id)
         })}>拉取并选择最新提交</Button>}
       {repo && source.data && !source.data.set.items.length &&
         <a href={'/console/projects?tab=delivery&project=' + encodeURIComponent(projectId) + '&panel=repos'} target="_blank" rel="noopener noreferrer">登记仓库</a>}
-      {!repo && (!!offset || artifacts.data?.more) && <>
-        <Button size="small" disabled={disabled || !offset} onClick={() => { move(offset - 50); change() }}>上一批</Button>
-        <Button size="small" disabled={disabled || !artifacts.data?.more} onClick={() => { move(offset + 50); change() }}>下一批</Button>
+      {!exact && (!!offset || (repo ? history.data?.more : artifacts.data?.more)) && <>
+        <Button size="small" disabled={disabled || !offset} onClick={() => move(offset - 50)}>上一批</Button>
+        <span>第 {1 + offset / 50} 批</span>
+        <Button size="small" disabled={disabled || !(repo ? history.data?.more : artifacts.data?.more)} onClick={() => move(offset + 50)}>下一批</Button>
       </>}
       <Button size="small" onClick={refresh} disabled={disabled}>刷新版本</Button>
     </div>
+    {checkout && source.data && <RepositoryCheckout key={source.data.set.revision} client={client} page={source.data} busy={disabled} locked={locked} />}
   </>
 }

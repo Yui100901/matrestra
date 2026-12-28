@@ -8,20 +8,15 @@ import (
 	"time"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/actions/contract"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 	"github.com/Yui100901/matrestra/protocol/device"
 )
 
 // Open establishes an authenticated transport only. It has no access to the
 // payload. Once Send has been called a transport error is always ambiguous.
-type Gateway interface {
-	Allowed(api.NodeEndpoint) bool
-	Open(context.Context, api.NodeEndpoint) (Connection, error)
-}
-type Connection interface {
-	Send(context.Context, device.Command) bool
-	Close() error
-}
+type Gateway = contract.Gateway
+type Connection = contract.Connection
 
 func (s *Service) pushJob(ctx context.Context, tx *sql.Tx, o operation, at time.Time) (string, error) {
 	return s.Bus.Enqueue(ctx, tx, o.trace(), work.Spec{Module: "actions", Kind: "push", Recovery: work.Retry}, at)
@@ -78,6 +73,7 @@ func (s *Service) push(ctx context.Context, job work.Job) (work.Command, error) 
 	// Check before opening the pinned gateway, then again immediately before
 	// persisting the send intent. Both transactions require the live lease.
 	var endpoint *api.NodeEndpoint
+	var transport Gateway
 	err := s.Bus.Admit(ctx, job, func(ctx context.Context, tx *sql.Tx) error {
 		o, err := s.pending(ctx, tx, job)
 		if err != nil || o == nil {
@@ -90,12 +86,24 @@ func (s *Service) push(ctx context.Context, job work.Job) (work.Command, error) 
 			return err
 		}
 		endpoint = o.Plan.Endpoint
+		if endpoint == nil {
+			return nil
+		}
+		var revision int64
+		transport, revision, err = s.route(ctx, tx, job.Space, *endpoint, true)
+		if err != nil && !errors.Is(err, ErrRoute) {
+			return err
+		}
+		if transport == nil || revision != o.Plan.GatewayRevision {
+			endpoint = nil
+			return s.stop(ctx, tx, *o, "blocked", "route")
+		}
 		return nil
 	})
 	if err != nil || endpoint == nil {
 		return nil, err
 	}
-	conn, err := s.Gateway.Open(ctx, *endpoint)
+	conn, err := transport.Open(ctx, *endpoint)
 	if err != nil {
 		return s.notSent(job), nil
 	}

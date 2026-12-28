@@ -46,6 +46,7 @@ func (s *Service) planStep(ctx context.Context, tx *sql.Tx, t contract.Task, kin
 	switch kind {
 	case "build":
 		id := args["artifact"]
+		o.ArtifactID = id
 		if s.Graph.GuardArtifact(ctx, tx, t, id) != nil {
 			return d, access.ErrDenied
 		}
@@ -112,7 +113,7 @@ func (s *Service) stepGuard(t contract.Task, o operation) Guard {
 		if err = owns(ctx, tx, live); err != nil {
 			return err
 		}
-		if _, err = s.authorized(ctx, tx, live, true); err != nil {
+		if _, err = s.authorized(ctx, tx, live); err != nil {
 			return err
 		}
 		if o.Kind == "build" {

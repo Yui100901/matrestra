@@ -3,11 +3,13 @@ package httpx
 import (
 	"context"
 	"errors"
+	"log"
 	"net/http"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/remote/preflight"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 )
 
 func Reply(w http.ResponseWriter, result any, err error) {
@@ -28,6 +30,9 @@ func Reply(w http.ResponseWriter, result any, err error) {
 		Fail(w, 409, "last_administrator")
 	case errors.Is(err, access.ErrLimit):
 		Fail(w, 429, "retry_later")
+	case store.IsBusy(err):
+		log.Printf("request=%q status=503 reason=storage_busy", w.Header().Get(RequestID))
+		Fail(w, http.StatusServiceUnavailable, "storage_busy")
 	case preflight.Code(err) != "":
 		Fail(w, http.StatusUnprocessableEntity, preflight.Code(err))
 	default:

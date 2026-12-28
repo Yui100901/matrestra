@@ -32,7 +32,7 @@ export default function Directory({ items, watch, edit, client, account }: Props
   const term = keyword.trim().toLowerCase()
   const kinds = [...new Set(items.map(v => v.kind))]
   const service = kind === 'service'
-  const host = kind === 'file' || kind === 'journal'
+  const host = kind === 'file' || kind === 'journal' || kind === 'container' && items.some(v=>v.kind==='container' && v.target.startsWith('server.'))
   const services = useQuery(client, 'serviceList', undefined, service && has(account, 'services.read'))
   const hosts = useQuery(client, 'nodeList', undefined, host && has(account, 'nodes.read'))
   const resources = service ? services.data?.items : hosts.data?.filter(v => v.kind === 'server' && !v.retired)
@@ -70,7 +70,7 @@ export default function Directory({ items, watch, edit, client, account }: Props
       {!!resources?.length && <div className={s.field}>{service ? '服务' : '服务器'}
         <Select aria-label={service ? '定位服务' : '定位服务器'} allowClear placeholder="查找已登记目标"
           value={resources.find(r => r.id === keyword)?.id} showSearch={{ optionFilterProp: 'label' }}
-          options={resources.filter(r => items.some(v => v.kind === kind && v.target === r.id))
+          options={resources.filter(r => items.some(v => v.kind === kind && v.target === (kind === 'container' ? 'server.' : '') + r.id))
             .map(r => ({ label: r.name + ' · ' + r.id.slice(-8), value: r.id }))}
           onChange={value => { search(value ?? ''); move(0) }} />
       </div>}

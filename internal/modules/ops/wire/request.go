@@ -3,6 +3,9 @@
 package wire
 
 type Request struct {
+	BackupRun                                     string `json:",omitempty"`
+	RestoreRun                                    string `json:",omitempty"`
+	RestoreDigest                                 string `json:",omitempty"`
 	Kind, Root, Path, Content, Expected, Baseline string
 	Check                                         bool
 	Args                                          []string

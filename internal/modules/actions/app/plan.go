@@ -3,6 +3,7 @@ package app
 
 import (
 	"context"
+	"crypto/cipher"
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
@@ -32,12 +33,13 @@ var (
 type Service struct {
 	Reading func(context.Context, *sql.Tx, string, string, string) (*api.Reading, error)
 	access.Runtime
-	Inventory func(context.Context, *sql.Tx, string) ([]api.Node, error)
-	Resolve   func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
-	Identity  func(context.Context, *sql.Tx, string, string) (identity.Record, error)
-	Values    func([]api.FieldSpec, []byte) bool
-	License   func(context.Context, *sql.Tx, identity.Subject, string) (string, error)
-	Gateway   Gateway
+	Inventory  func(context.Context, *sql.Tx, string) ([]api.Node, error)
+	Resolve    func(context.Context, *sql.Tx, string, string) (api.NodeDetail, error)
+	Identity   func(context.Context, *sql.Tx, string, string) (identity.Record, error)
+	Values     func([]api.FieldSpec, []byte) bool
+	License    func(context.Context, *sql.Tx, identity.Subject, string) (string, error)
+	Gateway    Gateway
+	gatewayBox cipher.AEAD
 	// Optional trusted providers recheck their own authorization at send time.
 	CheckReservation func(context.Context, *sql.Tx, string, string, contract.Origin) error
 	CheckOrigin      func(context.Context, *sql.Tx, contract.Dispatch) error
@@ -187,8 +189,12 @@ func (s *Service) prepare(ctx context.Context, tx *sql.Tx, a access.Subject, gra
 				break
 			}
 		}
-		if p.Endpoint == nil || s.Gateway == nil || !s.Gateway.Allowed(*p.Endpoint) {
+		if p.Endpoint == nil {
 			return p, ErrRoute
+		}
+		_, p.GatewayRevision, err = s.route(ctx, tx, a.Space, *p.Endpoint, false)
+		if err != nil {
+			return p, err
 		}
 	}
 	if p.View.Licensed {
@@ -353,8 +359,13 @@ func (s *Service) Nodes(ctx context.Context) ([]api.ActionNode, error) {
 				}
 			}
 			for _, e := range n.Endpoints {
-				if d.Channel != "https" || e.Transport != "https" || s.Gateway == nil || !s.Gateway.Allowed(e) {
+				if d.Channel != "https" || e.Transport != "https" {
 					continue
+				}
+				if _, _, err = s.route(ctx, tx, a.Space, e, false); errors.Is(err, ErrRoute) {
+					continue
+				} else if err != nil {
+					return err
 				}
 				route := api.ActionRoute{ID: e.ID, Label: e.Label, Actions: []string{}}
 				for _, cap := range e.Capabilities {

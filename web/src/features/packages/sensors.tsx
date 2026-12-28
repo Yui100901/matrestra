@@ -18,6 +18,7 @@ export const telemetry: Entry[] = [
 export const actions: Entry[] = [
   { id: 'actions', nodeTarget: ['actions.read'], label: '设备动作', icon: <SendOutlined />, permission: 'actions.read',
     keywords: actionWords,
+    GatewaySettings: lazy(() => import('../actions/GatewaySettings')),
     Page: lazy(() => import('../actions/Actions')), Overview: lazy(() => import('../actions/Overview')) },
 ]
 export const sensors: Entry[] = [...connected, ...telemetry, ...actions]

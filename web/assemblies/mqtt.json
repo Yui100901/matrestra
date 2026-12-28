@@ -45,7 +45,8 @@
     "migrations": [
       "001_nodes.sql",
       "002_groups.sql",
-      "003_imports.sql"
+      "003_imports.sql",
+      "004_servers.sql"
     ],
     "page": {
       "title": "节点与类型",
@@ -59,7 +60,8 @@
       "002_challenges.sql",
       "003_denials.sql",
       "004_channels.sql",
-      "005_delivery.sql"
+      "005_delivery.sql",
+      "006_device_tls.sql"
     ],
     "page": {
       "title": "设备接入",
@@ -70,7 +72,8 @@
     "id": "actions",
     "migrations": [
       "001_actions.sql",
-      "002_reading.sql"
+      "002_reading.sql",
+      "003_gateways.sql"
     ],
     "page": {
       "title": "设备动作",
@@ -102,7 +105,9 @@
   },
   {
     "id": "mqtt",
-    "migrations": [],
+    "migrations": [
+      "001_broker.sql"
+    ],
     "page": {
       "title": "MQTT 5 设备通道",
       "path": "/console/devices"

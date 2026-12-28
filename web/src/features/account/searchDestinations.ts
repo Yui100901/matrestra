@@ -5,7 +5,7 @@ import type { Destination } from '../../patterns/Navigation'
 type Source = { label: string; page: string; field: string; parent?: string; catalog?: boolean }
 const sources: Record<string, Source> = {
   node: { label: '节点', page: 'nodes', field: 'node', catalog: true },
-  server: { label: '服务器', page: 'nodes', field: 'node', catalog: true },
+  server: { label: '服务器', page: 'servers', field: 'server', catalog: true },
   group: { label: '节点分组', page: 'node-groups', field: 'group' },
   device: { label: '设备', page: 'devices', field: 'node' },
   project: { label: '项目', page: 'projects', field: 'project' },

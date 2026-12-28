@@ -24,7 +24,7 @@ type Providers struct {
 	Summaries     func(context.Context, *sql.Tx, string, []string, access.Filter) (map[string]api.Resource, error)
 	Link, Unlink  func(context.Context, *sql.Tx, catalog.Link) error
 	Facts         func(context.Context, *sql.Tx, string, api.Resource) (contract.Facts, error)
-	Scenes        func(context.Context, *sql.Tx, string, []string) ([]api.Scope, error)
+	Scenes        func(context.Context, *sql.Tx, string, []string) ([]contract.SceneUse, error)
 	ProjectScenes func(context.Context, *sql.Tx, string, string) ([]contract.SceneUse, error)
 }
 

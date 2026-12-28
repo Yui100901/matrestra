@@ -1,0 +1,258 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { fragment } from '../src/features/delivery/templates.ts'
+import { deliveryInput, fromEntry, projectPlan, resolvedDelivery, resourceSelections } from '../src/features/engine/projectPlan.ts'
+import { append, addition, delay } from '../src/features/engine/model.ts'
+import { asTemplate, duplicateNode, extract } from '../src/features/engine/fragments.ts'
+import { compatibleVariables, pinVariables, runVariables } from '../src/features/engine/variables.ts'
+import { dockerInputs, imageFromArtifact, imagePlan, withImage } from '../src/features/engine/dockerSteps.ts'
+import { batches, candidates, firstRelease, preferredProduct, runtimeChoices } from '../src/features/delivery/ProjectChainsBatches.ts'
+import { matchingRuns, runEvidence, stepReason } from '../src/features/engine/runEvidence.ts'
+import { deliveryPanel } from '../src/features/projects/projectSections.ts'
+import { chainList, initialFilter } from '../src/features/delivery/ProjectChainList.ts'
+
+test('project chains search revisions and latest activities without mutating source order', () => {
+  const a = { id: 'a', name: 'API', latest: 1, revision: 3, publishedRevision: 2, recent: { id: 'RunA', startedAt: 10, status: 'partial' } }
+  const b = { id: 'b', name: '清单', latest: 0, revision: 2 }
+  const c = { id: 'c', name: 'web', latest: 1, revision: 1, publishedRevision: 1, recent: { id: 'RunC', startedAt: 20, status: 'success' } }
+  const all = [a, b, c]
+  assert.deepEqual(chainList(all, { ...initialFilter, search: 'runa', state: 'failed' }), [a])
+  assert.deepEqual(chainList(all, { ...initialFilter, state: 'unpublished' }), [a])
+  assert.deepEqual(chainList(all, { ...initialFilter, state: 'draft' }), [b])
+  assert.deepEqual(chainList(all, { ...initialFilter, order: 'recent' }), [c, a, b])
+  assert.deepEqual(all, [a, b, c])
+})
+
+const chain = fragment({ recipe: 'BUILD_DISTRIBUTE', profile: 'compile@3', target: 'service@5', repository: true, product: 'product_web_id' })
+const target = { id: 'service', revision: 5, stage: 'production', machine: { target: 'server-b' } }
+const profile = { id: 'compile', revision: 3, machine: { target: 'server-a' }, products: [{ name: 'web' }] }
+const resources = { profiles: [profile], targets: [target], canBuild: true, canDeploy: false, canExecute: true }
+
+test('service output preference respects named order, explicit overrides and missing matches', () => {
+  const options = [{ value: 'product_web_id' }, { value: 'product_web2_id' }]
+  assert.equal(preferredProduct(options, ['web2', 'web']), 'product_web2_id')
+  assert.equal(preferredProduct(options, ['web2'], 'product_web_id'), 'product_web_id')
+  assert.equal(preferredProduct(options, ['web2'], ''), '')
+  assert.equal(preferredProduct(options.slice(0,1), ['web2']), '')
+  assert.equal(preferredProduct(options.slice(0,1), []), 'product_web_id')
+})
+
+test('first release shares pins but isolates build, build-and-deploy and historical deployment', () => {
+  const graph = firstRelease({ profile: 'compile@3', target: 'service@5', product: 'product_web_id', repository: true }, [], 1)
+  const entries = graph.nodes.filter(n => n.type === 'engine.start')
+  assert.deepEqual(entries.map(v => v.label), ['构建并部署', '仅构建', '部署已有产物'])
+  assert.equal(new Set(graph.nodes.map(n => n.id)).size, graph.nodes.length)
+  assert.deepEqual(entries.map(v => fromEntry(graph, v.id).map(n => n.type)), [
+    ['engine.start', 'delivery.shell', 'delivery.deploy', 'engine.end'],
+    ['engine.start', 'delivery.shell', 'engine.end'],
+    ['engine.start', 'delivery.deploy', 'engine.end'],
+  ])
+  const selected = runtimeChoices(graph, true, true)
+  for (const entry of selected.nodes.filter(n => n.type === 'engine.start')) {
+    const available = fromEntry(selected, entry.id)
+    const ids = new Set(available.map(n => n.id))
+    const plan = projectPlan(resolvedDelivery(available, entry, []), resources)
+    assert.ok(plan.every(row => row.issue === ''))
+    for (const node of available) for (const input of node.inputs ?? []) {
+      if (input.from) assert.ok(ids.has(input.from))
+    }
+  }
+})
+
+test('run preview resolves manual target and profile references and catches stale revisions', () => {
+  const manual = runtimeChoices(chain, true, true)
+  assert.equal(deliveryInput(manual.nodes, 'start', 'target'), 'target')
+  assert.equal(deliveryInput(manual.nodes, 'start', 'profile'), 'profile')
+  const values = [{ name: 'target', value: 'service@2' }, { name: 'profile', value: 'compile@1' }]
+  const resolved = resolvedDelivery(manual.nodes, manual.nodes[0], values)
+  assert.ok(projectPlan(resolved, resources).every(v => /修订/.test(v.issue)))
+  assert.ok(projectPlan(chain.nodes, resources).every(v => !v.issue))
+})
+
+test('image rebuild links select one existing artifact without mixing detail pages', () => {
+  const id = 'A'.repeat(26)
+  const parse = extra => deliveryPanel(new URLSearchParams('panel=chains&artifact=' + id + extra))
+  assert.equal(parse('&recipe=BUILD_IMAGE'), 'chains')
+  assert.equal(parse(''), '')
+  assert.equal(parse('&recipe=BUILD_IMAGE&deployment=' + id), '')
+  assert.equal(parse('&recipe=BUILD_IMAGE&artifact=' + id), '')
+  assert.equal(parse('&recipe=BUILD_IMAGE&recipe=BUILD_IMAGE'), '')
+  assert.equal(deliveryPanel(new URLSearchParams({artifact: id})), 'artifacts')
+})
+
+test('run filters combine status, entry and version, export allows only evidence fields', () => {
+  const run = { id: 'run', entry: 'Build', status: 'success', version: 2, actor: 'private', inputs: ['private'] }
+  const history = [run, { ...run, version: 1 }, { ...run, status: 'failed' }]
+  assert.deepEqual(matchingRuns(history, ' bUilD ', 'success', 2), [run])
+  const json = runEvidence({ run, steps: [{ node: 'task', outputs: ['private'] }],
+    attempts: [{ operation: 'operation-id', logs: ['private'] }] })
+  assert.equal(json.attempts[0].operation, 'operation-id')
+  assert.doesNotMatch(JSON.stringify(json), /private|inputs|outputs|logs|actor/)
+  assert.match(stepReason('call_rejected', 1), /子流未启动/)
+  assert.match(stepReason('retry_exit_75', 2), /第 2 次/)
+})
+
+test('resource review checks the effective inputs once per artifact and distinguishes runtime outputs', () => {
+  const { nodes } = imageFromArtifact('project', { targetId: 'docker', revision: 2, platform: 'linux/amd64' })
+  const [entry] = nodes
+  entry.parameters[0].default = 'old'
+  nodes.push({ id: 'fixed', type: 'delivery.deploy', inputs: [{ name: 'artifact', value: 'fresh' }] })
+  assert.deepEqual(resourceSelections(nodes, entry, []).map(v => v.id), ['old', 'fresh'])
+  const [item, extra] = resourceSelections(nodes, entry, [{ name: 'artifact', value: 'fresh' }])
+  assert.equal(extra, undefined)
+  assert.equal(item.executable, true)
+  assert.deepEqual(item.platforms, ['linux/amd64'])
+  assert.deepEqual(item.labels, ['可执行产物', 'image', 'fixed'])
+  assert.deepEqual(resourceSelections(chain.nodes, chain.nodes[0], []), [])
+})
+
+test('project execution reviews only the selected entry and every reachable branch', () => {
+  const both = append(chain, chain)
+  const selected = fromEntry(both, 'start')
+  assert.deepEqual(selected, chain.nodes)
+  assert.equal(projectPlan(selected, resources).length, 2)
+  const branched = { ...both, edges: [...both.edges, { from: 'start', to: both.nodes[5].id, when: 'false' }] }
+  assert.equal(projectPlan(fromEntry(branched, 'start'), resources).length, 4)
+})
+
+test('build and deploy use a named output on the same or different servers', () => {
+  const [build, deploy] = projectPlan(chain.nodes, resources)
+  assert.equal(build.profile, profile)
+  assert.equal(build.issue, '')
+  assert.equal(deploy.target, target)
+  assert.equal(deploy.issue, '')
+  assert.equal(deploy.product, 'web')
+  assert.equal(deploy.transfer, '跨机部署')
+  assert.equal(projectPlan(chain.nodes, { ...resources, targets: [{ ...target, machine: profile.machine }] })[1].transfer, '同机部署')
+})
+
+test('a changed revision or missing project permission is never silently accepted', () => {
+  const issue = extra => projectPlan(chain.nodes, { ...resources, ...extra }).map(v => v.issue)
+  assert.match(issue({ profiles: [{ ...profile, revision: 4 }] })[0], /修订/)
+  assert.match(issue({ targets: [{ ...target, revision: 6 }] })[1], /修订/)
+  assert.match(issue({ profiles: [{ ...profile, products: [] }] })[1], /产物/)
+  assert.match(issue({ canBuild: false })[0], /构建权限/)
+  assert.match(issue({ canExecute: false, canDeploy: true })[1], /生产执行权限/)
+  assert.match(issue({ targets: [{ ...target, stage: 'test' }] })[1], /测试部署权限/)
+})
+
+test('copying an entry or a project preset keeps activation and revisions isolated', () => {
+  const original = addition()
+  original.nodes[0].sources = ['MANUAL', 'CRON']
+  const template = asTemplate(original)
+  const copy = duplicateNode(original, original.nodes[0])
+  assert.deepEqual(template.nodes[0].sources, [])
+  assert.deepEqual(copy.draft.nodes.at(-1).sources, [])
+  assert.deepEqual(original.nodes[0].sources, ['MANUAL', 'CRON'])
+  assert.equal(copy.draft.nodes.length, original.nodes.length + 1)
+  assert.notEqual(copy.id, original.nodes[0].id)
+  assert.deepEqual(copy.draft.edges, original.edges)
+})
+
+test('extract a continuous selection with typed inputs and named outputs intact', () => {
+  const original = addition()
+  const catalog = [{ type: 'engine.add', version: 1, outputs: [{ name: 'value', kind: 'number', required: true }] }]
+  const { draft, error } = extract(original, ['plus'], catalog)
+  assert.equal(error, '')
+  assert.deepEqual(draft.nodes[0].parameters, original.nodes[0].parameters)
+  assert.deepEqual(draft.nodes[0].sources, ['MANUAL', 'FLOW_CALL'])
+  assert.equal(draft.nodes[1].inputs[0].from, draft.nodes[0].id)
+  assert.equal(draft.nodes[2].outputs[0].kind, 'number')
+  assert.equal(draft.nodes[2].inputs[0].from, 'plus')
+  assert.equal(original.nodes[1].inputs[0].from, 'start')
+  const split = append(delay(), delay())
+  assert.match(extract(split, ['delay', split.nodes[4].id], []).error, /连续/)
+  assert.match(extract(original, ['plus'], []).error, /无法解析/)
+})
+
+test('extracting deployment promotes the selected build product to a subflow input', () => {
+  const catalog = [{ type: 'delivery.deploy', version: 1, outputs: [{ name: 'deployment', kind: 'text' }] }]
+  const { draft } = extract(chain, ['deploy'], catalog)
+  const input = draft.nodes[0].parameters[0]
+  assert.equal(input.name, 'product_web_id')
+  assert.equal(input.kind, 'artifact')
+  assert.equal(draft.nodes[1].inputs[0].from, draft.nodes[0].id)
+})
+
+test('variable sets pin revisions only and cannot overwrite fixed or restricted inputs on a run', () => {
+  const ports = [
+    { name: 'PORT', kind: 'number', default: '80' },
+    { name: 'DEBUG', kind: 'boolean', setting: { id: 'debug', version: 2 } },
+    { name: 'BRANCH', kind: 'text', overrides: ['API'] },
+  ]
+  const settings = [
+    { name: 'PORT', kind: 'number', value: '8080', id: 'port', version: 4 },
+    { name: 'DEBUG', kind: 'boolean', value: 'true', id: 'debug', version: 3 },
+    { name: 'BRANCH', kind: 'text', value: 'dev', id: 'branch', version: 1 },
+    { name: 'REGION', kind: 'text', value: 'east', id: 'region', version: 1 },
+    { name: 'PASSWORD', kind: 'text', value: 'bad', id: 'hidden', version: 1 },
+  ]
+  const pinned = pinVariables(ports, compatibleVariables(settings, ports, true))
+  assert.equal(pinned.length, 4)
+  assert.equal(pinned[0].default, undefined)
+  assert.equal(pinned[1].setting.version, 3)
+  assert.equal(pinned[2].overrides, undefined)
+  assert.equal(JSON.stringify(pinned).includes('8080'), false)
+  assert.deepEqual(runVariables([], compatibleVariables(settings, ports, false)), [{ name: 'PORT', value: '8080' }])
+})
+
+test('executable artifacts feed Docker builds and never select a directory by accident', () => {
+  const server = { projectId: 'project', targetId: 'server.direct', revision: 3, platform: 'linux/amd64' }
+  const project = { id: server.projectId, docker: [server], profiles: [{ ...profile, products: [
+    { name: 'web', kind: 'directory' }, { name: 'app', kind: 'file' },
+  ] }] }
+  const base = fragment({ recipe: 'BUILD_ONLY', profile: 'compile@3', product: 'product_app_id' })
+  const image = withImage(base, project.id, 'product_app_id', server)
+  const step = image.nodes[2]
+  assert.equal(step.type, 'containers.build')
+  assert.deepEqual(step.inputs, dockerInputs(step.type, project, base.nodes[1]))
+  assert.equal(step.inputs.find(i => i.name === 'artifact').port, 'product_app_id')
+  assert.equal(image.nodes.at(-1).inputs.at(-1).from, 'image')
+  assert.equal(imagePlan(image.nodes, project)[0].issue, '')
+  assert.match(imagePlan(image.nodes, { ...project, docker: [{ ...server, revision: 4 }] })[0].issue, /版本/)
+  const destination = { ...server, targetId: 'other' }
+  const multiple = { ...project, docker: [server, destination] }
+  for (const type of ['deploy', 'push', 'export']) {
+    const inputs = dockerInputs('containers.' + type, multiple, step)
+    assert.equal(inputs.find(i => i.name === 'target').value, 'server.direct@3')
+    assert.deepEqual(inputs.at(-1), { name: 'image', from: 'image', port: 'image' })
+  }
+  const offline = dockerInputs('containers.import', multiple, { type: 'containers.export', id: 'archive' })
+  assert.equal(offline.some(v => v.name === 'target'), false)
+  assert.equal(offline.at(-1).port, 'package')
+  const remote = dockerInputs('containers.pull', multiple, { type: 'containers.push', id: 'publish' })
+  assert.equal(remote.at(-1).port, 'manifest')
+  const rebuilt = imageFromArtifact(project.id, server)
+  assert.equal(rebuilt.nodes[0].parameters[0].kind, 'artifact')
+  assert.equal(rebuilt.nodes[1].inputs.find(i => i.name === 'artifact').from, rebuilt.nodes[0].id)
+  assert.equal(imagePlan(rebuilt.nodes, project)[0].host, server)
+})
+
+test('server group selection expands only matching project, environment, stage and service instances', () => {
+  const a = { ...target, projectId: 'p', service: 'site', machine: { target: 'a', environment: 'prod' } }
+  const b = { ...a, id: 'b', machine: { target: 'b', environment: 'prod' } }
+  const group = { servers: true, members: [{ id: 'b' }, { id: 'c' }] }
+  const all = [a, b, { ...b, service: 'api' }, { ...b, projectId: 'other' }, { ...b, stage: 'test' },
+    { ...b, machine: { target: 'c', environment: 'other' } }, { ...b, machine: { target: 'd', environment: 'prod' } }]
+  assert.deepEqual(candidates(a, all, group), [b])
+  assert.deepEqual(candidates(a, all, { ...group, retired: true }), [])
+  assert.deepEqual(candidates(a, all, { ...group, servers: false }), [])
+})
+
+test('batch plans keep the build before every wave, join before continuing and never export a branch-local receipt', () => {
+  const hosts = Array.from({ length: 5 }, (_, i) => ({ ...target, name: 'service', id: 'host' + i }))
+  const plan = batches(chain, hosts, 2)
+  const deployments = plan.nodes.filter(n => n.type === 'delivery.deploy')
+  assert.equal(plan.nodes.filter(n => n.type === 'engine.parallel').length, 2)
+  assert.equal(plan.nodes.filter(n => n.type === 'engine.join').length, 2)
+  assert.equal(plan.nodes.filter(n => n.type === 'delivery.shell').length, 1)
+  assert.deepEqual(deployments.map(n => n.inputs.find(i => i.name === 'target').value), hosts.map(t => t.id + '@5'))
+  assert.equal(deployments.every(n => n.inputs.find(i => i.name === 'artifact').from === 'build'), true)
+  assert.deepEqual(plan.nodes.at(-1).outputs.map(p => p.name), ['build'])
+  assert.deepEqual(plan.edges.filter(e => e.from === 'join1'), [{ from: 'join1', to: 'batch2' }])
+  assert.deepEqual(plan.edges.filter(e => e.from === 'join2'), [{ from: 'join2', to: 'deploy5' }])
+  assert.equal(batches(chain, hosts, 1).nodes.some(n => n.type === 'engine.parallel'), false)
+  assert.equal(batches(chain, [target], 1), chain)
+  const history = batches(fragment({ recipe: 'HISTORY_DEPLOY', target: 'old@3' }), hosts, 3)
+  assert.ok(history.nodes.filter(n => n.type === 'delivery.deploy').every(n => n.inputs.find(i => i.name === 'artifact').from === 'start'))
+})

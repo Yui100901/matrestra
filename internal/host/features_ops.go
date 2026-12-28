@@ -28,7 +28,7 @@ func opsService(ctx context.Context, rt access.Runtime, init startup, c opsrunne
 		return nil, err
 	}
 	monitor := &services.Service{Runtime: rt}
-	s := &ops.Service{Runtime: rt, Freeze: remote.Freeze, Resolve: nodes.Resolve, Impact: monitor.Impact, Commands: c.Names(), Catalog: c.Catalog(), Lifecycle: c.Lifecycle, ConfigVersion: c.Version()}
+	s := &ops.Service{Runtime: rt, Freeze: remote.Freeze, Resolve: nodes.Resolve, Impact: monitor.Impact, Commands: c.Names(), Catalog: c.Catalog(), Lifecycle: c.Lifecycle, ConfigVersion: c.Version(), BaseRoot: c.Root}
 	groups := &nodes.Service{Runtime: rt}
 	s.RequireTargets, s.CheckFrozen, s.Candidate = groups.RequireTargets, groups.CheckFrozen, remote.Candidate
 	s.Trusted = remote.TrustedBinding

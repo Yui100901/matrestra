@@ -24,8 +24,23 @@ func worker(b *work.Bus) *work.Worker {
 	w.Handlers[work.Route{Module: "platform", Name: "integrity"}] = func(ctx context.Context, _ work.Job) (work.Command, error) {
 		return nil, b.DB.Check(ctx)
 	}
-	w.OnError = func(err error) { log.Print("background operation failed; check offline work report") }
+	w.OnError = func(err error) { log.Print(workerNotice(err)) }
 	return w
+}
+
+func workerNotice(err error) string {
+	phase := "unknown"
+	var cycle *work.CycleError
+	if errors.As(err, &cycle) {
+		phase = cycle.Phase()
+	}
+	reason := "failed"
+	if store.IsBusy(err) {
+		reason = "storage_busy"
+	} else if errors.Is(err, work.ErrLease) {
+		reason = "lease_lost"
+	}
+	return "worker phase=" + phase + " reason=" + reason
 }
 
 func expireRestored(bundles []module.Bundle) work.Command {

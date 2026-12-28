@@ -145,6 +145,10 @@ func (s *Service) Review(ctx context.Context, in api.NodeReview) (api.Ticket, er
 }
 
 func (s *Service) Save(ctx context.Context, in api.SaveNode) (api.Node, error) {
+	return s.save(ctx, in, nil)
+}
+
+func (s *Service) save(ctx context.Context, in api.SaveNode, profile *api.ServerProfile) (api.Node, error) {
 	var out api.Node
 	err := s.Run(ctx, "nodes.save", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		x, err := s.inspect(ctx, tx, a, in.Change)
@@ -171,6 +175,16 @@ func (s *Service) Save(ctx context.Context, in api.SaveNode) (api.Node, error) {
 		}
 		if err := s.persist(ctx, tx, a.Space, &v); err != nil {
 			return err
+		}
+		if profile != nil {
+			if v.Kind != "server" {
+				return access.ErrInvalid
+			}
+			if !v.Retired {
+				if err := writeServerProfile(ctx, tx, a.Space, v.ID, *profile); err != nil {
+					return err
+				}
+			}
 		}
 		out = v.Node
 		return s.Audit(ctx, tx, a, op, v.ID)

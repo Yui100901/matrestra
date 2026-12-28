@@ -6,6 +6,8 @@ import { profilePin } from './products'
 import { ProjectScope } from './ProjectScope'
 import { Bindings, identifier, PinnedInputs, Ports } from './Ports'
 import { channels, named, remove, replace, specFor, title } from './model'
+import { duplicateNode } from './fragments'
+import CallBinding from './CallBinding'
 import s from '../../patterns/Fields.module.css'
 import c from './Editor.module.css'
 
@@ -29,9 +31,15 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
   const canRepeat = !signal && !start && !end && !branch && !multi && !['engine.join', 'engine.parallel'].includes(n.type)
   const change = (fields: Partial<GraphNode>) => edit(replace(draft, n.id, { ...n, ...fields }))
   const options = draft.nodes.filter(v => v.id !== n.id && v.type !== 'engine.start').map(v => ({ value: v.id, label: title(v, catalog) + ' · ' + v.id }))
+  const destination = draft.nodes.find(v => v.id === to)
+  const incoming = destination?.type === 'engine.end' ? destination.outputs : destination && specFor(destination, catalog)?.inputs
+  const outgoing = start ? n.parameters : outputs
+  const products = project?.profiles.find(p => p.id + '@' + p.revision === profilePin(n))?.products
   const validId = identifier.test(name) && !draft.nodes.some(v => v.id === name)
   const canLink = to && options.some(o => o.value === to) && (!(branch || multi) || when) &&
     !draft.edges.some(e => e.from === n.id && e.to === to && (e.when ?? '') === when)
+  const bindings = spec && !start && <Bindings client={context.client} n={n} nodes={signal ? [] : draft.nodes}
+    catalog={catalog} ports={end ? n.outputs ?? [] : spec.inputs} update={inputs => change({ inputs })} />
   return <div className={c.inspector}>
     <strong>节点属性 · {title(n, catalog)}</strong><span className={s.code}>{n.type} · v{n.version} · {n.id}</span>
     {start && <PinnedInputs client={context.client} nodes={[n]} />}
@@ -44,9 +52,10 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
         <label className={s.field}>节点标识<Input aria-label="节点标识" maxLength={64} value={name} onChange={e => rename(e.target.value)} /></label>
         {name !== n.id && <Button disabled={!validId} onClick={() => { change({ id: name }); choose(name) }}>同步更新标识与引用</Button>}
         {start && <>
-          <label className={s.field}>允许的入口来源<Select aria-label="入口来源" mode="multiple" options={named(channels)} value={n.sources ?? []}
+          <label className={s.field}>允许的入口来源<Select aria-label="入口来源" mode="multiple" showSearch={{ optionFilterProp: 'label' }} options={named(channels)} value={n.sources ?? []}
             placeholder="空选即暂停" onChange={sources => change({ sources })} /></label>
           {!Array.isArray(n.sources) && <Button onClick={() => change({ sources: [] })}>明确暂停此入口</Button>}
+          {project?.renderVariables(n.parameters ?? [], { bind: parameters => change({ parameters }) })}
           <Ports label="入口参数" ports={n.parameters ?? []} set={parameters => change({ parameters })} entry={context} />
         </>}
         {end && <Ports label="命名输出" ports={n.outputs ?? []} set={outputs => change({ outputs })} />}
@@ -60,8 +69,9 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
             const next = repo ? draft : replace(draft, entry.id, { ...entry, parameters: [...params, port] })
             edit(replace(next, n.id, { ...n, inputs: [...(n.inputs ?? []), { name: 'repository', from: entry.id, port: port.name }] }))
           }}>绑定运行时仓库提交</Button>}
-        {!start && <Bindings client={context.client} n={n} nodes={signal ? [] : draft.nodes} catalog={catalog} ports={end ? n.outputs ?? [] : spec.inputs}
-          update={inputs => change({ inputs })} />}
+        {project && n.type === 'engine.call'
+          ? <CallBinding client={context.client} project={project} inputs={n.inputs ?? []} update={inputs => change({ inputs })}>{bindings}</CallBinding>
+          : bindings}
         {canRepeat && <>
           {n.type === 'delivery.shell' && n.version === 1 && <>
             <Checkbox checked={!!n.retryExit75} disabled={!n.retryExit75 && (!!n.continue || (n.repeat ?? 1) > 1)}
@@ -82,6 +92,11 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
           <Button size="small" onClick={() => edit({ ...draft, edges: draft.edges.filter((_, j) => i !== j) })}>断开</Button>
         </div>)}
         <Select aria-label="连接目标" placeholder="选择后续节点" options={options} value={to} onChange={target} />
+        {destination && <div className={s.note}>
+          <div>可用输出 · {[...(outgoing ?? []).map(p => p.name + ' (' + p.kind + ')'), ...(products ?? []).map(p => p.name + ' (artifact)')].join('、') || '无'}</div>
+          <div>目标输入 · {incoming?.map(p => p.name + ' (' + p.kind + ')' + (p.required ? ' 必填' : '')).join('、') || '无'}</div>
+          <span>连线决定先后顺序。数据请在目标节点选择相同类型的上游输出。</span>
+        </div>}
         {multi ? <Input aria-label="分支值" value={when} onChange={e => condition(e.target.value)} placeholder="分支值或 default" /> :
           <Select aria-label="连线条件" placeholder="选择条件" value={branch && !when ? undefined : when} onChange={condition}
             options={branch ? [{ value: 'true', label: '成立' }, { value: 'false', label: '不成立' }] :
@@ -91,6 +106,10 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
           target(undefined); condition('')
         }}>添加连线</Button>
       </>}
+      <Button disabled={draft.nodes.length >= 256} onClick={() => {
+        const copy = duplicateNode(draft, n)
+        edit(copy.draft); choose(copy.id)
+      }}>复制节点</Button>
       <Button danger onClick={() => { edit(remove(draft, n.id)); choose('') }}>删除节点及其连线</Button>
     </>}
   </div>

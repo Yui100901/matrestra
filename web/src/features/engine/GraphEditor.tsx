@@ -16,7 +16,10 @@ import Inspector from './Inspector'
 import { PinnedInputs } from './Ports'
 import Runs from './Runs'
 import PresetSteps from './PresetSteps'
-import { ProjectScope } from './ProjectScope'
+import ProjectTemplates from './ProjectTemplates'
+import { ProjectScope, targetLabel } from './ProjectScope'
+import { projectPlan } from './projectPlan'
+import { hostLabel, imagePlan } from './dockerSteps'
 import { append, arrange, blank, freeId, initial, nodeOf, replace, specFor, templates, title, transition } from './model'
 import s from '../../patterns/Fields.module.css'
 import c from './Editor.module.css'
@@ -26,13 +29,15 @@ function normalized(record: GraphRecord) {
 }
 
 type Review = { plan: GraphPlan; prior?: PublishedGraph; affected: GraphRule[] }
-type Props = { context: Context; initialRecord: GraphRecord; catalog: StepSpec[]; create: boolean; close: () => void }
+type Props = { context: Context; initialRecord: GraphRecord; catalog: StepSpec[]; create: boolean; firstRelease?: boolean; close: () => void }
 
-export default function GraphEditor({ context, initialRecord, catalog, create, close }: Props) {
+export default function GraphEditor({ context, initialRecord, catalog, create, firstRelease, close }: Props) {
   const project = useContext(ProjectScope)
-  const { hasReturn, localReturn, replaceQuery } = useNavigation()
+  const { hasReturn, localReturn, replaceQuery, params } = useNavigation()
+  const requestedStep = project && params.getAll('step').length === 1 ? params.get('step') : undefined
+  const destination = initialRecord.draft.nodes.find(n => n.id === requestedStep)
   function link(id: string) {
-    replaceQuery(q => { q.delete('run'); q.delete('rule'); q.set(project ? 'chain' : 'graph', id) })
+    replaceQuery(q => { q.delete('run'); q.delete('rule'); q.delete('step'); q.set(project ? 'chain' : 'graph', id) })
   }
   const wide = Grid.useBreakpoint().xl
   const directory = !!project || !hasReturn || !initialRecord.id
@@ -44,7 +49,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, c
   const [requestId, renew] = useState(newRequestId)
   const [base, saved] = useState(initialRecord)
   const [h, set] = useState(() => initial(initialRecord))
-  const [selected, choose] = useState('')
+  const [selected, choose] = useState(destination?.id ?? '')
   const sidebar = useRef<HTMLElement>(null)
   useEffect(() => { sidebar.current?.scrollTo(0, 0) }, [selected])
   const [step, select] = useState<string>()
@@ -53,8 +58,10 @@ export default function GraphEditor({ context, initialRecord, catalog, create, c
   const [issues, report] = useState<GraphIssue[]>([])
   const [conflict, stale] = useState<GraphRecord>()
   const [review, preview] = useState<Review>()
+  const operations = project && review ? projectPlan(review.plan.draft.nodes, project) : []
+  const dockerSteps = project && review ? imagePlan(review.plan.draft.nodes, project) : []
   const [runs, activity] = useState(false)
-  const [notice, announce] = useState('')
+  const [notice, announce] = useState(requestedStep ? destination ? '已定位当前草稿中的节点 ' + requestedStep + '，请与实际运行版本核对。' : '当前草稿已找不到对应的历史节点。' : '')
   const { run, busy, error, clear } = useAction()
   const { name, draft } = h.current
   const n = draft.nodes.find(n => n.id === selected)
@@ -68,6 +75,12 @@ export default function GraphEditor({ context, initialRecord, catalog, create, c
   const choices = empty && start ? [start, ...catalog.filter(spec => spec !== start)] : catalog
   const invalid = new Set(issues.map(v => v.node))
   const discard = useDraft(dirty)
+  const requested = useRef(false)
+  useEffect(() => {
+    if (!firstRelease || requested.current || initialRecord.latest) return
+    requested.current = true
+    preflight()
+  }, [firstRelease, initialRecord.latest])
   function change(value: Parameters<typeof transition>[1]) {
     if (busy || !canEdit) return
     set(v => transition(v, value)); report([]); announce(''); clear()
@@ -111,6 +124,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, c
   }
   function preflight() {
     command(async () => {
+      if (draft.nodes.some(n => n.type.startsWith('delivery.') || n.type.startsWith('containers.'))) project?.refresh()
       const checked = await client.call('graphPreview', { id: base.id, revision: base.revision, name, draft })
       report(checked.issues)
       if (!checked.plan) { choose(checked.issues[0]?.node ?? ''); return }
@@ -220,6 +234,8 @@ export default function GraphEditor({ context, initialRecord, catalog, create, c
       </div>
       <section className={c.sidebar} aria-label="步骤与节点属性" ref={sidebar}>
         {canEdit && <PresetSteps draft={draft} selected={n} catalog={catalog} busy={busy} edit={(next, id) => { edit(next, true); choose(id) }} />}
+        {canEdit && project && <ProjectTemplates client={client} project={project} name={name} draft={draft} selected={n} catalog={catalog}
+          busy={busy} create={create} saved={announce} edit={(next, id) => { edit(next, true); choose(id) }} />}
         {canEdit && <div className={c.add}>
           <Select aria-label="步骤目录" showSearch={{ optionFilterProp: 'label' }} value={step} onChange={select}
             placeholder="选择已安装步骤" options={choices.map(v => ({ value: v.type + '@' + v.version, label: v.title + ' · v' + v.version + ' · ' + v.provider }))} />
@@ -227,7 +243,8 @@ export default function GraphEditor({ context, initialRecord, catalog, create, c
         </div>}
         <label className={s.field}>节点导航<Select aria-label="节点导航" value={n?.id} placeholder="选择节点查看属性"
           options={draft.nodes.map(v => ({ label: title(v, catalog) + ' · ' + v.id, value: v.id }))} onChange={choose} /></label>
-        {n ? <Inspector key={n.id} context={context} draft={draft} node={n} catalog={catalog} edit={edit} choose={choose} readOnly={!canEdit || busy} /> :
+        {n ? <Inspector key={n.id} context={context} draft={draft} node={n} catalog={catalog}
+          edit={next => edit(next, next.nodes.length > draft.nodes.length)} choose={choose} readOnly={!canEdit || busy} /> :
           <div className={s.note}>在画布上选择节点，或从节点导航定位，查看端口、参数和连线。</div>}
         {base.id && <div className={s.muted}>执行图标识 <CopyableID value={base.id} label="复制执行图标识" /></div>}
       </section>
@@ -250,6 +267,32 @@ export default function GraphEditor({ context, initialRecord, catalog, create, c
         <Alert type={dirty ? 'warning' : 'info'} showIcon title={dirty ? '请先保存草稿，再重新预检。' :
           base.versions[0]?.revision === base.revision ? '此修订已经发布。' : '发布不会启用自动化规则。新版本会阻止旧规则继续启动。'} />
         <strong>{review.prior?.release.name ?? '首次发布'} → {name} · 草稿修订 {base.revision}</strong>
+        {project && (!!operations.length || !!dockerSteps.length) && <div className={s.note}>
+          <strong>项目 · {project.name}</strong>
+          <div>发布后仍需单独启动。运行时选择的服务器和服务会在手动启动时再次核对。</div>
+          {operations.length > 0 && project.loading ? '正在读取构建与部署配置…' : operations.map(({ node, input, build, profile, target, transfer, product, issue }) =>
+            <div className={s.row} key={node.id}>
+              <div className={s.grow}>
+                <strong>{node.label || node.id} · {build ? '构建' : '部署'}</strong>
+                {profile && <><div>{profile.name} · 修订 {profile.revision} · {project.machineName(profile.machine)}</div>
+                  {profile.script && <details><summary>核对构建脚本</summary><pre className={s.wrap}>{profile.script}</pre></details>}</>}
+                {target && <div>{targetLabel(target, project)} · 修订 {target.revision}</div>}
+                {input?.from && <div>运行时输入 · {input.from}.{input.port}</div>}
+                {transfer} {product && ' · 产物 ' + product}
+                {issue && <div className={s.problem}>{issue}</div>}
+              </div>
+              <Button size="small" disabled={busy} onClick={() => { preview(undefined); choose(node.id) }}>查看节点</Button>
+            </div>)}
+          {dockerSteps.length > 0 && project.dockerLoading ? '正在读取镜像配置…' : dockerSteps.map(({ node, title, host, issue }) =>
+            <div className={s.row} key={node.id}>
+              <div className={s.grow}>
+                <strong>{node.label || node.id} · {title}</strong>
+                {host && <div>{hostLabel(host)}</div>}
+                {issue && <div className={s.problem}>{issue}</div>}
+              </div>
+              <Button size="small" disabled={busy} onClick={() => { preview(undefined); choose(node.id) }}>查看节点</Button>
+            </div>)}
+        </div>}
         {publishable && <div>将发布 v{base.latest + 1}。预检时使用当前发布版的启用规则有 {review.affected.length} 条。</div>}
         {publishable && review.affected.map(r => <div key={r.id}>
           {r.spec.entry} · v{r.spec.version} · 规则修订 {r.revision} <CopyableID value={r.id} label="复制规则编号" />

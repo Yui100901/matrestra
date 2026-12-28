@@ -22,8 +22,14 @@ func (p *featurePorts) shareContainerLogs(s *containers.Service) {
 	if p.logs == nil {
 		return
 	}
+	targetScope := func(ctx context.Context, tx *sql.Tx, space, id string) (api.DeployConfig, error) {
+		if strings.HasPrefix(id, "server.") {
+			return containers.ServerLogTarget(ctx, tx, space, id)
+		}
+		return delivery.TargetScope(ctx, tx, space, id)
+	}
 	resolve := func(ctx context.Context, tx *sql.Tx, a access.Subject, v api.LogSource) (containers.LogReader, error) {
-		ref, err := delivery.TargetScope(ctx, tx, a.Space, v.Target)
+		ref, err := targetScope(ctx, tx, a.Space, v.Target)
 		if err != nil {
 			return containers.LogReader{}, err
 		}
@@ -32,7 +38,7 @@ func (p *featurePorts) shareContainerLogs(s *containers.Service) {
 	p.logs.Providers["container"] = logs.Adapter{
 		Module: "containers",
 		Resources: func(ctx context.Context, tx *sql.Tx, space string, v api.LogSource) ([]access.ObjectCheck, error) {
-			ref, err := delivery.TargetScope(ctx, tx, space, v.Target)
+			ref, err := targetScope(ctx, tx, space, v.Target)
 			if err != nil {
 				return nil, err
 			}

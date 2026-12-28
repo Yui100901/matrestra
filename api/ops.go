@@ -6,6 +6,7 @@ type OpsRef struct {
 }
 type OpsDefinition struct {
 	OpsRef
+	RestoreRun string   `json:"restoreRun,omitempty"`
 	SnapshotID string   `json:"snapshotId,omitempty"`
 	Name       string   `json:"name"`
 	Nodes      []string `json:"nodes"`
@@ -31,6 +32,7 @@ type OpsChange struct {
 	Evidence   string        `json:"evidence"`
 }
 type OpsTarget struct {
+	RestoreDigest     string   `json:"restoreDigest,omitempty"`
 	Node              string   `json:"node"`
 	Name              string   `json:"name"`
 	SSHUser           string   `json:"sshUser,omitempty"`
@@ -44,9 +46,12 @@ type OpsTarget struct {
 	Changed           bool     `json:"changed"`
 }
 type OpsGroupRequest struct {
-	SnapshotID string `json:"snapshotId"`
-	Kind       string `json:"kind"`
-	Scheduled  bool   `json:"scheduled"`
+	Nodes      []string `json:"nodes,omitempty"`
+	Command    string   `json:"command,omitempty"`
+	Preset     string   `json:"preset,omitempty"`
+	SnapshotID string   `json:"snapshotId"`
+	Kind       string   `json:"kind"`
+	Scheduled  bool     `json:"scheduled"`
 }
 type OpsCandidate struct {
 	Node         string `json:"node"`
@@ -56,6 +61,7 @@ type OpsCandidate struct {
 	DuplicateOf  string `json:"duplicateOf,omitempty"`
 }
 type OpsExpansion struct {
+	Commands []OpsCommand   `json:"commands,omitempty"`
 	Group    string         `json:"group"`
 	Revision int64          `json:"revision"`
 	Targets  []OpsCandidate `json:"targets"`
@@ -112,6 +118,7 @@ type OpsPlan struct {
 	EarlierPause *OpsRef       `json:"earlierPause,omitempty"`
 }
 type OpsResult struct {
+	Backup     bool   `json:"backup,omitempty"`
 	Node       string `json:"node"`
 	Batch      int    `json:"batch"`
 	Status     string `json:"status"`
@@ -167,9 +174,23 @@ type OpsPlanPage struct {
 	Items []OpsSummary `json:"items"`
 	More  bool         `json:"more"`
 }
+
+// OpsSavedTarget is a personal selection rule, never a dispatch request.
+// Every use resolves to explicit live nodes before the ordinary preflight.
+type OpsSavedTarget struct {
+	OpsRef
+	Name      string   `json:"name"`
+	Tags      []string `json:"tags"`
+	Include   []string `json:"include"`
+	Exclude   []string `json:"exclude"`
+	RequestID string   `json:"requestId,omitempty"`
+	Remove    bool     `json:"remove,omitempty"`
+}
+
 type OpsPage struct {
-	Plans []OpsPlan    `json:"plans"`
-	Runs  []OpsSummary `json:"runs"`
+	SavedTargets []OpsSavedTarget `json:"savedTargets,omitempty"`
+	Plans        []OpsPlan        `json:"plans"`
+	Runs         []OpsSummary     `json:"runs"`
 	// Latest visible batch for each visible plan missing from the recent runs.
 	EarlierRuns []OpsSummary `json:"earlierRuns,omitempty"`
 	Ticks       []OpsTick    `json:"ticks"`
@@ -218,4 +239,38 @@ type OpsHostIdentity struct {
 	Address     string `json:"address"`
 	Fingerprint string `json:"fingerprint"`
 	Cause       string `json:"cause"`
+}
+
+// Only policy administrators receive argument vectors. Runners select a
+// policy by node and use immutable IDs for commands and parameter presets.
+type OpsPresetRule struct {
+	ID    string   `json:"id"`
+	Label string   `json:"label"`
+	Args  []string `json:"args"`
+}
+type OpsCommandRule struct {
+	ID             string          `json:"id"`
+	Description    string          `json:"description"`
+	Args           []string        `json:"args"`
+	TimeoutSeconds int             `json:"timeoutSeconds"`
+	Presets        []OpsPresetRule `json:"presets"`
+}
+type OpsServerPolicy struct {
+	NodeID    string           `json:"nodeId"`
+	Revision  int64            `json:"revision"`
+	Root      string           `json:"root"`
+	Lifecycle bool             `json:"lifecycle"`
+	Disabled  []string         `json:"disabled"`
+	Commands  []OpsCommandRule `json:"commands"`
+}
+type OpsSettings struct {
+	Name          string          `json:"name"`
+	Policy        OpsServerPolicy `json:"policy"`
+	Base          []OpsCommand    `json:"base"`
+	BaseRoot      string          `json:"baseRoot"`
+	BaseLifecycle bool            `json:"baseLifecycle"`
+}
+type OpsSettingsApply struct {
+	Policy OpsServerPolicy `json:"policy"`
+	Token  string          `json:"token"`
 }

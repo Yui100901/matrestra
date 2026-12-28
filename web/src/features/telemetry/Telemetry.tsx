@@ -33,7 +33,7 @@ function Views(props: Selection & { epoch: number }) {
           select(v.id)
           if (node && !params.has('subscribe')) replaceQuery(q => {
             q.set('panel', v.id)
-            if (v.id !== 'feed') q.delete('field')
+            if (v.id !== 'feed') { q.delete('field'); q.delete('event') }
           })
         }}>{v.label}</Button>)}
     </nav>

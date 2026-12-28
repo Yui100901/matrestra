@@ -20,8 +20,10 @@ import (
 const packetLimit = device.DataLimit + 4096
 
 var (
-	ErrClosed  = errors.New("broker connection unavailable")
-	ErrRefused = errors.New("broker request refused")
+	ErrClosed         = errors.New("broker connection unavailable")
+	ErrRefused        = errors.New("broker request refused")
+	ErrCertificate    = errors.Join(ErrRefused, errors.New("broker certificate rejected"))
+	ErrAuthentication = errors.Join(ErrRefused, errors.New("broker authentication refused"))
 )
 
 type Config struct {
@@ -80,7 +82,7 @@ func (c Config) dial(ctx context.Context) (net.Conn, error) {
 	if err != nil {
 		var cert *tls.CertificateVerificationError
 		if errors.As(err, &cert) {
-			return nil, ErrRefused
+			return nil, ErrCertificate
 		}
 		return nil, ErrClosed
 	}

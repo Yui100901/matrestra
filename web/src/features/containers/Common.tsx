@@ -4,7 +4,7 @@ import s from '../../patterns/Fields.module.css'
 
 export const target = ({ projectId, targetId, revision }: ContainerHost) => ({ projectId, targetId, revision })
 export const reference = (host: ContainerHost) => host.targetId + '@' + host.revision
-export const stage = (host: ContainerHost) => host.stage === 'production' ? '生产' : '测试'
+export const stage = (host: ContainerHost) => !host.projectId ? '独立服务器' : host.stage === 'production' ? '生产' : '测试'
 export const stamp = (time: number) => new Date(time).toLocaleString()
 export const active = (item: ContainerOperation) => ['queued', 'running', 'inspecting'].includes(item.state)
 export const status: Record<string, string> = {
@@ -12,18 +12,20 @@ export const status: Record<string, string> = {
   healthy: '健康', unhealthy: '异常', starting: '启动中', dead: '已终止',
 }
 export const kind: Record<string, string> = {
-  start: '启动容器', stop: '停止容器', restart: '重启容器',
+  recreate:'重建容器', recover:'恢复旧容器',
+  protect_image:'保护镜像', unprotect_image:'解除镜像保护', protect_volume:'保护卷', unprotect_volume:'解除卷保护', remove_volume:'删除空闲卷',
+  archive: '保存到服务器目录', create: '创建容器', start: '启动容器', stop: '停止容器', restart: '重启容器',
   capture: '应用打包', restore: '应用恢复', build: '构建镜像', push: '推送镜像', pull: '拉取镜像',
   tag: '添加镜像标签', untag: '移除镜像标签', remove: '删除镜像', export: '导出镜像', import: '导入镜像', deploy: '部署测试容器',
 }
 const states: Record<string, string> = {
-  preview: '待确认', pending: '待独立审批', approved: '待申请人执行', rejected: '已驳回', withdrawn: '已撤回',
+  preview: '待确认', pending: '历史记录', approved: '历史记录', rejected: '历史记录', withdrawn: '历史记录',
   queued: '已排队', running: '执行中', inspecting: '核对中', review: '需人工核对', abandoned: '已结束跟踪',
   failed: '未完成', success: '核验通过',
 }
 
 export function Summary({ item: v }: { item: ContainerOperation }) {
-  const expired = ['preview', 'pending', 'approved'].includes(v.state) && Date.now() >= v.expiresAt
+  const expired = v.state === 'preview' && Date.now() >= v.expiresAt
   const color = v.state === 'success' ? 'success' : ['review', 'failed'].includes(v.state) ? 'error' : active(v) ? 'processing' : 'default'
   return <div className={s.grow}>
     <div className={s.actions}><Tag color={color}>{expired ? '已过期' : states[v.state] ?? v.state}</Tag>

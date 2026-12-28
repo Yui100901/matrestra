@@ -45,7 +45,8 @@
     "migrations": [
       "001_nodes.sql",
       "002_groups.sql",
-      "003_imports.sql"
+      "003_imports.sql",
+      "004_servers.sql"
     ],
     "page": {
       "title": "节点与类型",
@@ -59,7 +60,8 @@
       "002_challenges.sql",
       "003_denials.sql",
       "004_channels.sql",
-      "005_delivery.sql"
+      "005_delivery.sql",
+      "006_device_tls.sql"
     ],
     "page": {
       "title": "设备接入",
@@ -70,7 +72,8 @@
     "id": "actions",
     "migrations": [
       "001_actions.sql",
-      "002_reading.sql"
+      "002_reading.sql",
+      "003_gateways.sql"
     ],
     "page": {
       "title": "设备动作",
@@ -96,7 +99,8 @@
       "004_suggestions.sql",
       "005_tools.sql",
       "006_proposals.sql",
-      "007_controls.sql"
+      "007_controls.sql",
+      "008_model_catalog.sql"
     ],
     "page": {
       "title": "AI 助手",
@@ -173,7 +177,9 @@
     "migrations": [
       "001_ssh.sql",
       "002_probe.sql",
-      "003_collection.sql"
+      "003_collection.sql",
+      "004_metrics.sql",
+      "005_inspection.sql"
     ],
     "page": {
       "title": "SSH 接入",
@@ -192,7 +198,10 @@
       "007_migrations.sql",
       "008_tasks.sql",
       "009_settings.sql",
-      "010_services.sql"
+      "010_services.sql",
+      "011_product_definitions.sql",
+      "012_service_details.sql",
+      "013_protection.sql"
     ],
     "page": {
       "title": "项目交付",
@@ -204,7 +213,9 @@
     "migrations": [
       "001_transfers.sql",
       "002_hosts.sql",
-      "003_registries.sql"
+      "003_registries.sql",
+      "004_servers.sql",
+      "005_retention.sql"
     ],
     "page": {
       "title": "容器与应用迁移",
@@ -289,7 +300,9 @@
   },
   {
     "id": "mqtt",
-    "migrations": [],
+    "migrations": [
+      "001_broker.sql"
+    ],
     "page": {
       "title": "MQTT 5 设备通道",
       "path": "/console/devices"
@@ -321,7 +334,9 @@
     "id": "ops",
     "migrations": [
       "001_ops.sql",
-      "002_host.sql"
+      "002_host.sql",
+      "003_policies.sql",
+      "004_saved_targets.sql"
     ],
     "page": {
       "title": "分批运维",

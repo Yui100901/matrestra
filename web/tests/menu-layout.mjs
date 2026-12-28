@@ -6,7 +6,7 @@ const link = (page, name) => nav(page).getByRole('link', { name, exact: true })
 const search = page => field(nav(page), '查找菜单')
 const visible = page => nav(page).getByRole('link').evaluateAll(links => links.map(v => v.pathname.slice(9)))
 export const domains = [
-  ['节点管理', 'nodes', 'node-types', 'node-groups', 'ssh'],
+  ['节点管理', 'nodes', 'node-types', 'node-groups'],
   ['设备管理', 'device-overview', 'devices', 'telemetry', 'actions'],
   ['系统设置', 'settings', 'modules'],
   ['成员与空间', 'members', 'spaces'],
@@ -14,7 +14,7 @@ export const domains = [
 ]
 export const pages = (page, label) => page.getByRole('navigation', { name: label + '页内导航', exact: true })
 const titles = ['资源', '设备运行', '项目与交付', '自动化', '监控与运维', '应用与许可', '空间管理']
-const top = ['home', 'tasks', 'calendar', 'catalog', 'nodes', 'vault', 'device-overview', 'batches', 'inbox',
+const top = ['home', 'tasks', 'calendar', 'servers', 'nodes', 'catalog', 'vault', 'device-overview', 'batches', 'inbox',
   'projects', 'containers', 'images', 'engine', 'scenes', 'ai', 'services', 'logs', 'ops', 'clients', 'products',
   'licenses', 'members', 'roles', 'audit', 'settings']
 
@@ -83,9 +83,9 @@ export async function checkLayout(page, url) {
   await page.keyboard.press('Escape')
   await page.getByRole('dialog').waitFor({ state: 'hidden' })
   await page.setViewportSize({ width: 1440, height: 900 })
-  const ssh = pages(page, '节点管理').getByRole('link', { name: 'SSH 主机连接' })
+  const ssh = link(page, '服务器管理')
   await ssh.press('Enter')
-  await page.waitForURL(url + '/console/ssh')
+  await page.waitForURL(url + '/console/servers')
   assert.equal(await ssh.getAttribute('aria-current'), 'page')
   assert.equal(await button(page, '返回工作台').count(), 0)
   await search(page).fill('空间管理')

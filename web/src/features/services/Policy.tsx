@@ -56,7 +56,7 @@ function SSHLocation({ client, account, value, set, index }: Pick<Context, 'clie
     {(nodes.error || caps.error) && <Alert type="error" title={nodes.error || caps.error} />}
     {!selected && (!canRead || !!nodes.data && !!caps.data) && <div className={s.actions}>
       <span>需要节点读取、SSH 读取和 SSH 连通探测权限。</span>
-      <PageLink to="ssh" label="查看 SSH 接入" />
+      <PageLink to="servers" label="查看 SSH 接入" />
     </div>}
     {selected && value.id && <div><Button size="small" onClick={() => set(changeTarget(value, value.target))}>重新绑定当前接入</Button></div>}
   </div>

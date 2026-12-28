@@ -1,30 +1,37 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Input, Tag } from 'antd'
+import { Alert, Button, Popconfirm, Tag } from 'antd'
 import { PlusOutlined } from '@ant-design/icons'
 import type { Client } from '../../api/client'
-import type { Project, ProjectService } from '../../api/generated'
+import type { DeployConfig, DeployTarget, Project, ProjectService } from '../../api/generated'
 import { LoadState, Panel } from '../../ui'
-import { useNavigation } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
-import { useDraft } from '../../patterns/useDraft'
+import { Review } from '../../patterns/Review'
+import ServiceEditor, { serviceTypes } from './ServiceEditor'
 import { useQuery } from '../../patterns/useQuery'
 import { useRead } from '../../patterns/useRead'
 import RuntimeLogs from './RuntimeLogs'
 import { ProjectLink } from './ProjectLink'
 import { machines } from './machines'
-import { Targets } from './Deployments'
+import ServiceTarget from './ServiceTarget'
+import ServiceDiagnostics from './ServiceDiagnostics'
+import ProjectServerPicker from './ProjectServerPicker'
 import s from '../../patterns/Fields.module.css'
 import css from './Delivery.module.css'
 
 // The complete console is the only assembly combining project delivery and logs.
 const withLogs = import.meta.env.MODE === 'complete'
 
-export default function ProjectServices({ client, project, canCreateLogs }: {client: Client; project: Project;canCreateLogs:boolean}) {
+export default function ProjectServices({ client, project, canCreateLogs, canCreateChecks }: {
+  client: Client; project: Project; canCreateLogs: boolean; canCreateChecks: boolean
+}) {
   const list = useQuery(client, 'deployTargets', { id: project.id })
   const context = useQuery(client, 'projectDetail', { id: project.id })
   const [edit, set] = useState<ProjectService>()
   const { params, replaceQuery, links } = useNavigation()
   const logs = useRead(client, 'logSources', withLogs && links.some(v=>v.id==='logs') && !!list.data?.targets.length)
+  const permissions = useRead(client, 'capabilities')
+  const protection = permissions.data?.objects.some(o => o.id === project.id && o.module === 'delivery' && o.actions.includes('delivery.protect'))
   const [configure, setup] = useState('')
   const following = logs.data?.items.some(v => v.projectId === project.id && v.follow && v.enabled)
   const refreshLogs = logs.reload
@@ -37,12 +44,14 @@ export default function ProjectServices({ client, project, canCreateLogs }: {cli
   }, [following, refreshLogs])
   const canBind = withLogs && canCreateLogs && links.some(v=>v.id==='logs')
   const [binding, select] = useState<string | undefined>(() => params.get('project') === project.id && params.getAll('service').length === 1 ? params.get('service') || undefined : undefined)
-  const bind = (value?: string) => {
+  const [targetId, target] = useState('')
+  const bind = (value?: string, id = '') => {
+    target(id)
     select(value)
     if (!value && params.has('service')) replaceQuery(q => q.delete('service'))
   }
   const { busy, run, clear, error } = useAction()
-  useDraft(!!edit)
+  const [detaching, detach] = useState<DeployTarget>()
   const data = list.data, detail = context.data
   function reload() { list.reload(); context.reload() }
   if (list.error || context.error) return <Alert type="error" title={list.error || context.error} action={<Button onClick={reload}>重试</Button>} />
@@ -52,63 +61,96 @@ export default function ProjectServices({ client, project, canCreateLogs }: {cli
     entries.set(t.service, { projectId: project.id, name: t.name, service: t.service, revision: 0 })
   }
   const options = machines(detail)
-  const valid = !!edit && !!edit.name.trim() && /^[a-z][a-z0-9_]{0,39}$/.test(edit.service)
-  const selected = binding && data.canConfigure && options.length ? entries.get(binding) : undefined
+  const environment = params.get('environment')
+  const selected = binding && data.canConfigure ? entries.get(binding) : undefined
   const link = { project: project.id }
+  if (edit && data.canConfigure) return <ServiceEditor client={client} detail={detail} initial={edit} saved={() => {
+    set(undefined); reload()
+  }} close={() => set(undefined)} />
+  const remove = (value: ProjectService) => run(async () => {
+    await client.call('projectServiceApply', { ...value, remove:true })
+    reload()
+  })
+  const disconnect = (t: DeployTarget) => run(async () => {
+    const config:DeployConfig = { id:t.id, projectId:t.projectId, revision:t.revision, machine:t.machine, service:t.service, name:t.name, remove:true }
+    const { token } = await client.call('targetReview', { config })
+    await client.call('targetApply', { config,token })
+    detach(undefined); reload()
+  })
+  const graph = links.some(v => v.id === 'engine')
   return <div className={s.stack}>
     <Panel title="项目服务" extra={<div className={s.actions}>
-      <ProjectLink {...link} panel="hosts" label="项目服务器" />
-      {!edit && !selected && data.canConfigure && <Button type="primary" icon={<PlusOutlined />} onClick={() => {
+      {!selected && data.canConfigure && <ProjectServerPicker client={client} project={project} onBound={reload} />}
+      {!selected && data.canConfigure && <Button type="primary" icon={<PlusOutlined />} onClick={() => {
         clear(); set({ projectId: project.id, name: '', service: '', revision: 0 })
       }}>登记服务</Button>}
     </div>}>
-      {edit && <div className={s.stack}>
-        <div className={s.fields}>
-          <label className={s.field}>服务名称<Input aria-label="服务名称" autoFocus value={edit.name} placeholder="例如 订单接口" maxLength={100}
-            onChange={e => set({ ...edit, name: e.target.value })} /></label>
-          <label className={s.field}>服务标识<Input aria-label="服务标识" value={edit.service} placeholder="orders_api" maxLength={40}
-            disabled={!!edit.revision} onChange={e => set({ ...edit, service: e.target.value })} /></label>
-        </div>
-        <div className={s.muted}>标识用于匹配各环境的部署目录，保存后固定。以小写字母开头，可含数字和下划线。稍后可绑定多台服务器。</div>
-        {error && <Alert type="error" title={error} />}
-        <div className={s.actions}><Button type="primary" loading={busy} disabled={!valid} onClick={() => void run(async () => {
-          await client.call('projectServiceApply', { ...edit, name: edit.name.trim() })
-          set(undefined); reload()
-        })}>保存服务</Button><Button disabled={busy} onClick={() => set(undefined)}>取消</Button></div>
-      </div>}
+      {!detaching && error && <Alert type="error" title={error} description="如有实例仍在使用，请先核对环境与运行状态。" />}
       {!edit && !entries.size && <p className={s.muted}>{data.canConfigure ?
         '先登记要部署的服务，例如管理前端或 API。服务器可以稍后绑定。' : '当前没有可见服务。请联系有部署目标配置权限的成员登记。'}</p>}
-      {!edit && !selected && <div className={css.cards}>{[...entries.values()].map(v => {
-        const targets = data.targets.filter(t => t.service === v.service)
-        return <article key={v.service} className={css.service}>
+      {!selected && <div className={css.cards}>{[...entries.values()].map(v => {
+        const all = data.targets.filter(t => t.service === v.service)
+        const targets = all.filter(t => !environment || t.machine.environment === environment)
+        return <article key={v.service} className={css.service} aria-label={v.name}>
           <div className={s.actions}><strong className={s.grow}>{v.name}</strong><Tag>{v.service}</Tag>
-            {data.canConfigure && <Button type="link" size="small" onClick={() => { clear(); set(v) }}>{v.revision ? '重命名' : '补全登记'}</Button>}
+            <Tag color="blue">{serviceTypes[v.serviceType || 'API']}</Tag>
           </div>
+          {v.description && <div className={s.muted}>{v.description}</div>}
+          {v.repositories?.map((r,i) => <div className={s.actions} key={r.alias}>
+            <span>{i ? '依赖' : '主仓库'}</span><ProjectLink {...link} panel="repos" extra={{ repository:r.alias }} label={r.alias} />
+            {r.path !== '.' && <code>{r.path}</code>}
+          </div>)}
+          {!!v.products?.length && <div>关联产物　{v.products.map(p => <Tag key={p}>{p}</Tag>)}</div>}
+          {!!v.addresses?.length && <div className={css.shortcuts}>{v.addresses.map(a =>
+            <a key={a.url} href={a.url} title={a.url} target="_blank" rel="noopener noreferrer">{a.name} ↗</a>)}</div>}
           {targets.map(t => <div key={t.id} className={css.instance}>
             <div><Tag color={t.stage === 'production' ? 'orange' : 'green'}>{t.stage === 'production' ? '生产' : '测试'}</Tag>{t.name}</div>
             <div className={s.muted}>{options.find(o => o.value === t.machine.reference)?.label}</div>
             <code>{t.path}</code>
             {withLogs && logs.data && <RuntimeLogs client={client} target={t} logs={logs.data} changed={logs.reload}
               canCreate={canBind} start={configure===t.id} close={()=>setup('')} />}
-            <div className={s.actions}>{t.stage === 'test' ?
-              <><ProjectLink {...link} panel="chains" extra={{ targetId: t.id }} label="创建部署链" />
-              <ProjectLink {...link} panel="deploy" extra={{ targetId: t.id }} label="部署已有产物" /></> :
-              <ProjectLink {...link} panel="releases" label="生产审批" />}</div>
+            <div className={s.actions}>
+              {graph && <>
+              <ProjectLink {...link} panel="chains" extra={{ serviceTarget:t.id }} label="相关执行链" />
+              <ProjectLink {...link} panel="chains" extra={{ serviceTarget:t.id, view:'history' }} label="运行记录" />
+              <ProjectLink {...link} panel="chains" extra={{ targetId:t.id }} label="创建部署链" />
+              <ProjectLink {...link} panel="chains" extra={{ targetId:t.id, recipe:'HISTORY_DEPLOY' }} label="用历史产物建链" />
+              </>
+              }
+              <PageLink to="servers" params={{ server:t.machine.target }} label="查看服务器" newTab />
+              <PageLink to="servers" params={{ server:t.machine.target, tab:'systemd' }} label="系统服务" newTab />
+              {links.some(v => v.id === 'containers') && <PageLink to="servers" params={{ server:t.machine.target, tab:'containers' }} label="容器" newTab />}
+              {data.canConfigure && <>
+                <Button onClick={() => bind(v.service, t.id)}>修改实例</Button>
+                <Button type="text" danger onClick={() => { clear(); detach(t) }}>解绑实例</Button>
+              </>}
+            </div>
           </div>)}
-          {!targets.length && <span className={s.muted}>尚未绑定部署目标</span>}
+          {!targets.length && <span className={s.muted}>{all.length ? '此环境没有绑定实例' : '尚未绑定服务器'}</span>}
           <div className={s.actions}>
-            {data.canConfigure && (options.length ?
-              <Button onClick={() => bind(v.service)}>绑定服务器</Button> :
-              <ProjectLink {...link} panel="hosts" extra={{ service: v.service }} label="接入服务器" />)}
-            <ProjectLink {...link} panel="chains" label="项目执行链" />
+            {data.canConfigure && <Button onClick={() => bind(v.service)}>绑定服务器</Button>}
+            <ServiceDiagnostics client={client} project={project} service={v} targets={targets} canCreate={canCreateChecks}
+              canMonitor={links.some(link => link.id === 'services')} canDeploy={data.canDeploy} canExecute={data.canExecute} />
+            {protection && !!v.revision && <ProjectLink {...link} panel="protection" label="数据保护" extra={{ service:v.service }} />}
+            {data.canConfigure && <Button onClick={() => { clear(); set(v) }}>{v.revision ? '编辑服务' : '补全登记'}</Button>}
+            {data.canConfigure && !!v.revision && <Popconfirm title={'移除服务「' + v.name + '」？'}
+              description="只移除服务登记，执行图历史和远端文件保留。" okText="确认移除" cancelText="取消"
+              onConfirm={() => remove(v)} disabled={!!all.length || busy}>
+              <Button type="text" danger disabled={!!all.length || busy} title={all.length ? '请先解绑所有环境的实例' : undefined}>移除服务</Button>
+            </Popconfirm>}
           </div>
         </article>
       })}</div>}
-      {selected && <div className={s.actions}>为「{selected.name}」添加实例<Button onClick={() => bind(undefined)}>返回全部服务</Button></div>}
     </Panel>
-    {selected && <Targets key={selected.service} client={client} detail={detail} data={data} service={selected}
-      afterBind={canBind ? setup : undefined}
-      reload={() => { bind(undefined); reload() }} cancel={() => bind(undefined)} />}
+    {selected && <ServiceTarget key={selected.service + targetId} client={client} detail={detail} service={selected}
+      before={data.targets.find(v => v.id === targetId && v.service === selected.service)}
+      afterBind={canBind ? setup : undefined} refresh={reload} close={() => bind(undefined)} />}
+    {detaching && <Review open title="解绑服务实例" action="确认解绑" confirm={() => void disconnect(detaching)}
+      close={() => detach(undefined)} disabled={busy} error={error}>
+      <strong>{detaching.name} · {options.find(v => v.value === detaching.machine.reference)?.label}</strong>
+      <div>{detaching.path}</div>
+      <p>引用此实例的执行图将不能继续向该实例部署。远端文件、服务器、日志和运行记录保留。</p>
+    </Review>}
     {withLogs && logs.error && <Alert type="warning" title="暂时无法读取此项目的日志来源" action={<Button onClick={logs.reload}>重试</Button>} />}
   </div>
 }

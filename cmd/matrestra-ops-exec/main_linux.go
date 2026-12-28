@@ -8,5 +8,5 @@ import (
 )
 
 func main() {
-	target.Main(map[string]target.Handler{"logs": logs.Read, "ops": ops.Invoke})
+	target.Main(map[string]target.Handler{"logs": logs.Read, "ops": ops.Invoke, "archive": ops.Archive})
 }

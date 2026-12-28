@@ -1,5 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from 'react'
-import { Alert, Button, Input, Select } from 'antd'
+import { useEffect, useState } from 'react'
+import { Alert, Button, Input, Modal, Select } from 'antd'
 import type { Client } from '../../api/client'
 import type { Project, ProjectChange } from '../../api/generated'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
@@ -13,11 +13,17 @@ import ProjectReview, { type Review } from '../projects/ProjectReview'
 import { states } from '../ssh/Progress'
 import s from '../../patterns/Fields.module.css'
 
-const RegisterNode = lazy(() => import('../inventory/RegisterNode'))
 type Props = { client: Client; project: Project; onBound: () => void }
 
 export default function ProjectServerPicker(props: Props) {
-  return <Picker key={props.project.id} {...props} />
+  const [opened, open] = useState(false)
+  return <>
+    <Button onClick={() => open(true)}>选择服务器</Button>
+    <PageLink to="servers" label="服务器管理" newTab />
+    {opened && <Modal open destroyOnHidden width={720} title="选择项目使用的服务器" footer={null} onCancel={() => open(false)}>
+      <Picker key={props.project.id} {...props} onBound={() => { open(false); props.onBound() }} />
+    </Modal>}
+  </>
 }
 
 function Picker({ client, project, onBound }: Props) {
@@ -27,13 +33,12 @@ function Picker({ client, project, onBound }: Props) {
   const access = useRead(client, 'capabilities')
   const detail = useQuery(client, 'projectDetail', { id })
   const canRead = !!account.data && has(account.data, 'nodes.read')
-  const nodes = useRead(client, 'nodeList', canRead)
+  const nodes = useRead(client, 'serverList', canRead)
   const ssh = useRead(client, 'sshStatuses', canRead && !!account.data && has(account.data, 'ssh.read'))
   const [environment, selectEnvironment] = useState(params.get('project') === id && params.getAll('environment').length === 1
     ? params.get('environment') : null)
   const [creating, create] = useState(false)
   const [name, edit] = useState('')
-  const [registering, register] = useState(false)
   const [target, choose] = useState('')
   const [review, confirm] = useState<Review>()
   const [notice, notify] = useState('')
@@ -46,11 +51,11 @@ function Picker({ client, project, onBound }: Props) {
   const reloadSSH = ssh.reload
   const reloadAccess = access.reload
   useEffect(() => {
-    if (!target || registering || review || busy) return
+    if (review || busy) return
     const refresh = () => { void reloadNodes(); void reloadSSH(); void reloadAccess() }
     window.addEventListener('focus', refresh)
     return () => window.removeEventListener('focus', refresh)
-  }, [target, registering, review, busy, reloadNodes, reloadSSH, reloadAccess])
+  }, [review, busy, reloadNodes, reloadSSH, reloadAccess])
 
   function refresh() {
     clear()
@@ -102,22 +107,9 @@ function Picker({ client, project, onBound }: Props) {
     }
     void run(async () => confirm({ change, impact: await client.call('projectPreview', change) }))
   }
-  if (registering) return <Suspense fallback={<LoadState state="loading" />}>
-    <RegisterNode account={account.data} client={client} intake={{ kind: 'server' }}
-      close={reload => { register(false); if (reload) refresh() }}
-      saved={(node, more) => {
-        choose(node.id)
-        notify('已登记「' + node.name + '」。请核对 SSH 接入后关联项目。')
-        if (!more) register(false)
-        void reloadNodes()
-        void reloadSSH()
-        void reloadAccess()
-      }} />
-  </Suspense>
   return <section className={s.stack} aria-label="关联项目服务器">
     <div className={s.actions}>
-      <strong className={s.grow}>关联项目服务器</strong>
-      {has(account.data, 'nodes.create') && <Button disabled={busy} onClick={() => register(true)}>登记新服务器</Button>}
+      <PageLink to="servers" label="前往服务器管理" newTab />
       <Button disabled={busy} onClick={refresh}>刷新服务器</Button>
     </div>
     {notice && <div role="status" className={s.muted}>{notice}</div>}
@@ -136,11 +128,11 @@ function Picker({ client, project, onBound }: Props) {
           {canManage && <Button disabled={busy} onClick={() => create(true)}>新建环境</Button>}
         </div>}
       </div>
-      <div className={s.field}>服务器节点
-        {hosts.length ? <Select aria-label="选择服务器节点" placeholder="搜索服务器名称或编号" value={server?.id} disabled={busy}
+      <div className={s.field}>服务器
+        {hosts.length ? <Select aria-label="选择服务器" placeholder="搜索名称、地址或编号前缀" value={server?.id} disabled={busy}
           showSearch={{ optionFilterProp: 'label' }} onChange={v => { clear(); notify(''); choose(v) }}
-          options={hosts.map(n => ({ value: n.id, label: n.name + ' · ' + n.id }))} /> :
-          <span className={s.muted}>{canRead ? '尚无可见的服务器，请登记服务器或申请查看权限。' : '请申请服务器节点读取权限。'}</span>}
+          options={hosts.map(n => ({ value: n.id, label: [n.name, n.endpoints.find(e => e.transport === 'ssh')?.host, n.id.slice(0, 6)].filter(Boolean).join(' · ') }))} /> :
+          <span className={s.muted}>{canRead ? '尚无可见的服务器，请登记服务器或申请查看权限。' : '请申请服务器读取权限。'}</span>}
       </div>
     </div>
     {server && <div className={s.actions}>
@@ -148,7 +140,8 @@ function Picker({ client, project, onBound }: Props) {
         ssh.error || (ssh.data || !has(account.data, 'ssh.read') ? '请核对 SSH 查看权限' : '正在读取接入状态')}
         {connection?.state === 'unconfigured' && '。请先补齐 SSH 地址、连接凭据并核验主机指纹。'}
       </span>
-      <PageLink to="nodes" params={{ node: target, connect: '1' }} label="配置并核验 SSH（新窗口）" newTab />
+      <PageLink to="servers" params={{ server: target, tab: 'ssh' }} label="前往 SSH 接入" newTab />
+      <PageLink to="servers" params={{ server: target, tab: 'delivery' }} label="查看服务器用途" newTab />
     </div>}
     {server && !catalog.has(target) ? <span className={s.problem}>需要此服务器的目录摘要读取权限。</span> :
       ready ? <span className={s.muted}>这台服务器已关联，可继续配置构建或部署用途。</span> :
@@ -157,7 +150,7 @@ function Picker({ client, project, onBound }: Props) {
         <PageLink to="projects" params={{ project: id, tab: 'resources', environment: env.id }} label="查看已有引用" newTab />
       </div> : <div className={s.actions}>
         <Button type="primary" loading={busy} disabled={!env || !server} onClick={associate}>关联服务器</Button>
-        <span className={s.muted}>关联目录摘要后，具有项目自动化权限的成员可用同一台服务器构建和部署。</span>
+        <span className={s.muted}>关联只对所选项目环境生效，不会更改服务器配置。</span>
       </div>}
     {review && <ProjectReview client={client} project={current} review={review}
       close={() => confirm(undefined)} saved={() => { confirm(undefined); notify('服务器已关联。'); detail.reload(); onBound() }} />}

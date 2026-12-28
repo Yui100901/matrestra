@@ -304,8 +304,16 @@ func (s *Service) reject(ctx context.Context, a identity, action string, reason 
 type operation func(context.Context, *sql.Tx, identity) error
 
 func (s *Service) run(ctx context.Context, action, permission string, do operation) error {
+	return s.transact(ctx, action, permission, do, s.bus.DB.Write)
+}
+
+func (s *Service) view(ctx context.Context, action, permission string, do operation) error {
+	return s.transact(ctx, action, permission, do, s.bus.DB.View)
+}
+
+func (s *Service) transact(ctx context.Context, action, permission string, do operation, transact func(context.Context, func(context.Context, *sql.Tx) error) error) error {
 	var a identity
-	err := s.bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+	err := transact(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		var err error
 		a, err = s.current(ctx, tx)
 		if err != nil {

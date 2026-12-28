@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -117,13 +118,17 @@ func (b *buffer) Write(data []byte) (int, error) {
 }
 
 type repo struct {
-	root   string
-	origin Origin
-	secret []byte
+	root       string
+	origin     Origin
+	secret     []byte
+	diagnostic *buffer
 }
 
 func (g repo) git(ctx context.Context, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "git", args...)
+	if g.diagnostic != nil {
+		cmd.Stderr = g.diagnostic
+	}
 	cmd.Dir = g.root
 	cmd.WaitDelay = 2 * time.Second
 	protocol := "https"
@@ -184,6 +189,10 @@ func (g repo) stream(ctx context.Context, in io.Reader, read func(*bufio.Reader)
 }
 
 func (g repo) fetch(ctx context.Context, kind, ref string) (string, error) {
+	return g.fetchDepth(ctx, kind, ref, 1)
+}
+
+func (g repo) fetchDepth(ctx context.Context, kind, ref string, depth int) (string, error) {
 	if !domain.ValidRef(kind, ref) {
 		return "", ErrSource
 	}
@@ -200,7 +209,7 @@ func (g repo) fetch(ctx context.Context, kind, ref string) (string, error) {
 	case "tag":
 		want = "refs/tags/" + ref
 	}
-	if err := g.git(ctx, "fetch", "--quiet", "--depth=1", "--no-tags", "--no-recurse-submodules", "origin", want).Run(); err != nil {
+	if err := g.git(ctx, "fetch", "--quiet", "--depth="+strconv.Itoa(depth), "--no-tags", "--no-recurse-submodules", "origin", want).Run(); err != nil {
 		return "", ErrSource
 	}
 	raw, err := g.command(ctx, "", 256, "rev-parse", "--verify", "FETCH_HEAD^{commit}")

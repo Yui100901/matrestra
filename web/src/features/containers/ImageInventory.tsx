@@ -3,6 +3,7 @@ import { Alert, Button, Input, Select, Tag } from 'antd'
 import { ArrowLeftOutlined, DatabaseOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
 import type { Client } from '../../api/client'
 import type { ContainerHost, ContainerImage, ContainerInventory, ContainerItem, ContainerPage } from '../../api/generated'
+import Resources, { Retention } from './Resources'
 import { PageLink } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { LoadState, Panel } from '../../ui'
@@ -29,10 +30,10 @@ type Props = {
   prepare: (plan: ImagePlan) => void; registry: (settings?: boolean) => void
 }
 
-function Detail({ host, page, open, prepare, registry, item, containers }: Pick<Props, 'host' | 'page' | 'open' | 'prepare' | 'registry'> & {
+function Detail({ client, host, page, open, prepare, registry, item, containers }: Pick<Props, 'client' | 'host' | 'page' | 'open' | 'prepare' | 'registry'> & {
   item: ContainerImage; containers: ContainerItem[]
 }) {
-  const blocked = containers.length > 0 ? '请先处理引用该镜像的容器，包括已停止的容器。'
+  const blocked = item.protected ? '该镜像已启用保留保护。' : containers.length > 0 ? '请先处理引用该镜像的容器，包括已停止的容器。'
     : item.tags.length > 1 ? '多个标签指向该镜像，无法直接删除。' : ''
   const records = page.items.filter(v => v.image === item.id && v.host.engine === host.engine)
   return <div className={s.stack}>
@@ -45,15 +46,17 @@ function Detail({ host, page, open, prepare, registry, item, containers }: Pick<
       {item.tags.map(t => <Code key={t} label="镜像标签" value={t} />)}
       {item.digests.map(d => <Code key={d} label="仓库摘要" value={d} />)}
     </div>
-    {page.canImage && <>
+    {page.canImage && !host.disabledImages && <>
       <div className={s.actions}>
-        <Button type="primary" onClick={() => prepare({ host, image: item, kind: 'tag' })}>添加标签</Button>
+        {host.stage === 'test' && <Button type="primary" onClick={() => prepare({host, image:item, kind:'create', canControl:page.canControl && !host.disabledControl})}>创建容器</Button>}
+        <Button onClick={() => prepare({ host, image: item, kind: 'tag' })}>添加标签</Button>
         {item.tags.length > 1 && <Button onClick={() => prepare({ host, image: item, kind: 'untag' })}>移除标签</Button>}
         {host.stage === 'test' && <Button onClick={() => prepare({ host, image: item, kind: 'deploy' })}>创建测试容器</Button>}
         <Button onClick={() => prepare({ host, image: item, kind: 'export' })}>导出镜像</Button>
         {host.stage === 'test' && (host.registryVersion > 0
           ? <Button onClick={() => prepare({ host, image: item, kind: 'push' })}>推送到仓库</Button>
           : <Button onClick={() => registry(true)}>配置推送仓库</Button>)}
+        <Retention client={client} host={host} item={item} open={open}/>
         <Button danger disabled={!!blocked} onClick={() => prepare({ host, image: item, kind: 'remove' })}>删除镜像</Button>
       </div>
       {blocked && <span className={s.muted}>{blocked}</span>}
@@ -71,6 +74,8 @@ function Detail({ host, page, open, prepare, registry, item, containers }: Pick<
       <strong>近期关联记录</strong>
       {records.map(v => <div key={v.id} className={s.row}>
         <Summary item={v} />
+        {v.kind==='build' && v.artifactId && page.canImage && !host.disabledImages &&
+          <PageLink to="projects" label="从原产物重建" params={{project:host.projectId,tab:'delivery',panel:'chains',recipe:'BUILD_IMAGE',docker:host.targetId,artifact:v.artifactId}}/>}
         <Button onClick={() => open(v.id)}>查看详情</Button>
       </div>)}
     </div>}
@@ -156,7 +161,10 @@ export default function ImageInventory(props: Props) {
   </div>}>
     <div className={s.stack}>
       <details><summary className={css.host}>{host.name} · {host.platform} · 连接详情</summary><HostFacts host={host} /></details>
-      {!current && page.canImage && !stale && <div className={s.actions}>
+      {!current && <div className={s.actions}><Resources client={client} host={host} open={open} images={page.canImage && !host.disabledImages} control={page.canControl && !host.disabledControl}/></div>}
+      {!current && page.canImage && !host.disabledImages && !stale && <div className={s.actions}>
+        {host.stage === 'test' && <PageLink to="projects" label="构建镜像"
+          params={{project:host.projectId,tab:'delivery',panel:'chains',recipe:'BUILD_IMAGE',docker:host.targetId}} />}
         {host.stage === 'test' && <Button type="primary" onClick={() => registry()}>{host.registry ? '拉取镜像' : '配置镜像仓库'}</Button>}
         <ImageTools client={client} host={host} hosts={page.targets} inventory={v} open={open} changed={changed} />
       </div>}

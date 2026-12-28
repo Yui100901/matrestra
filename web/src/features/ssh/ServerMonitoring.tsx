@@ -1,0 +1,233 @@
+import { useEffect, useState } from 'react'
+import { Alert, Button, InputNumber, Modal, Progress, Select, Switch, Tag } from 'antd'
+import type { Server, SSHMetrics, SSHMetricsSettings, SSHMetricPoint } from '../../api/generated'
+import { type Client, reason } from '../../api/client'
+import { useNavigation, PageLink } from '../../patterns/Navigation'
+import { useAction } from '../../patterns/useAction'
+import { Panel } from '../../ui'
+import { bytes } from './ServerInfo'
+import Inspections from './Inspections'
+import DirectoryOwnership, { CapacityChange, type Sources } from './DirectoryOwnership'
+import s from '../../patterns/Fields.module.css'
+import css from './ServerMonitoring.module.css'
+
+type Props = Sources & { client: Client; servers: Server[]; initial: string[] }
+type Metric = 'cpu' | 'memory' | 'disk'
+type Snapshot = { id: string; data?: SSHMetrics; error?: string }
+const keys: Metric[] = ['cpu', 'memory', 'disk']
+const labels = { cpu: 'CPU', memory: '内存', disk: '最高磁盘占用' }
+const when = (ms?: number) => ms ? new Date(ms).toLocaleString() : '尚无记录'
+const percent = (n?: number | null) => n == null ? '未知' : n.toFixed(1) + '%'
+const status: Record<string, string> = { maintenance: '维护期间采样', ready: '采样有效', partial: '部分读数缺失', running: '正在采集', timeout: '采集超时',
+  interrupted: '采集已中断', unsupported: '不支持当前系统', authentication_failed: '认证失败', unreachable: '无法连接' }
+
+function Chart({ points, metric, settings }: { points: SSHMetricPoint[]; metric: Metric; settings: SSHMetricsSettings }) {
+  const [index, set] = useState<number>()
+  const first = points.at(0)?.at ?? 0
+  const last = points.at(-1)?.at ?? 0
+  const threshold = settings[metric]
+  const selected = index === undefined ? points.at(-1) : points[index]
+  const x = (p: SSHMetricPoint) => first === last ? 150 : 4 + 292 * (p.at - first) / (last - first)
+  const y = (n: number) => 103 - n
+  let path = ''
+  for (const [i, point] of points.entries()) {
+    const value = point.usage?.[metric]
+    const previous = points[i - 1]
+    const split = previous?.usage?.[metric] == null || point.at - previous.at > settings.intervalSeconds * 2000
+    if (value != null) path += (split ? 'M' : 'L') + x(point) + ',' + y(value) + ' '
+  }
+  return <div className={css.chart}>
+    <div className={s.actions}><strong className={s.grow}>{labels[metric]}</strong><strong>{percent(selected?.usage?.[metric])}</strong></div>
+    <svg aria-label={labels[metric] + '使用率历史'} role="img" viewBox="0 0 300 106"
+      onPointerMove={e => {
+        const box = e.currentTarget.getBoundingClientRect()
+        const px = (e.clientX - box.left) / box.width * 300
+        let nearest = 0, best = Infinity
+        points.forEach((p, i) => { const delta = Math.abs(x(p) - px); if (delta < best) { nearest = i; best = delta } })
+        set(nearest)
+      }} onPointerLeave={() => set(undefined)}>
+      {[0, 25, 50, 75, 100].map(n => <path key={n} d={'M0,' + y(n) + 'h300'} stroke="var(--line)" />)}
+      {settings.enabled && <path d={'M0,' + y(threshold.high) + 'h300'} stroke="var(--danger)" strokeDasharray="5 4" />}
+      <path d={path} fill="none" stroke="var(--accent)" strokeWidth="2" />
+      {points.map((p, i) => {
+        const v = p.usage?.[metric]
+        return v == null ? null : <circle key={i} cx={x(p)} cy={y(v)} r={selected === p ? 3 : 1.3}
+          fill={settings.enabled && v > threshold.high ? 'var(--danger)' : 'var(--accent)'} />
+      })}
+    </svg>
+    <div className={s.muted}>{selected ? when(selected.at) + ' · ' + (status[selected.status] ?? '采集失败') : '等待第一次采集'}</div>
+    {metric === 'disk' && selected?.mount && <div className={s.code}>{selected.mount}</div>}
+    {settings.enabled && <small>高于 {threshold.high}% 告警 · 低于 {threshold.low}% 恢复</small>}
+  </div>
+}
+
+function Editor({ client, data, name, close, refresh }: { client: Client; data: SSHMetrics; name: string; close: () => void; refresh: () => void }) {
+  const [v, edit] = useState(data.settings)
+  const { busy, run, error } = useAction()
+  const invalid = (v.enabled && !data.canCollect) || keys.some(k => v[k].high <= v[k].low || v[k].low < 1 || v[k].high > 99)
+  const numberField = (label: string, value: number, min: number, max: number, save: (n: number) => void) =>
+    <label className={s.field}>{label}<InputNumber aria-label={label} precision={0} value={value} min={min} max={max}
+      onChange={n => save(n ?? min)} /></label>
+  return <Modal open title={'监控设置 · ' + name} okText="保存设置" cancelText="取消" onCancel={close}
+    confirmLoading={busy} okButtonProps={{ disabled: invalid }} onOk={() => void run(async () => {
+      await client.call('sshMetricsSettings', v)
+      refresh()
+      close()
+    })}>
+    <div className={s.stack} inert={busy}>
+      {error && <Alert type="error" title={error} />}
+      <div className={s.actions}>定时采集与告警<Switch aria-label="定时采集与告警" checked={v.enabled} onChange={enabled => edit({ ...v, enabled })} /></div>
+      <div className={s.fields}>
+        {numberField('采样间隔（秒）', v.intervalSeconds, 30, 86400, intervalSeconds => edit({ ...v, intervalSeconds }))}
+        {numberField('连续超限次数', v.consecutive, 1, 10, consecutive => edit({ ...v, consecutive }))}
+      </div>
+      {keys.map(k => <div className={s.fields} key={k}>
+        {numberField(labels[k] + '告警值（%）', v[k].high, 2, 99, high => edit({ ...v, [k]: { ...v[k], high } }))}
+        {numberField(labels[k] + '恢复值（%）', v[k].low, 1, 98, low => edit({ ...v, [k]: { ...v[k], low } }))}
+      </div>)}
+      {invalid && <Alert type="warning" title={v.enabled && !data.canCollect ? '请先核对连接凭据并通过 SSH 连通测试。' : '恢复值必须低于告警值。'} />}
+      <div className={s.note}>后台使用当前成员的授权和已核验连接采样。保存后重新累计持续次数，旧规则未恢复的告警将标记为策略结束。</div>
+    </div>
+  </Modal>
+}
+
+function Detail({ client, server, data, refresh, sources }: { sources: Sources; client: Client; server: Server; data: SSHMetrics; refresh: () => void }) {
+  const [edit, open] = useState(false)
+  const [range, change] = useState(0)
+  const { busy, run, error } = useAction()
+  const v = data.settings, last = data.collection, sample = data.sample
+  const series = range ? data.points.filter(p => p.at >= Date.now() - range * 3600000) : data.points
+  const stale = !!last?.expiresAt && Date.now() >= last.expiresAt
+  const active = data.events.filter(e => !e.closedAt)
+  return <>
+    <Panel title="资源趋势" extra={<div className={s.actions}>
+      {data.canManage && <Button onClick={() => open(true)}>监控设置</Button>}
+      <Button type="primary" loading={busy || last?.status === 'running'} disabled={!data.canCollect} onClick={() => void run(async () => {
+        await client.call('sshCollect', v.target)
+        refresh()
+      })}>立即采集</Button>
+    </div>}>
+      <div className={s.stack}>
+        {error && <Alert type="error" title={error} />}
+        <div className={s.actions}>
+          <Tag color={v.enabled && data.nextAt ? 'green' : 'default'}>{!v.enabled ? '仅手动采集' : !data.nextAt ? '定时采集已暂停' : '每 ' + v.intervalSeconds + ' 秒采集'}</Tag>
+          {last && <Tag color={last.status === 'ready' && !stale ? 'green' : 'orange'}>{status[last.status] ?? '采集失败'}</Tag>}
+          <span>最近样本 {when(last?.sampledAt)}{stale ? ' · 已过期' : ''}</span>
+        </div>
+        {(!data.canCollect || v.enabled && !data.nextAt) && <Alert type="warning" title="请核对 SSH 连通测试、成员授权和连接凭据，修复后重新保存监控设置。"
+          action={<PageLink to="servers" params={{ server: server.id, tab: 'ssh' }} label="检查连接" />} />}
+        <div className={s.actions}>
+          <Select aria-label="趋势时间范围" value={range} onChange={change} options={[
+            { value: 0, label: '最近 288 次' }, { value: 1, label: '最近 1 小时' }, { value: 6, label: '最近 6 小时' }, { value: 24, label: '最近 24 小时' },
+          ]} />
+          <span className={s.muted}>{series.length} 条 · {series.length ? when(series[0]?.at) + ' 至 ' + when(series.at(-1)?.at) : '暂无数据'} · 缺失读数断开显示</span>
+        </div>
+        <div className={s.fields}>{keys.map(metric => <Chart key={metric} metric={metric} points={series} settings={v} />)}</div>
+      </div>
+    </Panel>
+    <Panel title={'异常事件 · ' + active.length + ' 项未恢复'}>
+      {!data.events.length && <div className={s.muted}>{v.enabled ? '尚无超限事件。' : '开启定时采集后将按阈值记录事件。'}</div>}
+      {data.events.map(e => <div key={e.id} className={s.row}>
+        <div className={s.grow}>
+          <strong>{labels[e.metric as Metric] ?? e.metric} {e.mount}</strong> · 规则修订 {e.revision}
+          <div>{when(e.openedAt)} · {percent(e.triggered)}，连续 {e.consecutive} 次高于 {e.limit.high}%</div>
+          {e.closedAt && <div>{when(e.closedAt)} · {e.recovered == null ? '策略已结束' : '恢复至 ' + percent(e.recovered) + '，低于 ' + e.limit.low + '%'}</div>}
+        </div>
+        <Tag color={!e.closedAt ? 'red' : e.recovered == null ? 'default' : 'green'}>{!e.closedAt ? '告警中' : e.recovered == null ? '已结束' : '已恢复'}</Tag>
+      </div>)}
+    </Panel>
+    <Panel title={'挂载容量 · ' + (sample?.disks.length ?? 0) + ' 个挂载点'}>
+      {!sample?.disks.length && <span className={s.muted}>尚未读到挂载点。</span>}
+      {sample?.disks.map((d, i) => {
+        const ratio = d.totalBytes ? 100 * d.usedBytes / d.totalBytes : undefined
+        return <div key={i} className={s.row}>
+          <div className={s.grow}>
+            <strong>{d.mount}</strong> · 可用 {bytes(d.availableBytes)}
+            <div className={s.muted}>已用 {bytes(d.usedBytes)} · 总量 {bytes(d.totalBytes)}</div>
+            <CapacityChange data={data} disk={d} />
+            <Progress percent={Math.round((ratio ?? 0) * 10) / 10} format={() => percent(ratio)}
+              status={v.enabled && ratio != null && ratio > v.disk.high ? 'exception' : 'normal'} />
+          </div>
+        </div>
+      })}
+      <DirectoryOwnership client={client} data={data} sources={sources} />
+    </Panel>
+    {edit && <Editor client={client} data={data} name={server.name} close={() => open(false)} refresh={refresh} />}
+  </>
+}
+
+export default function ServerMonitoring({ client, servers, initial, ...sources }: Props) {
+  const { params, replaceQuery } = useNavigation()
+  const compare = params.get('view') === 'compare'
+  const selected = [...new Set(initial)].filter(id => servers.some(v => v.id === id))
+  const key = JSON.stringify(selected)
+  const [version, update] = useState(0)
+  const [stored, set] = useState<{ client: Client; key: string; rows: Snapshot[] }>()
+  const rows = stored?.client === client && stored.key === key ? stored.rows : undefined
+  const [reference, select] = useState('')
+  const [focus, show] = useState('')
+  const refresh = () => update(n => n + 1)
+  useEffect(() => {
+    let live = true, timer: number | undefined
+    const ids = JSON.parse(key) as string[]
+    async function read() {
+      const rows: Snapshot[] = []
+      for (let start = 0; start < ids.length; start += 3) {
+        if (!live || client.signal.aborted) return
+        rows.push(...await Promise.all(ids.slice(start, start + 3).map(async id => {
+          try { return { id, data: await client.call('sshMetrics', { id }) } }
+          catch (err) { return { id, error: reason(err) } }
+        })))
+      }
+      if (!live || client.signal.aborted) return
+      set({ client, key, rows })
+      if (rows.some(v => v.data?.settings.enabled || v.data?.collection?.status === 'running'))
+        timer = window.setTimeout(read, rows.some(v => v.data?.collection?.status === 'running') ? 2500 : 15000)
+    }
+    if (ids.length && ids.length <= 32) void read()
+    return () => { live = false; window.clearTimeout(timer) }
+  }, [client, key, version])
+  const current = rows?.find(v => v.id === focus) ?? rows?.[0]
+  const base = rows?.find(v => v.id === reference)?.data ?? rows?.find(v => v.data)?.data
+  const name = (id: string) => servers.find(v => v.id === id)?.name ?? id
+  const chosen = servers.find(v => v.id === current?.id)
+  return <div className={s.stack}>
+    <div className={s.actions}>
+      {compare && <Select aria-label="比较服务器" className={s.grow} mode="multiple" showSearch={{ optionFilterProp: 'label' }} value={selected}
+        placeholder="选择要比较的服务器" maxCount={32} options={servers.map(v => ({ value: v.id, label: v.name + ' · ' + v.id.slice(0, 6) }))}
+        onChange={ids => replaceQuery(p => { if (ids.length) p.set('nodes', ids.join(',')); else p.delete('nodes') })} />}
+      <Button onClick={refresh}>刷新数据</Button>
+    </div>
+    {initial.length !== selected.length && <Alert type="warning" title="部分目标重复或不可见，请重新选择。" />}
+    {selected.length > 32 ? <Alert type="warning" title="每次最多比较 32 台服务器，请减少选择。" /> :
+      !!selected.length && !rows && <span>正在读取资源历史…</span>}
+    {compare && <Panel title="服务器对比">
+      {base && <div className={s.actions}>参考机<Select aria-label="参考机" value={base.settings.target.nodeId} onChange={select}
+        options={rows?.filter(v => v.data).map(v => ({ value: v.id, label: name(v.id) }))} /></div>}
+      {!selected.length && <div>请先选择服务器。</div>}
+      {rows?.map(({ id, data, error }) => {
+        const v = data?.sample, ref = base?.sample
+        return <div key={id} className={s.row}>
+          <div className={s.grow}>
+            <strong>{name(id)}</strong> · {when(data?.collection?.sampledAt)}
+            {error ? <div className={s.problem}>{error}</div> : v ? <>
+              <div className={v.system !== ref?.system || v.kernel !== ref?.kernel || v.arch !== ref?.arch ? s.problem : undefined}>
+                {v.system} · {v.kernel} · {v.arch}
+              </div>
+              <div className={v.cpus !== ref?.cpus || v.memoryBytes !== ref?.memoryBytes ? s.problem : undefined}>
+                {v.cpus ?? '未知'} 核 · {bytes(v.memoryBytes)} 内存 · {v.disks.length} 个挂载点
+              </div>
+              <div>{keys.map(k => labels[k] + ' ' + percent(data?.points.at(-1)?.usage?.[k])).join(' · ')}</div>
+            </> : <span> 尚未采集</span>}
+          </div>
+          <Button onClick={() => show(id)} disabled={current?.id === id}>查看趋势</Button>
+        </div>
+      })}
+    </Panel>}
+    {!!rows?.length && initial.length === selected.length && rows.every(v => v.data) &&
+      <Inspections client={client} key={key} refresh={refresh} rows={rows.map(v => ({ id: v.id, name: name(v.id), data: v.data! }))} />}
+    {current?.error && <Alert type="warning" title="无法读取服务器监控" description={current.error}
+      action={<PageLink to="servers" params={{ server: current.id, tab: 'ssh' }} label="核对 SSH 接入" />} />}
+    {chosen && current?.data && <Detail sources={sources} key={chosen.id} client={client} server={chosen} data={current.data} refresh={refresh} />}
+  </div>
+}

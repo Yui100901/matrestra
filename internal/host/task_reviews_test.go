@@ -4,17 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/catalog"
 	"github.com/Yui100901/matrestra/internal/modules/iam/domain"
 	"github.com/Yui100901/matrestra/internal/modules/nodes"
 	"github.com/Yui100901/matrestra/internal/modules/nodes/contract"
-	projects "github.com/Yui100901/matrestra/internal/modules/projects/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
@@ -36,45 +33,6 @@ func checkReview(t *testing.T, source reviewSource, actor context.Context, id, k
 	if err != nil || count.More || count.Total != p.Total || len(count.Items) != 0 {
 		t.Fatal("workbench", count, err)
 	}
-}
-
-func TestReviewTasksProduction(t *testing.T) {
-	h := newApproval(t)
-	p := h.previewRelease(t, releaseInput(h.file.ID, "", h.target))
-	m, only := h.account(t, "releaseonly")
-	role := h.create(t, "纯生产审批", "projects.read", "delivery.read", "delivery.artifacts", "delivery.approve")
-	b := h.bind(t, m, role, projects.Scope(p.ProjectID))
-	source := h.svc.ReleaseReviews
-	checkReview(t, source, only, "", "", false, false)
-	r := h.transitionRelease(t, h.actor, p, "request")
-	checkReview(t, source, h.actor, "", "", false, false)
-	checkReview(t, source, only, r.ID, "release", true, true)
-	if _, err := h.svc.Tasks(only, api.TaskQuery{}); !errors.Is(err, access.ErrDenied) {
-		t.Fatal("build access", err)
-	}
-	other, outsider := h.account(t, "elsewhere")
-	project := h.changeProject(t, api.ProjectChange{Action: "create", Name: "无关项目"})
-	h.bind(t, other, role, projects.Scope(project.ID))
-	checkReview(t, source, outsider, "", "", false, false)
-	if err := h.s.Withdraw(h.admin, withdraw(b)); err != nil {
-		t.Fatal(err)
-	}
-	if page, err := source(only, api.ReviewQuery{}); !errors.Is(err, access.ErrDenied) || page.Total != 0 {
-		t.Fatal("lost project scope", page, err)
-	}
-	if err := h.s.Withdraw(h.admin, withdraw(h.role)); err != nil {
-		t.Fatal(err)
-	}
-	checkReview(t, source, h.reviewer, r.ID, "release", false, true)
-	detail, err := h.svc.ReleaseDetail(h.reviewer, r.ReleaseRef)
-	if err != nil || !slices.Equal(detail.Actions, []string{"reject"}) {
-		t.Fatal(detail.Actions, err)
-	}
-	if h.switches != 0 {
-		t.Fatal("read triggered deployment")
-	}
-	h.now = h.now.Add(31 * time.Minute)
-	checkReview(t, source, h.reviewer, "", "", false, false)
 }
 
 type freezeReviewChecks struct {
@@ -270,40 +228,11 @@ func TestReviewTasksAI(t *testing.T) {
 	checkReview(t, h.ProposalReviews, h.reviewer, "", "", false, false)
 }
 
-func TestReviewTasksContainers(t *testing.T) {
-	h := newContainerLab(t, "production")
-	source := h.service.ContainerReviews
-	capture := h.apply(t, h.capture(t), h.actor, "request")
-	checkReview(t, source, h.actor, "", "", false, false)
-	checkReview(t, source, h.reviewer, capture.ID, "capture", true, true)
-	var limited []context.Context
-	for i, only := range []string{"delivery.approve", "containers.approve"} {
-		_, who, _ := h.operator(t, fmt.Sprintf("partial%d", i), "projects.read", "delivery.read", "delivery.artifacts", "containers.read", only)
-		limited = append(limited, who)
-	}
-	denied := func() {
-		t.Helper()
-		for _, who := range limited {
-			if page, err := source(who, api.ReviewQuery{}); !errors.Is(err, access.ErrDenied) || page.Total != 0 || len(page.Items) != 0 {
-				t.Fatal("missing approval grant", page, err)
-			}
+func TestNoStandaloneDeliveryOrProductionReviewAPI(t *testing.T) {
+	for _, e := range api.Endpoints {
+		switch e.Name {
+		case "containerReviews", "releaseReviews", "releaseList", "releaseDetail", "releasePreview", "releaseCheck", "releaseReview", "releaseApply", "deployPreview", "deployReview", "deployApply":
+			t.Errorf("retired operation %s is still public", e.Name)
 		}
-	}
-	denied()
-	if h.runtime.captures != 0 {
-		t.Fatal("read triggered capture")
-	}
-	approved := h.apply(t, capture, h.reviewer, "approve")
-	h.apply(t, h.get(t, approved.ID), h.actor, "execute")
-	h.worker.Cycle(t.Context())
-	restore := h.apply(t, h.restore(t, h.get(t, capture.ID).PackageID), h.actor, "request")
-	denied()
-	checkReview(t, source, h.reviewer, restore.ID, "restore", true, true)
-	if err := h.s.Withdraw(h.admin, withdraw(h.role)); err != nil {
-		t.Fatal(err)
-	}
-	checkReview(t, source, h.reviewer, restore.ID, "restore", false, true)
-	if h.runtime.restores != 0 {
-		t.Fatal("read triggered restore")
 	}
 }

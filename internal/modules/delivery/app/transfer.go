@@ -42,14 +42,15 @@ func (s *Service) routeGuard(ctx context.Context, tx *sql.Tx, d deployment, t *c
 			return original{}, err
 		}
 	}
-	if d.ReleaseID != "" {
-		if t != nil {
+	if s.Bus.Now().UnixMilli() >= d.ExpiresAt {
+		return original{}, access.ErrDenied
+	} else if d.Target.Stage == "production" {
+		// Production writes must originate in this exact graph job. Recheck
+		// the production permission and the pinned machine on every phase.
+		if t == nil || d.Permission != "delivery.execute" || d.Policy.Probe == "" {
 			return original{}, access.ErrDenied
 		}
-		if err := s.guardRelease(ctx, tx, d); err != nil {
-			return original{}, err
-		}
-	} else if d.Target.Stage != "test" || d.Permission != "delivery.deploy" || s.Bus.Now().UnixMilli() >= d.ExpiresAt {
+	} else if d.Target.Stage != "test" || d.Permission != "delivery.deploy" {
 		return original{}, access.ErrDenied
 	}
 	if err := baseline(ctx, tx, d); err != nil {
@@ -219,7 +220,11 @@ func (s *Service) graphPlan(ctx context.Context, tx *sql.Tx, t contract.Task) (d
 	if err := s.Graph.GuardArtifact(ctx, tx, t, artifact); err != nil {
 		return deployment{}, err
 	}
-	d, _, err := s.resolvePlan(ctx, tx, t.Actor, api.DeployInput{ProjectID: dst.Target.ProjectID, TargetID: id, Revision: rev, ArtifactID: artifact}, "delivery.deploy")
+	point := "delivery.deploy"
+	if dst.Policy.Stage == "production" {
+		point = "delivery.execute"
+	}
+	d, _, err := s.resolvePlan(ctx, tx, t.Actor, api.DeployInput{ProjectID: dst.Target.ProjectID, TargetID: id, Revision: rev, ArtifactID: artifact}, point)
 	if err != nil {
 		return deployment{}, err
 	}

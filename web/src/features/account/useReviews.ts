@@ -18,8 +18,6 @@ export function useReviews(props: Context, selected = '', cursor?: { before: num
     useReviewSource(props, reviews[0], input, selected),
     useReviewSource(props, reviews[1], input, selected),
     useReviewSource(props, reviews[2], input, selected),
-    useReviewSource(props, reviews[3], input, selected),
-    useReviewSource(props, reviews[4], input, selected),
   ]
   const enabled = requests.filter(v => v.enabled)
   const loading = enabled.some(v => !v.data && !v.error)

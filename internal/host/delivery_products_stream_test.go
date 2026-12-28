@@ -16,8 +16,7 @@ import (
 // Isolated SSH fixtures only. Inspect on the actual destination without
 // ever retrieving the large file as a diagnostic response.
 func TestOptInP4LargeProducts(t *testing.T) {
-	b := newBuildLab(t, []string{"build", "test", "prod1"}, "delivery.artifacts", "delivery.migrate", "delivery.deploy", "delivery.targets", "delivery.request", "delivery.execute", "delivery.rollback")
-	_, reviewer, _ := b.operator(t, "reviewer", "projects.read", "delivery.read", "delivery.artifacts", "delivery.approve")
+	b := newBuildLab(t, []string{"build", "test", "prod1"}, "delivery.artifacts", "delivery.migrate", "delivery.deploy", "delivery.targets", "delivery.execute")
 	b.policy("test", "test", "")
 	b.policy("prod1", "production", "/usr/local/bin/check-release")
 	service := "large" + strings.ToLower(rand.Text())
@@ -108,11 +107,11 @@ test "$(cat "$root/probe")" = test`, service); err != nil {
 		t.Fatal("migration evidence", ready.Blockers)
 	}
 	t.Log("verified migration", ready.State, "source files", *lock.Files, "archive", lock.Bytes, "outputs", ready.Capacity.ProductCount)
-	first := b.runRelease(t, reviewer, releaseInput(file.ID, "", prod), "success")
+	first := b.runDeployment(t, file.ID, "success", prod)
 	bad := b.products(t, b.profile(t, api.BuildProfile{Name: "失败探针", Products: p.Products[:1], Script: "printf B >app"}))[0]
-	paused := b.runRelease(t, reviewer, releaseInput(bad.ID, "", prod), "paused")
-	restored := b.runRelease(t, reviewer, releaseInput(file.ID, first.ID, prod), "success")
-	if restored.Targets[0].Before.Slot != paused.Targets[0].ID || restored.Targets[0].After.Digest != file.Digest {
+	paused := b.runDeployment(t, bad.ID, "failed", prod)
+	restored := b.runDeployment(t, file.ID, "success", prod)
+	if first.ID == restored.ID || restored.Targets[0].Before.Slot != paused.Targets[0].ID || restored.Targets[0].After.Digest != file.Digest {
 		t.Fatal("wrong rollback")
 	}
 	actual, err := b.machines["prod1"].readFixture(`IFS= read -r service

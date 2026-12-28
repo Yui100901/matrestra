@@ -13,7 +13,10 @@ import { acknowledge, api, assign, bootstrap, box, button, choose, enable, field
 {
   const journal = { kind: 'journal', target: 'server', selector: 'web@1.service' }
   const container = { kind: 'container', target: 'dest', selector: 'name:web', projectId: 'app' }
-  const match = query => scope(new URLSearchParams(query), [journal, container])
+  const local = { kind: 'container', target: 'server.server', selector: 'name:web' }
+  const match = query => scope(new URLSearchParams(query), [journal, container, local])
+  assert.deepEqual(match('node=server').items, [journal, local])
+  assert.deepEqual(match('node=dest').items, [])
   assert.equal(match('node=server&unit=web%401.service').source, journal)
   assert.equal(match('project=app&target=dest&container=web').source, container)
   assert.equal(match('project=other&target=dest&container=web').source, undefined)
@@ -347,13 +350,13 @@ try {
     await records.getByText(/当前窗口没有/).waitFor()
     await button(page, '重置范围').click()
     await records.getByText(/status=200/).nth(1).waitFor()
-    await field(page, '筛选日志').fill('good')
+    await field(page, '筛选日志').fill('采样有效')
     await button(page, '重新订阅').click()
     await records.getByText(/status=200/).nth(1).waitFor()
     const [file] = await Promise.all([page.waitForEvent('download'), button(page, '导出窗口').click()])
     const data = readFileSync(await file.path(), 'utf8')
     assert.equal(data.split('\n').length, 2)
-    assert.ok(data.includes('status=200') && !data.includes('secret body') && !data.includes('/health'))
+    assert.ok(data.includes('服务正常 · HTTP 200') && data.includes('采样有效') && data.includes('status=200') && !data.includes('secret body') && !data.includes('/health'))
     const active = (await api(page, url, 'logs')).items[0]
     await other.goto(url + '/console/logs?source=' + active.id + '&open=1')
     await other.getByText(/status=200/).first().waitFor()

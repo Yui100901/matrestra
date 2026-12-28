@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/Yui100901/matrestra/api"
@@ -37,39 +38,15 @@ func (s *Service) List(ctx context.Context, in api.ContainerQuery) (api.Containe
 				out.Targets = append(out.Targets, host)
 			}
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT snapshot FROM containers_operations
- WHERE space_id=? AND project_id=? AND (state!='preview' OR applicant=?) AND (?='' OR id=?)
- ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ?`, a.Space, in.ProjectID, a.Member, in.ID, in.ID, in.Offset)
-		if err != nil {
+		if err := s.projectServers(ctx, tx, a, in.ProjectID, &out); err != nil {
 			return err
 		}
-		defer rows.Close()
-		var items []operation
-		for rows.Next() {
-			if len(items) == 50 {
-				out.More = true
-				break
+		for i, h := range out.Targets {
+			if !h.DisabledImages && s.Demand(ctx, tx, "containers.archive", sc) == nil {
+				out.Targets[i].CanWriteArchive = s.canPublish(ctx, tx, a, h.ContainerTarget)
 			}
-			var raw []byte
-			var o operation
-			if err := rows.Scan(&raw); err != nil {
-				return err
-			}
-			if json.Unmarshal(raw, &o) != nil || o.ProjectID != in.ProjectID || o.Binding.Actor.Space != a.Space {
-				return access.ErrConflict
-			}
-			items = append(items, o)
 		}
-		if err = rows.Err(); err != nil {
-			return err
-		}
-		if err = rows.Close(); err != nil {
-			return err
-		}
-		for _, o := range items {
-			out.Items = append(out.Items, s.display(ctx, tx, a, o))
-		}
-		return nil
+		return s.records(ctx, tx, a, in, "", &out)
 	})
 	if err != nil {
 		return api.ContainerPage{}, err
@@ -77,12 +54,55 @@ func (s *Service) List(ctx context.Context, in api.ContainerQuery) (api.Containe
 	return out, nil
 }
 
+func (s *Service) records(ctx context.Context, tx *sql.Tx, a access.Subject, in api.ContainerQuery, target string, out *api.ContainerPage) error {
+	rows, err := tx.QueryContext(ctx, `SELECT snapshot FROM containers_operations
+ WHERE space_id=? AND project_id=? AND (?='' OR json_extract(CAST(snapshot AS TEXT),'$.host.targetId')=?) AND (state!='preview' OR applicant=?) AND (?='' OR id=?)
+ ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ?`, a.Space, in.ProjectID, target, target, a.Member, in.ID, in.ID, in.Offset)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var items []operation
+	for rows.Next() {
+		if len(items) == 50 {
+			out.More = true
+			break
+		}
+		var raw []byte
+		var o operation
+		if err := rows.Scan(&raw); err != nil {
+			return err
+		}
+		if json.Unmarshal(raw, &o) != nil || o.ProjectID != in.ProjectID || o.Binding.Actor.Space != a.Space || target != "" && o.Host.TargetID != target {
+			return access.ErrConflict
+		}
+		items = append(items, o)
+	}
+	if err = rows.Err(); err != nil {
+		return err
+	}
+	if err = rows.Close(); err != nil {
+		return err
+	}
+	for _, o := range items {
+		out.Items = append(out.Items, s.display(ctx, tx, a, o))
+	}
+	return nil
+}
+
+func (s *Service) reconcile(ctx context.Context, tx *sql.Tx, h api.ContainerHost) error {
+	if h.ProjectID == "" {
+		return s.Demand(ctx, tx, "containers.bind", serverScope(strings.TrimPrefix(h.TargetID, serverPrefix)))
+	}
+	return s.Demand(ctx, tx, "delivery.reconcile", projects.Scope(h.ProjectID))
+}
+
 func (s *Service) display(ctx context.Context, tx *sql.Tx, a access.Subject, o operation) api.ContainerOperation {
 	v := o.ContainerOperation
 	v.Actions = []string{}
 	if v.State == "review" || v.State == "running" || v.State == "queued" || v.State == "inspecting" {
-		if active, err := s.Bus.ActiveJob(ctx, tx, a.Space, o.Job); err == nil && !active && s.Demand(ctx, tx, "delivery.reconcile", projects.Scope(v.ProjectID)) == nil {
-			if v.Kind == "restore" || v.Kind == "deploy" {
+		if active, err := s.Bus.ActiveJob(ctx, tx, a.Space, o.Job); err == nil && !active && s.reconcile(ctx, tx, v.Host) == nil {
+			if v.Kind == "restore" || v.Kind == "deploy" || v.Kind == "create" {
 				v.Actions = append(v.Actions, "inspect")
 			}
 			v.Actions = append(v.Actions, "abandon")
@@ -92,29 +112,12 @@ func (s *Service) display(ctx context.Context, tx *sql.Tx, a access.Subject, o o
 	if s.Bus.Now().UnixMilli() >= v.ExpiresAt {
 		return v
 	}
-	if a == o.Binding.Actor {
-		if s.Demand(ctx, tx, o.Binding.Permission, projects.Scope(v.ProjectID)) != nil {
-			return v
-		}
-		switch v.State {
-		case "preview":
-			if v.Host.Stage == "production" {
-				v.Actions = append(v.Actions, "request")
-			} else {
-				v.Actions = append(v.Actions, "execute")
-			}
-		case "pending":
-			v.Actions = append(v.Actions, "withdraw")
-		case "approved":
-			v.Actions = append(v.Actions, "execute", "withdraw")
-		}
-	} else if v.State == "pending" {
-		if _, err := s.approver(ctx, tx, o.Binding, a); err == nil {
-			if _, err := s.authorized(ctx, tx, o, false); err == nil {
-				v.Actions = append(v.Actions, "approve")
-			}
-			v.Actions = append(v.Actions, "reject")
-		}
+	scope := projects.Scope(v.ProjectID)
+	if v.ProjectID == "" {
+		scope = serverScope(strings.TrimPrefix(v.Host.TargetID, serverPrefix))
+	}
+	if a == o.Binding.Actor && v.State == "preview" && s.Demand(ctx, tx, o.Binding.Permission, scope) == nil {
+		v.Actions = append(v.Actions, "execute")
 	}
 	return v
 }
@@ -122,7 +125,7 @@ func (s *Service) display(ctx context.Context, tx *sql.Tx, a access.Subject, o o
 func projectInventory(host api.ContainerHost, v engine.Inventory) api.ContainerInventory {
 	out := api.ContainerInventory{Host: host, Containers: []api.ContainerItem{}, Images: []api.ContainerImage{}, Volumes: []api.ContainerVolume{}}
 	for _, x := range v.Containers {
-		item := api.ContainerItem{Ports: append([]string{}, x.Ports...), StartedAt: x.StartedAt, FinishedAt: x.FinishedAt, RestartCount: x.RestartCount, ExitCode: x.ExitCode, AutoRemove: x.AutoRemove,
+		item := api.ContainerItem{Config: x.Config, Ports: append([]string{}, x.Ports...), StartedAt: x.StartedAt, FinishedAt: x.FinishedAt, RestartCount: x.RestartCount, ExitCode: x.ExitCode, AutoRemove: x.AutoRemove,
 			ID: x.ID, Name: x.Name, Image: x.Image, State: x.State, Health: x.Health, User: sanitize.Redact(x.User), WorkingDir: sanitize.Redact(x.WorkingDir),
 			Network: x.Network, Restart: x.Restart, ReadOnly: x.ReadOnly, Privileged: x.Privileged, Arguments: x.Arguments, Environment: x.Environment, Mounts: []api.ContainerMount{}}
 		for _, m := range x.Mounts {
@@ -131,7 +134,7 @@ func projectInventory(host api.ContainerHost, v engine.Inventory) api.ContainerI
 		out.Containers = append(out.Containers, item)
 	}
 	for _, i := range v.Images {
-		out.Images = append(out.Images, api.ContainerImage{ID: i.ID, Platform: i.Platform, Size: i.Size, CreatedAt: i.CreatedAt, Tags: append([]string{}, i.Tags...), Digests: append([]string{}, i.Digests...)})
+		out.Images = append(out.Images, api.ContainerImage{Layers: i.Layers, ID: i.ID, Platform: i.Platform, Size: i.Size, CreatedAt: i.CreatedAt, Tags: append([]string{}, i.Tags...), Digests: append([]string{}, i.Digests...)})
 	}
 	for _, m := range v.Volumes {
 		out.Volumes = append(out.Volumes, api.ContainerVolume{Name: m.Name, Driver: m.Driver, Local: m.Local})
@@ -173,6 +176,12 @@ func (s *Service) observe(ctx context.Context, ref api.ContainerTarget, point st
 }
 
 func (s *Service) Inventory(ctx context.Context, in api.ContainerTarget) (api.ContainerInventory, error) {
+	return s.inventory(ctx, in, false)
+}
+func (s *Service) Report(ctx context.Context, in api.ContainerTarget) (api.ContainerInventory, error) {
+	return s.inventory(ctx, in, true)
+}
+func (s *Service) inventory(ctx context.Context, in api.ContainerTarget, report bool) (api.ContainerInventory, error) {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	var out api.ContainerInventory
@@ -181,8 +190,21 @@ func (s *Service) Inventory(ctx context.Context, in api.ContainerTarget) (api.Co
 			v, err := c.Inventory(ctx)
 			if err == nil {
 				out = projectInventory(b.Host, v)
+				if report {
+					reader, ok := c.(interface {
+						Report(context.Context) api.DockerReport
+					})
+					if !ok {
+						return access.ErrDenied
+					}
+					resources := reader.Report(ctx)
+					out.Report = &resources
+				}
 			}
-			return err
+			if err != nil {
+				return err
+			}
+			return s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error { return loadRetention(ctx, tx, b.Actor.Space, &out) })
 		})
 	})
 	if err != nil {

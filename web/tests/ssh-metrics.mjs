@@ -1,0 +1,91 @@
+import assert from 'node:assert/strict'
+import { setTimeout as delay } from 'node:timers/promises'
+import { launch } from './runtime.mjs'
+import { assign, button, field, noOverflow, settledDialog, text } from './live.mjs'
+import { withConnectedServer } from './connected-server.mjs'
+
+const browser = await launch()
+try {
+  await withConnectedServer(browser, 'ssh', async ({ admin, page, host, user, url, call, target, change, config }) => {
+    const id = target.nodeId
+    const metrics = () => call('ssh/metrics', { id })
+    await call('ssh/metrics', { id }, 403)
+    const right = await assign(admin, url, user.id, '资源监控', ['nodes.read', 'ssh.read', 'ssh.collect'])
+    const initial = await metrics()
+    assert.equal(initial.settings.enabled, false)
+    assert.equal(initial.points.length, 0)
+    assert.equal((await host.control()).collections, 0)
+    await page.goto(url + '/console/servers?server=' + id + '&tab=metrics')
+    await button(page, '立即采集').click()
+    await text(page, '/srv/build area').first().waitFor()
+    await noOverflow(page)
+    assert.equal((await metrics()).points[0].usage.cpu, 25)
+    await button(page, '监控设置').click()
+    const dialog = await settledDialog(page)
+    await field(dialog, '定时采集与告警').click()
+    await field(dialog, '连续超限次数').fill('1')
+    await field(dialog, 'CPU告警值（%）').fill('20')
+    assert.ok(await button(dialog, '保存设置').isDisabled())
+    await field(dialog, 'CPU恢复值（%）').fill('15')
+    await button(dialog, '保存设置').click()
+    await dialog.waitFor({ state: 'hidden' })
+    await call('ssh/metrics/settings', initial.settings, 409)
+    let latest
+    for (let i = 0; i < 65; i++) {
+      latest = await metrics()
+      if (latest.events.length) break
+      await delay(250)
+    }
+    assert.equal(latest.events.length, 1)
+    assert.equal(latest.events[0].triggered, 25)
+    assert.equal(latest.points.length, 2)
+    await button(page, '刷新数据').click()
+    await page.getByText(/连续 1 次高于 20%/).waitFor()
+    await noOverflow(page)
+    await page.goto(url + '/console/servers?view=compare&nodes=' + id)
+    await page.getByText(/Example OS 22.04/).first().waitFor()
+    await noOverflow(page)
+    await button(page, '采集快照').click()
+    await button(page, '导出当前可见报告').waitFor()
+    await page.locator('details summary').filter({ hasText: '项偏离' }).click()
+    await button(page, '设为基线').click()
+    const baseline = await settledDialog(page)
+    await button(baseline, '确认').click()
+    await baseline.waitFor({ state: 'hidden' })
+    await button(page, '清除基线').waitFor()
+    const state = (await metrics()).inspections
+    assert.equal(state.baseline.id, state.history[0].id)
+    const targetInfo = { target: latest.settings.target, revision: state.revision }
+    const request = { action: 'maintenance', targets: [targetInfo], startsAt: Date.now() - 1000, endsAt: Date.now() + 60000, reason: '本机巡检验证' }
+    await call('ssh/inspection', { ...request, targets: [targetInfo, targetInfo] }, 400)
+    await call('ssh/inspection', request)
+    await call('ssh/inspection', request, 409)
+    await call('ssh/collect', latest.settings.target)
+    const during = await metrics()
+    assert.equal(during.points.at(-1).status, 'maintenance')
+    assert.equal(during.events.length, 1)
+    await button(page, '刷新数据').click()
+    await button(page, '结束维护').click()
+    const end = await settledDialog(page)
+    await button(end, '确认').click()
+    await end.waitFor({ state: 'hidden' })
+    assert.ok((await metrics()).inspections.maintenance.endedAt)
+    await noOverflow(page)
+    const after = await call('ssh/metrics/settings', { ...latest.settings, enabled: false })
+    assert.equal(after.events[0].closedAt > 0, true)
+    assert.equal(after.events[0].recovered, undefined)
+    assert.equal(after.events[0].limit.high, 20)
+    await change('ssh', { ...target, action: 'configure', config: { ...config, user: 'replacement' } })
+    const reset = await metrics()
+    assert.equal(reset.points.length, 0)
+    assert.equal(reset.inspections.history.length, 0)
+    assert.equal(reset.inspections.baseline, undefined)
+    assert.equal(reset.events.length, 0)
+    assert.equal(reset.canCollect, false)
+    assert.equal(reset.settings.enabled, false)
+    await call('ssh/metrics/settings', latest.settings, 409)
+    assert.equal((await host.control()).collections, 4)
+    assert.ok(right.id)
+    console.log('Server monitor schedule, SSH pinning, charts, comparison, threshold event and revision fences passed')
+  })
+} finally { await browser.close() }

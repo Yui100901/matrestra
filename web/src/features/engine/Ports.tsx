@@ -1,8 +1,10 @@
 import { useContext } from 'react'
 import { useQuery } from '../../patterns/useQuery'
-import { pin, ProjectScope } from './ProjectScope'
+import { PageLink } from '../../patterns/Navigation'
+import { pin, ProjectScope, targetLabel } from './ProjectScope'
 import { portName, productPort } from '../../api/productPorts'
 import { outputChoices, profilePin, referencedProfiles, shell } from './products'
+import { dockerBinding, hostLabel, hostPin, imageSteps, locationFields } from './dockerSteps'
 import CopyableID from '../../patterns/CopyableID'
 import { Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import { features } from '@features'
@@ -67,6 +69,10 @@ export function Bindings({ client, n, ports, nodes, catalog, update }: {
 }) {
   const project = useContext(ProjectScope)
   const inputs = n.inputs ?? []
+  const docker = project && imageSteps.some(([key]) => key === n.type) &&
+    !inputs.some(i => locationFields.includes(i.name) && i.from)
+  const host = docker && project?.docker.find(h => inputs.some(i => i.name === 'target' && i.value === hostPin(h)) &&
+    inputs.some(i => i.name === 'project' && i.value === project.id) && inputs.some(i => i.name === 'platform' && i.value === h.platform))
   const profiles = referencedProfiles(nodes, catalog)
   const active = features.some(item => item.id === 'delivery') && profiles.length > 0 && (shell(n) || ports.some(p => p.kind === 'artifact'))
   const result = useQuery(client, 'deliveryBuildProducts', { profiles }, active)
@@ -79,10 +85,29 @@ export function Bindings({ client, n, ports, nodes, catalog, update }: {
         result.data.length < profiles.length ? '部分配置版本不可用或没有读取权限，请核对构建步骤。' : '按名称选择已登记的构建产物。'}
       <Button size="small" onClick={result.reload}>刷新可见产物</Button>
     </div>}
+    {docker && project && <div className={s.field}>
+      <span>项目 Docker 服务器</span>
+      <Select aria-label="项目 Docker 服务器" value={host ? hostPin(host) : undefined}
+        showSearch={{ optionFilterProp: 'label' }} placeholder="选择测试服务器" loading={project.dockerLoading}
+        options={project.docker.map(h => ({ value: hostPin(h), label: hostLabel(h) }))}
+        onChange={v => update([...dockerBinding(project.id, project.docker.find(h => hostPin(h) === v)),
+          ...inputs.filter(i => !locationFields.includes(i.name))])} />
+      {host && <div>{host.registry ? '镜像仓库 · ' + host.registry : '未配置镜像仓库'}</div>}
+      {!host && !project.dockerLoading && <span role="alert">请绑定当前项目中支持镜像操作的测试服务器。换机或修订变化后请重新选择。</span>}
+      {n.type === 'containers.build' && <div>镜像构建需要与所选平台匹配的可执行文件产物。</div>}
+      <div className={s.actions}>
+        <Button size="small" onClick={project.refresh}>刷新项目资源</Button>
+        {host ? <PageLink to="images" params={{ project: project.id, target: host.targetId }} label="查看服务器镜像" newTab /> :
+          <PageLink to="servers" label="管理服务器" newTab />}
+      </div>
+    </div>}
     {ports.map((p, i) => {
+      if (docker && locationFields.includes(p.name)) return null
       const binding = inputs.find(v => v.name === p.name)
       const set = (v?: GraphInput) => update([...inputs.filter(x => x.name !== p.name), ...(v ? [v] : [])])
-      const references = outputChoices(nodes.filter(v => v.id !== n.id), catalog, p, binding, result.data)
+      const image = n.type === 'containers.build'
+      const groups = image ? result.data?.map(v => ({ ...v, products: v.products.filter(p => p.kind === 'file') })) : result.data
+      const references = outputChoices(nodes.filter(v => v.id !== n.id), catalog, p, binding, groups)
       const isProduct = p.kind === 'artifact'
       const parameter = isProduct && dynamic.find(v => v.id === binding?.from && binding.port?.startsWith('product_'))
       const mode = parameter ? 'dynamic:' + parameter.id : binding ? binding.value != null ? 'literal' : binding.from + '.' + binding.port : 'absent'
@@ -91,17 +116,31 @@ export function Bindings({ client, n, ports, nodes, catalog, update }: {
       const deploy = n.type === 'delivery.deploy' && p.name === 'target'
       if (project && (build || deploy) && !binding?.from) {
         const label = build ? '构建配置' : '部署服务'
-        const options = build ? project.profiles.map(v => ({ value: pin(v), label: v.name + ' · 修订 ' + v.revision })) :
-          project.targets.map(v => ({ value: pin(v), label: v.name + ' · ' + v.path + ' · 修订 ' + v.revision }))
+        const profile = project.profiles.find(v => pin(v) === binding?.value)
+        const latest = (build ? project.profiles : project.targets).find(v => v.id === binding?.value?.split('@')[0])
+        const options = build ? project.profiles.map(v => ({ value: pin(v), label: v.name + ' · ' + project.machineName(v.machine) + ' · 修订 ' + v.revision })) :
+          project.targets.map(v => ({ value: pin(v), label: targetLabel(v, project) + ' · 修订 ' + v.revision }))
         return <div className={s.field} key={p.name}>
           <span>{label} · 必填</span>
           <Select aria-label={'项目' + label} allowClear showSearch={{ optionFilterProp: 'label' }}
             value={binding?.value || undefined} options={options} placeholder={'选择当前项目的' + label}
             onChange={value => set(value ? { name: p.name, value } : undefined)} />
           {binding?.value && !options.some(v => v.value === binding.value) && <span role="alert">原绑定已过期或不可见，请重新选择。</span>}
+          {latest && pin(latest) !== binding?.value && <div className={s.note}>
+            <strong>{latest.name} · 新修订 {latest.revision}</strong>
+            <div>{project.machineName(latest.machine)}</div>
+            {'path' in latest ? <div>{latest.stage === 'production' ? '生产' : '测试'} · {latest.path}</div> :
+              latest.script && <details><summary>核对新脚本</summary><pre className={s.wrap}>{latest.script}</pre></details>}
+            <Button size="small" onClick={() => set({ name: p.name, value: pin(latest) })}>更新到此修订</Button>
+          </div>}
+          {build && profile && <>
+            <div>{project.machineName(profile.machine)} · {profile.timeout} 秒</div>
+            {profile.script && <details><summary>查看构建脚本</summary><pre className={s.wrap}>{profile.script}</pre></details>}
+          </>}
           <div className={s.actions}>
-            <a href={'/console/projects?tab=delivery&project=' + encodeURIComponent(project.id) + '&panel=' + (build ? 'builds' : 'services')}
-              target="_blank" rel="noopener noreferrer">在新标签页管理{label}</a>
+            {build ? project.renderProfile?.(profile, value => set({ name: p.name, value })) :
+              <a href={'/console/projects?tab=delivery&project=' + encodeURIComponent(project.id) + '&panel=services'}
+                target="_blank" rel="noopener noreferrer">在新标签页管理部署服务</a>}
             <Button size="small" onClick={project.refresh}>刷新项目资源</Button>
           </div>
         </div>
@@ -123,7 +162,8 @@ export function Bindings({ client, n, ports, nodes, catalog, update }: {
         {parameter && <label className={s.field}>运行时产物名称<Input aria-label={'绑定产物名称 ' + p.name} maxLength={40}
           value={binding?.port?.slice(8, -3) ?? ''} onChange={e => set({ name: p.name, from: parameter.id, port: productPort(e.target.value) })} />
           {!portName(binding?.port) && <span>请输入以小写字母开头的产物名称，可含数字和下划线。</span>}</label>}
-        {binding?.value != null && <Value port={p} label={'固定值 ' + p.name} value={binding.value} set={value => set({ name: p.name, value })} />}
+        {binding?.value != null && (project?.renderResource(p, binding.value || undefined, value => set({ name: p.name, value: value || '' }), false, image)
+          || <Value port={p} label={'固定值 ' + p.name} value={binding.value} set={value => set({ name: p.name, value })} />)}
       </div>
     })}
     {inputs.map((v, i) => !ports.some(p => p.name === v.name) && <div className={s.row} key={i}>

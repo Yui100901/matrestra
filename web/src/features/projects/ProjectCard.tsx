@@ -1,15 +1,13 @@
 import { Button, Dropdown, Tag } from 'antd'
 import { ApartmentOutlined, BranchesOutlined, CloudOutlined, FolderOpenOutlined, MoreOutlined } from '@ant-design/icons'
 import { runStatus } from '../../patterns/runStatus'
-import { PageLink } from '../../patterns/Navigation'
 import type { GraphSummary, Project } from '../../api/generated'
 import CopyableID from '../../patterns/CopyableID'
 import s from './Collection.module.css'
 
-const activities: Record<string, string> = { build: '构建', release: '发布', deployment: '部署' }
+const activities: Record<string, string> = { build: '构建', deployment: '部署' }
 const statuses: Record<string, string> = {
-  success: '成功', failed: '失败', running: '执行中', pending: '待独立审批', queued: '排队中', review: '待核对',
-  approved: '待本人执行', rejected: '已驳回', withdrawn: '已撤回', expired: '已过期',
+  success: '成功', failed: '失败', running: '执行中', pending: '等待执行', queued: '排队中', review: '待核对',
   paused: '已暂停', cancelled: '已取消', skipped: '已跳过', timeout: '超时',
 }
 
@@ -23,7 +21,11 @@ export default function ProjectCard({ project, chains, manage, busy, open, actio
   const status = delivery?.latestStatus
   const latest = chains?.reduce<GraphSummary | undefined>((prev, graph) =>
     graph.recent && (!prev?.recent || graph.recent.startedAt > prev.recent.startedAt) ? graph : prev, undefined)
-  return <article aria-label={name} key={id} className={s.project} data-list-row={id}>
+  return <article aria-label={name} key={id} className={s.project} data-list-row={id}
+    onClick={e => {
+      if (!busy && e.currentTarget.contains(e.target as Element) &&
+        !(e.target as Element).closest('a,button,[role=menuitem]') && !window.getSelection()?.toString()) open()
+    }}>
     <div className={s.top}>
       <span className={s.avatar} aria-hidden="true"><FolderOpenOutlined /></span>
       <button className={s.open} disabled={busy} onClick={open}>{name}</button>
@@ -51,7 +53,6 @@ export default function ProjectCard({ project, chains, manage, busy, open, actio
         {activities[delivery.latestKind]} · {delivery.latestKind === 'deployment' && status === 'pending' ?
           '待部署' : statuses[status] ?? '待查看'}
       </Tag> : <span>尚无运行记录</span>}
-      {chains && <PageLink to="projects" params={{ project: id, tab: 'delivery', panel: 'chains' }} label="查看执行链" />}
     </div>}
     <div className={s.meta}>
       <CopyableID value={id} label="复制项目编号" />

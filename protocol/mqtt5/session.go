@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"net"
 	"sync"
+	"sync/atomic"
 
 	"github.com/Yui100901/matrestra/protocol/device"
 	"github.com/eclipse/paho.golang/packets"
@@ -22,11 +23,24 @@ type Session struct {
 	id     string
 	frames chan Frame
 	once   sync.Once
+	paused atomic.Bool
 }
 
 // Open starts a clean MQTT 5 session. No durable broker queue or library
 // reconnect loop may replay a previously extracted operation.
 func Open(ctx context.Context, c Config) (*Session, error) {
+	return open(ctx, c, false)
+}
+
+// OpenPaused permits subscription checks without accepting application frames.
+// While a previous bridge still owns the topics, discard all candidate traffic.
+func OpenPaused(ctx context.Context, c Config) (*Session, error) {
+	return open(ctx, c, true)
+}
+
+func (s *Session) Activate() { s.paused.Store(false) }
+
+func open(ctx context.Context, c Config, paused bool) (*Session, error) {
 	ctx, cancel := context.WithTimeout(ctx, device.RequestTimeout)
 	defer cancel()
 	conn, err := c.dial(ctx)
@@ -34,6 +48,7 @@ func Open(ctx context.Context, c Config) (*Session, error) {
 		return nil, err
 	}
 	s := &Session{id: rand.Text(), conn: conn, frames: make(chan Frame, 64)}
+	s.paused.Store(paused)
 	s.client = paho.NewClient(paho.ClientConfig{ClientID: s.id, Conn: packets.NewThreadSafeConn(conn), PacketTimeout: device.RequestTimeout, OnPublishReceived: []func(paho.PublishReceived) (bool, error){s.receive}})
 	size := uint32(packetLimit)
 	stop := context.AfterFunc(ctx, func() { conn.Close() })
@@ -44,6 +59,9 @@ func Open(ctx context.Context, c Config) (*Session, error) {
 	if err != nil || ack == nil || ack.ReasonCode != 0 || ack.SessionPresent {
 		conn.Close()
 		if ack != nil {
+			if ack.ReasonCode == 0x86 || ack.ReasonCode == 0x87 {
+				return nil, ErrAuthentication
+			}
 			return nil, ErrRefused
 		}
 		return nil, ErrClosed
@@ -52,6 +70,9 @@ func Open(ctx context.Context, c Config) (*Session, error) {
 }
 
 func (s *Session) receive(v paho.PublishReceived) (bool, error) {
+	if s.paused.Load() {
+		return true, nil
+	}
 	p := v.Packet
 	if p == nil || p.QoS != 1 || p.Retain || len(p.Payload) == 0 || len(p.Payload) > device.DataLimit {
 		return true, nil

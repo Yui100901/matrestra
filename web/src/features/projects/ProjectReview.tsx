@@ -18,6 +18,8 @@ const effects: Record<string, string> = {
 export default function ProjectReview({ client, project, review: { change, impact }, close, saved }: Props) {
   if (project.id !== change.projectId) return null
   const title = titles[change.action] ?? '核对项目变更'
+  const scenes = new Map(impact.sceneDetails?.map(scene => [scene.id, scene]))
+  const environments = new Map(impact.environmentDetails.map(env => [env.id, env.name]))
   const summary = <div className={s.stack}>
     <strong className={s.wrap}>{project.name} · 修订 {change.revision} → {impact.nextRevision}</strong>
     <div>项目编号 <CopyableID value={project.id} label="复制目标项目编号" /></div>
@@ -34,7 +36,17 @@ export default function ProjectReview({ client, project, review: { change, impac
     {impact.hiddenReferences && <div>还有不可见的引用。变更也会解除这些引用。</div>}
     {impact.scenes.length > 0 && <div>
       {impact.blocked ? '仍在使用资源引用的可见场景' : '删除项目后，以下可见场景将不可用'}
-      {impact.scenes.map(id => <div key={id}><CopyableID value={id} label="复制场景编号" /></div>)}
+      {impact.scenes.map(id => {
+        const scene = scenes.get(id)
+        const environment = scene && environments.get(scene.environment)
+        return <div className={s.row} key={id}>
+          <div className={s.grow}>
+            <strong className={s.wrap}>{scene?.name || '场景'}</strong> <CopyableID value={id} label="复制场景编号" />
+            {scene && environment && <div className={s.wrap}>所属环境 {environment} <CopyableID value={scene.environment} label="复制所属环境编号" /></div>}
+            <div className={s.muted}>{impact.blocked ? '需先改绑或停用该场景，才能解除引用。' : '删除项目后，该场景及其操作将不可用。'}</div>
+          </div>
+        </div>
+      })}
     </div>}
   </div>
   if (impact.blocked) return <Modal open title={title} onCancel={close} footer={<Button onClick={close}>关闭</Button>}>

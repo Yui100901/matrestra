@@ -1,5 +1,5 @@
-// Package model contains the only network adapter for AI. Endpoint URLs come
-// from host configuration. A space may only order existing aliases.
+// Package model contains the only network adapter for AI. Host presets and
+// managed HTTPS endpoints are combined independently for each space.
 package model
 
 import (
@@ -29,6 +29,7 @@ type entry struct {
 }
 
 type Catalog struct {
+	preset   *Catalog
 	models   []api.AssistantModel
 	urls     map[string]string
 	client   *http.Client

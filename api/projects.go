@@ -78,7 +78,13 @@ type ProjectRemoval struct {
 	Entry  string   `json:"entry"`
 	Fields []string `json:"fields"`
 }
+type ProjectSceneImpact struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Environment string `json:"environment"`
+}
 type ProjectImpact struct {
+	SceneDetails       []ProjectSceneImpact `json:"sceneDetails"`
 	EnvironmentDetails []ProjectEnvironment `json:"environmentDetails"`
 	Removals           []ProjectRemoval     `json:"removals"`
 

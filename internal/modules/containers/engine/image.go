@@ -15,6 +15,7 @@ import (
 )
 
 type ImageInfo struct {
+	RootFS                        struct{ Layers []string }
 	Size                          int64
 	Created                       string
 	ID, OS, Architecture, Variant string

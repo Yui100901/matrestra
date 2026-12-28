@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/containers/domain"
 )
 
@@ -59,6 +60,11 @@ type mountRequest struct {
 	VolumeOptions        *volumeOptions
 }
 type hostConfig struct {
+	Binds, Links, ExtraHosts, DNS, DNSOptions, DNSSearch                   []string
+	PublishAllPorts                                                        bool
+	Sysctls                                                                map[string]string
+	Ulimits                                                                []json.RawMessage
+	PortBindings                                                           map[string][]portBinding
 	NetworkMode, PidMode, IpcMode, UTSMode, UsernsMode, CgroupnsMode       string
 	Privileged, AutoRemove, ReadonlyRootfs                                 bool
 	CapAdd, CapDrop, SecurityOpt, VolumesFrom, GroupAdd, DeviceCgroupRules []string
@@ -74,13 +80,15 @@ type container struct {
 	ID, Name, Image string
 	RestartCount    int
 	NetworkSettings struct {
-		Ports map[string][]struct{ HostIP, HostPort string }
+		Networks map[string]json.RawMessage
+		Ports    map[string][]struct{ HostIP, HostPort string }
 	}
 	State  state
 	Config struct {
 		domain.Runtime
-		Tty, OpenStdin bool
-		Volumes        map[string]struct{}
+		Image                 string
+		Tty, OpenStdin        bool
+		Volumes, ExposedPorts map[string]struct{}
 	}
 	HostConfig hostConfig
 	Mounts     []mounted
@@ -185,6 +193,7 @@ type Attachment struct {
 	Type, Name, Destination, Access string
 }
 type Item struct {
+	Config                                                             *api.ContainerConfig
 	Ports                                                              []string
 	RestartCount, ExitCode                                             int
 	StartedAt, FinishedAt                                              int64
@@ -195,6 +204,7 @@ type Item struct {
 	Mounts                                                             []Attachment
 }
 type ImageItem struct {
+	Layers          []string
 	Size, CreatedAt int64
 	ID, Platform    string
 	Tags, Digests   []string
@@ -249,7 +259,7 @@ func (c *Client) Inventory(ctx context.Context) (Inventory, error) {
 		return result, err
 	}
 	for _, x := range v.all {
-		item := Item{ID: x.ID, Name: x.Name, Image: x.Image, State: x.State.Status, Health: x.State.Health.Status,
+		item := Item{Config: x.metadata(), ID: x.ID, Name: x.Name, Image: x.Image, State: x.State.Status, Health: x.State.Health.Status,
 			Ports: x.published(), RestartCount: x.RestartCount, StartedAt: at(x.State.StartedAt), FinishedAt: at(x.State.FinishedAt), AutoRemove: x.HostConfig.AutoRemove,
 			User: x.Config.User, WorkingDir: x.Config.WorkingDir, Network: x.HostConfig.NetworkMode, Restart: x.HostConfig.RestartPolicy.Name,
 			ReadOnly: x.HostConfig.ReadonlyRootfs, Privileged: x.HostConfig.Privileged, Arguments: len(x.Config.Cmd) + len(x.Config.Entrypoint), Environment: len(x.Config.Env)}
@@ -285,7 +295,13 @@ func (c *Client) Inventory(ctx context.Context) (Inventory, error) {
 		if info.Variant != "" {
 			p += "/" + info.Variant
 		}
-		result.Images = append(result.Images, ImageItem{ID: info.ID, Platform: p, Tags: info.RepoTags, Digests: info.RepoDigests, Size: info.Size, CreatedAt: at(info.Created)})
+		layers := []string{}
+		for _, id := range info.RootFS.Layers {
+			if domain.Digest(id) {
+				layers = append(layers, id)
+			}
+		}
+		result.Images = append(result.Images, ImageItem{Layers: layers, ID: info.ID, Platform: p, Tags: info.RepoTags, Digests: info.RepoDigests, Size: info.Size, CreatedAt: at(info.Created)})
 	}
 	return result, nil
 }

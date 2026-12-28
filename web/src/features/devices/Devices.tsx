@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
+import { features } from '@features'
 import { Alert, Button, Checkbox, Input, InputNumber, Modal, Select } from 'antd'
 import type { Device, DeviceChange, DeviceImpact, DeviceResult } from '../../api/generated'
 import { useAction } from '../../patterns/useAction'
@@ -69,7 +70,10 @@ function Receipt({ result, space, open, close }: { result: DeviceResult; space: 
   </Modal>
 }
 
-export default function Devices({ client, account, generation, reconnect = 0, interrupted }: Context) {
+export default function Devices(context: Context) {
+  const { client, account, generation, reconnect = 0, interrupted } = context
+  const { MqttSettings, DeviceTLSSettings } = features.find(entry => entry.id === 'devices') ?? {}
+  const { GatewaySettings } = features.find(entry => entry.id === 'actions') ?? {}
   const scope = [generation, account.revision, reconnect].join(':')
   const list = useRead(client, 'deviceList', !interrupted, scope)
   const caps = useRead(client, 'capabilities', !interrupted, scope)
@@ -130,6 +134,12 @@ export default function Devices({ client, account, generation, reconnect = 0, in
   return <div className={s.stack}>
     <PageHeader title="设备接入" description="身份、当前连接和商业席位分别判断。登记后仍需设备认证。"
       actions={!draft && !readError && <>
+        {!detail && !interrupted && <Suspense fallback={null}>
+          {GatewaySettings && <GatewaySettings {...context} />}
+          {DeviceTLSSettings && account.member.installationRoot && account.permissions.includes('identity.listener') &&
+            <DeviceTLSSettings {...context} />}
+          {MqttSettings && <MqttSettings {...context} />}
+        </Suspense>}
         {!detail && <PageLink to="device-overview" />}
         <Button loading={refreshing} disabled={busy} onClick={() => void refresh()}>刷新状态</Button>
       </>} />

@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict'
+import { withHost } from './runtime.mjs'
+import { api, apply, assign, bootstrap, button, check, enable, field, member, noOverflow, text, verify } from './live.mjs'
+import { adminPoints, commands, product, scope } from './commerce.mjs'
+
+export async function checkEntitlements(browser, build = 'dist-license') {
+  await withHost(build, async (url, code) => {
+    const admin = await browser.newPage()
+    const page = await browser.newPage({ viewport: { width: 320, height: 850 } })
+    const limited = await browser.newPage()
+    await bootstrap(admin, url, code)
+    await enable(admin, url, 'catalog', 'nodes', 'identity', 'products', 'licenses')
+    const author = await member(admin, page, url, 'manager', '许可设置')
+    await assign(admin, url, author.id, '产品设置与签发', adminPoints)
+    const save = commands(page, url, author.password)
+    const free = await product(save, '仅免许可', [
+      { key: 'view', label: '浏览', capability: 1, access: 'free', seatMode: '', entitlement: '', local: true, highRisk: false },
+    ])
+    const p = await save('products', { action: 'create', name: '首次签发' })
+    const list = url + '/console/licenses?product='
+    const setup = '为本产品设置功能权益'
+    await page.goto(list + free.id)
+    await button(page, '签发许可').click()
+    await text(page, '此产品仅有免许可功能，签发前请先添加受限功能。').waitFor()
+    await button(page, '取消').click()
+    await page.goto(list + p.id)
+    await button(page, '签发许可').click()
+    await text(page, '此产品尚未定义功能，签发前请先添加受限功能。').waitFor()
+    assert.ok(await button(page, '预览变更').isDisabled())
+    const values = { '签发份数': '2', '时长': '2', '绑定上限': '3', '并发上限': '4' }
+    for (const [label, value] of Object.entries(values)) await field(page, label).fill(value)
+    await button(page, '暂存条款').click()
+    await button(page, setup).click()
+    await button(page, '添加功能').click()
+    await field(page, '功能名称').fill('导出')
+    await field(page, '功能标识').fill('export')
+    await field(page, '权益标识').fill('pro')
+    await noOverflow(page)
+    await button(page, '预览变更').click()
+    await apply(page, author.password)
+    await text(page, '请至少勾选一项权益，再预览签发。').waitFor()
+    for (const [label, value] of Object.entries(values)) assert.equal(await field(page, label).inputValue(), value)
+    assert.equal(page.url(), list + p.id)
+    assert.ok(!await check(page, 'pro').isChecked())
+    assert.ok(await button(page, '预览变更').isDisabled())
+    await check(page, 'pro').check()
+    await button(page, setup).click()
+    await field(page, '权益标识').fill('premium')
+    await button(page, '预览变更').click()
+    await apply(page, author.password)
+    await text(page, '原选权益已失效：pro').waitFor()
+    assert.ok(!await check(page, 'premium').isChecked())
+    await noOverflow(page)
+    await button(page, '清除失效权益').click()
+    await check(page, 'premium').check()
+    assert.equal((await api(page, url, 'licenses/search', { productId: p.id, limit: 10 })).total, 0)
+    await button(page, '预览变更').click()
+    const preview = await verify(page, author.password)
+    await button(preview, '确认执行').click()
+    await page.getByLabel('本次签发密钥').nth(1).waitFor()
+    await button(page, '已保存并关闭').click()
+    const issuer = await member(admin, limited, url, 'operator', '仅签发')
+    await assign(admin, url, issuer.id, '仅签发许可', ['licenses.read', 'licenses.issue'], scope(p.id))
+    await limited.goto(list + p.id)
+    await button(limited, '签发许可').click()
+    await field(limited, '输入权益标识').waitFor()
+    assert.equal(await button(limited, setup).count(), 0)
+    assert.equal(await check(limited, 'premium').count(), 0)
+    for (const view of [limited, page, admin]) await view.close()
+    console.log('License setup, preserved terms, removed grants and issue-only accounts passed')
+  }, run => run('setup-code'), 'license')
+}

@@ -61,30 +61,59 @@ export interface ResourceQuery {
   offset: number;
   limit: number;
 }
-export interface ReviewTask {
-  id: string;
-  object: string;
-  name: string;
-  kind: string;
-  createdAt: number;
-  expiresAt: number;
-  canApprove: boolean;
-  canReject: boolean;
+export interface ServerDockerConfig {
+  serverId: string;
+  revision: number;
+  enabled: boolean;
+  socket: string;
+  runtimeUser: string;
+  control: boolean;
+  images: boolean;
+  transfer: boolean;
+  projectId: string;
 }
-export interface ReviewPage {
-  items: Array<ReviewTask>;
-  total: number;
-  more: boolean;
+export interface ContainerTarget {
+  projectId: string;
+  targetId: string;
+  revision: number;
 }
-export interface ReviewQuery {
-  before: number;
+export interface ServerDocker {
+  canWriteArchive?: boolean;
+  canArchive: boolean;
+  config: ServerDockerConfig;
+  engine: string;
+  platform: string;
+  user: string;
+  fingerprint: string;
+  canBind: boolean;
+  canControl: boolean;
+  canImage: boolean;
+  ready: boolean;
+  target: ContainerTarget;
+  preset: boolean;
+}
+export interface NodeRef {
   id: string;
-  summaryOnly: boolean;
+}
+export interface ServerDockerReview {
+  config: ServerDockerConfig;
+  engine: string;
+  platform: string;
+  user: string;
+  fingerprint: string;
+  token: string;
+}
+export interface Done {
+  ok: boolean;
 }
 export interface ContainerHost {
   projectId: string;
   targetId: string;
   revision: number;
+  canWriteArchive?: boolean;
+  disabledControl?: boolean;
+  disabledImages?: boolean;
+  disabledTransfer?: boolean;
   name: string;
   stage: string;
   fingerprint: string;
@@ -94,6 +123,23 @@ export interface ContainerHost {
   credentialVersion: number;
   registry: string;
   registryVersion: number;
+}
+export interface ContainerRecreation {
+  original: string;
+  previousImage: string;
+  backupName: string;
+  candidate: string;
+  candidateName: string;
+  running: boolean;
+  restored: boolean;
+  ports: Array<string>;
+  networks: Array<string>;
+}
+export interface ContainerCreate {
+  start: boolean;
+  ports: Array<string>;
+  volumes: Array<string>;
+  environment: Array<string>;
 }
 export interface ContainerMount {
   sourceName: string;
@@ -106,6 +152,9 @@ export interface ContainerOperation {
   projectId: string;
   id: string;
   revision: number;
+  recreation?: ContainerRecreation | null;
+  artifactId?: string;
+  create?: ContainerCreate | null;
   beforeState?: string;
   afterState?: string;
   originHost: string;
@@ -146,12 +195,53 @@ export interface ContainerPage {
   canRestore: boolean;
   canImage: boolean;
 }
+export interface ServerDockerQuery {
+  serverId: string;
+  id: string;
+  offset: number;
+}
 export interface ContainerQuery {
   id: string;
   projectId: string;
   offset: number;
 }
+export interface DockerNetwork {
+  name: string;
+  driver: string;
+  subnets: Array<string>;
+}
+export interface DockerUsage {
+  id: string;
+  bytes: number;
+  references: number;
+  shared: number;
+}
+export interface DockerReport {
+  version: string;
+  observedAt: number;
+  networks: Array<DockerNetwork>;
+  images: Array<DockerUsage>;
+  volumes: Array<DockerUsage>;
+  unavailable: Array<string>;
+}
+export interface ContainerConfig {
+  imageRef: string;
+  project: string;
+  service: string;
+  entry: string;
+  portBindings: Array<string>;
+  networks: Array<string>;
+  environment: Array<string>;
+  labels: Array<string>;
+  tty: boolean;
+  openStdin: boolean;
+  memory: number;
+  nanoCpus: number;
+  healthcheck: boolean;
+  blocked: string;
+}
 export interface ContainerItem {
+  config?: ContainerConfig | null;
   ports: Array<string>;
   restartCount: number;
   startedAt: number;
@@ -174,6 +264,8 @@ export interface ContainerItem {
   mounts: Array<ContainerMount>;
 }
 export interface ContainerImage {
+  protected?: boolean;
+  layers?: Array<string>;
   size: number;
   createdAt: number;
   id: string;
@@ -182,22 +274,20 @@ export interface ContainerImage {
   digests: Array<string>;
 }
 export interface ContainerVolume {
+  protected?: boolean;
   name: string;
   driver: string;
   local: boolean;
 }
 export interface ContainerInventory {
+  report?: DockerReport | null;
   host: ContainerHost;
   containers: Array<ContainerItem>;
   images: Array<ContainerImage>;
   volumes: Array<ContainerVolume>;
 }
-export interface ContainerTarget {
-  projectId: string;
-  targetId: string;
-  revision: number;
-}
 export interface ContainerPreview {
+  create?: ContainerCreate | null;
   image?: string;
   tag?: string;
   manifest?: string;
@@ -249,9 +339,6 @@ export interface RegistryConfig {
 }
 export interface RegistryRecipient {
   target: string;
-}
-export interface Done {
-  ok: boolean;
 }
 export interface RegistryApply {
   config: RegistryConfig;
@@ -355,6 +442,26 @@ export interface ControlRecord {
 export interface ControlRequest {
   policy: ControlPolicy;
   key: string;
+}
+export interface ReviewTask {
+  id: string;
+  object: string;
+  name: string;
+  kind: string;
+  createdAt: number;
+  expiresAt: number;
+  canApprove: boolean;
+  canReject: boolean;
+}
+export interface ReviewPage {
+  items: Array<ReviewTask>;
+  total: number;
+  more: boolean;
+}
+export interface ReviewQuery {
+  before: number;
+  id: string;
+  summaryOnly: boolean;
 }
 export interface ControlHistory {
   items: Array<ControlRecord>;
@@ -609,6 +716,47 @@ export interface AssistantModels {
   state: string;
   order: AssistantOrder;
 }
+export interface AssistantCatalogItem {
+  id: string;
+  model: string;
+  endpoint: string;
+  adapter: string;
+  timeoutMs: number;
+  installed: boolean;
+  target: string;
+  version: number;
+}
+export interface AssistantCatalog {
+  catalog: string;
+  models: Array<AssistantCatalogItem>;
+  adapters: Array<string>;
+  invalidPreset: boolean;
+}
+export interface AssistantEndpoint {
+  id: string;
+  model: string;
+  endpoint: string;
+  adapter: string;
+  timeoutMs: number;
+}
+export interface AssistantCatalogChange {
+  catalog: string;
+  action: string;
+  item: AssistantEndpoint;
+}
+export interface AssistantCatalogApply {
+  change: AssistantCatalogChange;
+  token: string;
+}
+export interface AssistantModelProbe {
+  state: string;
+  durationMs: number;
+  version: number;
+}
+export interface AssistantModelTest {
+  catalog: string;
+  id: string;
+}
 export interface AssistantOrderImpact {
   current: Array<AssistantModel>;
   next: Array<AssistantModel>;
@@ -657,6 +805,28 @@ export interface DeliverySettings {
 }
 export interface DeliverySettingsQuery {
 }
+export interface DeployBaseline {
+  platform: string;
+  slot: string;
+  kind: string;
+  digest: string;
+  executable: boolean;
+}
+export interface ServiceVersionResult {
+  checkedAt: number;
+  state: string;
+  platform: string;
+  expected?: DeployBaseline | null;
+  actual?: DeployBaseline | null;
+  deployedAt?: number;
+  artifactId?: string;
+  healthy: boolean;
+}
+export interface ServiceVersionTarget {
+  projectId: string;
+  targetId: string;
+  revision: number;
+}
 export interface DeliverySourceInput {
   name: string;
   url: string;
@@ -681,17 +851,13 @@ export interface DeliveryActivity {
   id: string;
   status: string;
   at: number;
-  rollback?: boolean;
 }
 export interface DeliveryOverview {
   projectId: string;
   canBuild: boolean;
   canReadArtifacts: boolean;
-  canReadReleases: boolean;
-  canRollback: boolean;
   builds: Array<DeliveryActivity>;
   deployments: Array<DeliveryActivity>;
-  releases: Array<DeliveryActivity>;
 }
 export interface DeliveryOverviewQuery {
   projectId: string;
@@ -842,16 +1008,44 @@ export interface MigrationApply {
   change: MigrationChange;
   token?: string;
 }
-export interface ReconcileInfo {
-  member: string;
-  user: string;
-  credentialVersion: number;
+export interface BuildProduct {
+  name: string;
+  kind: string;
+  path: string;
 }
-export interface DeployInput {
+export interface ProductDefinition {
   projectId: string;
-  targetId: string;
+  product: BuildProduct;
+  description: string;
   revision: number;
-  artifactId: string;
+  remove?: boolean;
+}
+export interface ProductDefinitions {
+  items: Array<ProductDefinition>;
+  canManage: boolean;
+}
+export interface ProjectRef {
+  id: string;
+}
+export interface ServiceRepository {
+  alias: string;
+  path: string;
+}
+export interface ProjectServiceAddress {
+  name: string;
+  url: string;
+}
+export interface ProjectService {
+  repositories?: Array<ServiceRepository>;
+  serviceType?: string;
+  description?: string;
+  addresses?: Array<ProjectServiceAddress>;
+  products?: Array<string>;
+  remove?: boolean;
+  projectId: string;
+  service: string;
+  name: string;
+  revision: number;
 }
 export interface ProjectUse {
   projectId: string;
@@ -864,7 +1058,100 @@ export interface ProjectUse {
   entry: string;
   field: string;
 }
+export interface ProjectServiceChange {
+  repositories?: Array<ServiceRepository>;
+  serviceType?: string;
+  description?: string;
+  addresses?: Array<ProjectServiceAddress>;
+  products?: Array<string>;
+  remove?: boolean;
+  projectId: string;
+  service: string;
+  name: string;
+  revision: number;
+  machine?: ProjectUse | null;
+  requestId?: string;
+}
+export interface ProtectionDatabase {
+  machine: ProjectUse;
+  database: string;
+  port: number;
+  user: string;
+  credentialId: string;
+  version: number;
+}
+export interface ProtectionConfig {
+  projectId: string;
+  service: string;
+  revision: number;
+  source: ProtectionDatabase;
+  storage: ProjectUse;
+  directory: string;
+  verify?: ProtectionDatabase | null;
+  checkSchema?: string;
+  checkTable?: string;
+  requireRows: boolean;
+  retentionDays: number;
+  autoCleanup: boolean;
+  cron: string;
+  timeZone: string;
+}
+export interface ProtectionCopy {
+  id: string;
+  status: string;
+  createdAt: number;
+  sourceId: string;
+  database: string;
+  storageId: string;
+  path: string;
+  size: number;
+  sha256: string;
+  pinned: boolean;
+  removable: boolean;
+  lastVerifiedAt: number;
+}
+export interface ProtectionJob {
+  id: string;
+  kind: string;
+  trigger: string;
+  status: string;
+  copyId?: string;
+  createdAt: number;
+  finishedAt: number;
+  reason?: string;
+  verificationDb?: string;
+}
+export interface ProtectionPage {
+  config?: ProtectionConfig | null;
+  nextAt: number;
+  stale: boolean;
+  copies: Array<ProtectionCopy>;
+  copyCount: number;
+  jobs: Array<ProtectionJob>;
+  jobCount: number;
+}
+export interface ProtectionQuery {
+  projectId: string;
+  service: string;
+  copyOffset: number;
+  jobOffset: number;
+}
+export interface ProtectionCommand {
+  projectId: string;
+  service: string;
+  revision: number;
+  requestId: string;
+  kind: string;
+  copyId?: string;
+}
+export interface ProtectionPin {
+  projectId: string;
+  service: string;
+  copyId: string;
+  pinned: boolean;
+}
 export interface DeployTarget {
+  remove?: boolean;
   id: string;
   revision: number;
   projectId: string;
@@ -878,13 +1165,51 @@ export interface DeployTarget {
   credentialVersion: number;
   probe: boolean;
 }
-export interface BuildProduct {
+export interface TargetPage {
+  services: Array<ProjectService>;
+  targets: Array<DeployTarget>;
+  canConfigure: boolean;
+  canExecute: boolean;
+  canDeploy: boolean;
+  canReconcile: boolean;
+}
+export interface TargetImpact {
+  target: DeployTarget;
+  user: string;
+  plans: number;
+}
+export interface DeployConfig {
+  remove?: boolean;
+  id: string;
+  revision: number;
+  projectId: string;
   name: string;
-  kind: string;
-  path: string;
+  machine: ProjectUse;
+  service: string;
+}
+export interface TargetReview {
+  config: DeployConfig;
+  proof?: Proof;
+}
+export interface TargetApply {
+  requestId?: string;
+  config: DeployConfig;
+  token?: string;
+}
+export interface ReconcileInfo {
+  member: string;
+  user: string;
+  credentialVersion: number;
+}
+export interface DeployInput {
+  projectId: string;
+  targetId: string;
+  revision: number;
+  artifactId: string;
 }
 export interface RepoPin {
   alias: string;
+  kind?: string;
   directory: string;
   origin: string;
   ref: string;
@@ -912,13 +1237,6 @@ export interface Artifact {
   createdAt: number;
   executable: boolean;
 }
-export interface DeployBaseline {
-  platform: string;
-  slot: string;
-  kind: string;
-  digest: string;
-  executable: boolean;
-}
 export interface Deployment {
   reconcile?: ReconcileInfo | null;
   runAs?: string;
@@ -931,7 +1249,6 @@ export interface Deployment {
   createdAt: number;
   expiresAt: number;
   jobId: string;
-  releaseId: string;
   runId: string;
   phase: string;
   status: string;
@@ -940,164 +1257,13 @@ export interface Deployment {
   healthy: boolean;
   finishedAt: number;
 }
-export interface ReleaseEvent {
-  id: string;
-  action: string;
-  at: number;
-  actor: string;
-  detail: string;
-}
-export interface ArtifactCheck {
-  id: string;
-  at: number;
-  actor: string;
-  action: string;
-  valid: boolean;
-}
-export interface ReleaseDetail {
-  id: string;
-  projectId: string;
-  revision: number;
-  artifactId: string;
-  state: string;
-  reason: string;
-  risk: string;
-  dataChange: boolean;
-  restoreId: string;
-  applicant: string;
-  approver: string;
-  executor: string;
-  decision: string;
-  comment: string;
-  jobId: string;
-  createdAt: number;
-  expiresAt: number;
-  requestedAt: number;
-  decidedAt: number;
-  startedAt: number;
-  finishedAt: number;
-  targets: Array<Deployment>;
-  events: Array<ReleaseEvent>;
-  checks: Array<ArtifactCheck>;
-  actions: Array<string>;
-}
-export interface ReleaseTarget {
-  id: string;
-  revision: number;
-}
-export interface ReleaseInput {
-  projectId: string;
-  artifactId: string;
-  targets: Array<ReleaseTarget>;
-  reason: string;
-  risk: string;
-  dataChange: boolean;
-  restoreId: string;
-}
-export interface ReleaseCommand {
-  id: string;
-  projectId: string;
-  revision: number;
-  action: string;
-  comment: string;
-}
-export interface ReleaseReview {
-  change: ReleaseCommand;
-  proof?: Proof;
-}
-export interface ProductionRelease {
-  id: string;
-  projectId: string;
-  revision: number;
-  artifactId: string;
-  state: string;
-  reason: string;
-  risk: string;
-  dataChange: boolean;
-  restoreId: string;
-  applicant: string;
-  approver: string;
-  executor: string;
-  decision: string;
-  comment: string;
-  jobId: string;
-  createdAt: number;
-  expiresAt: number;
-  requestedAt: number;
-  decidedAt: number;
-  startedAt: number;
-  finishedAt: number;
-}
-export interface ReleaseApply {
-  change: ReleaseCommand;
-  token?: string;
-}
-export interface ReleaseRef {
-  id: string;
-  projectId: string;
-  revision: number;
-}
-export interface ReleasePage {
-  items: Array<ProductionRelease>;
-  canRequest: boolean;
-  canRollback: boolean;
-  canDecide: boolean;
-  canExecute: boolean;
+export interface DeploymentPage {
+  items: Array<Deployment>;
   more: boolean;
 }
-export interface ReleaseQuery {
+export interface DeploymentQuery {
   projectId: string;
   offset: number;
-}
-export interface ProjectService {
-  projectId: string;
-  service: string;
-  name: string;
-  revision: number;
-}
-export interface TargetPage {
-  services: Array<ProjectService>;
-  targets: Array<DeployTarget>;
-  canConfigure: boolean;
-  canDeploy: boolean;
-  canReconcile: boolean;
-}
-export interface ProjectRef {
-  id: string;
-}
-export interface TargetImpact {
-  target: DeployTarget;
-  user: string;
-  plans: number;
-  releases: number;
-}
-export interface DeployConfig {
-  id: string;
-  revision: number;
-  projectId: string;
-  name: string;
-  machine: ProjectUse;
-  service: string;
-}
-export interface TargetReview {
-  config: DeployConfig;
-  proof?: Proof;
-}
-export interface TargetApply {
-  requestId?: string;
-  config: DeployConfig;
-  token?: string;
-}
-export interface DeployPlan {
-  runAs?: string;
-  id: string;
-  input: DeployInput;
-  target: DeployTarget;
-  artifact: Artifact;
-  before: DeployBaseline;
-  member: string;
-  createdAt: number;
-  expiresAt: number;
 }
 export interface DeployRef {
   projectId: string;
@@ -1111,14 +1277,6 @@ export interface DeployApply {
   ref: DeployRef;
   token: string;
 }
-export interface DeploymentPage {
-  items: Array<Deployment>;
-  more: boolean;
-}
-export interface DeploymentQuery {
-  projectId: string;
-  offset: number;
-}
 export interface ArtifactPage {
   items: Array<Artifact>;
   canPrune: boolean;
@@ -1128,6 +1286,13 @@ export interface ArtifactQuery {
   id?: string;
   projectId: string;
   offset: number;
+}
+export interface ArtifactCheck {
+  id: string;
+  at: number;
+  actor: string;
+  action: string;
+  valid: boolean;
 }
 export interface ArtifactEntry {
   valid: boolean;
@@ -1358,6 +1523,73 @@ export interface RepoHookRef {
   id: string;
   revision: number;
 }
+export interface RepoBrowserRef {
+  kind: string;
+  name: string;
+  commit: string;
+}
+export interface RepoBrowserFile {
+  name: string;
+  kind: string;
+  size: number;
+}
+export interface RepoCommit {
+  commit: string;
+  subject: string;
+  author: string;
+  at: number;
+}
+export interface RepoBrowser {
+  defaultBranch?: string;
+  branches: number;
+  tags: number;
+  commit: string;
+  refs: Array<RepoBrowserRef>;
+  entries: Array<RepoBrowserFile>;
+  commits: Array<RepoCommit>;
+  more: boolean;
+  content: string;
+  binary: boolean;
+  truncated: boolean;
+  failure?: string;
+}
+export interface RepoBrowse {
+  refType?: string;
+  projectId: string;
+  revision: number;
+  alias: string;
+  action: string;
+  kind?: string;
+  ref?: string;
+  commit?: string;
+  path?: string;
+  offset?: number;
+  query?: string;
+}
+export interface RepoLock {
+  id: string;
+  projectId: string;
+  revision: number;
+  createdAt: number;
+  digest: string;
+  bytes: number;
+  files?: number | null;
+  pins: Array<RepoPin>;
+}
+export interface RepoHistoryPage {
+  items: Array<RepoLock>;
+  more: boolean;
+}
+export interface RepoHistoryQuery {
+  projectId: string;
+  offset: number;
+  id?: string;
+  forRun?: boolean;
+}
+export interface DeliveryHostCheck {
+  build: string;
+  deploy: string;
+}
 export interface RepoModule {
   path: string;
   origin: string;
@@ -1382,16 +1614,6 @@ export interface RepoOrigin {
   name: string;
   repository: string;
   private: boolean;
-}
-export interface RepoLock {
-  id: string;
-  projectId: string;
-  revision: number;
-  createdAt: number;
-  digest: string;
-  bytes: number;
-  files?: number | null;
-  pins: Array<RepoPin>;
 }
 export interface RepoPage {
   set: RepoSet;
@@ -1421,13 +1643,31 @@ export interface RepoApply {
   set: RepoSet;
   token?: string;
 }
+export interface RepoChoice {
+  alias: string;
+  kind: string;
+  ref: string;
+  commit: string;
+}
 export interface RepoRef {
   projectId: string;
   revision: number;
+  choices?: Array<RepoChoice>;
+}
+export interface OpsSavedTarget {
+  id: string;
+  revision: number;
+  name: string;
+  tags: Array<string>;
+  include: Array<string>;
+  exclude: Array<string>;
+  requestId?: string;
+  remove?: boolean;
 }
 export interface OpsDefinition {
   id: string;
   revision: number;
+  restoreRun?: string;
   snapshotId?: string;
   name: string;
   nodes: Array<string>;
@@ -1479,6 +1719,7 @@ export interface OpsTick {
   runId: string;
 }
 export interface OpsPage {
+  savedTargets?: Array<OpsSavedTarget>;
   plans: Array<OpsPlan>;
   runs: Array<OpsSummary>;
   earlierRuns?: Array<OpsSummary>;
@@ -1558,6 +1799,7 @@ export interface OpsCandidate {
   duplicateOf?: string;
 }
 export interface OpsExpansion {
+  commands?: Array<OpsCommand>;
   group: string;
   revision: number;
   targets: Array<OpsCandidate>;
@@ -1565,9 +1807,43 @@ export interface OpsExpansion {
   tooMany: boolean;
 }
 export interface OpsGroupRequest {
+  nodes?: Array<string>;
+  command?: string;
+  preset?: string;
   snapshotId: string;
   kind: string;
   scheduled: boolean;
+}
+export interface OpsPresetRule {
+  id: string;
+  label: string;
+  args: Array<string>;
+}
+export interface OpsCommandRule {
+  id: string;
+  description: string;
+  args: Array<string>;
+  timeoutSeconds: number;
+  presets: Array<OpsPresetRule>;
+}
+export interface OpsServerPolicy {
+  nodeId: string;
+  revision: number;
+  root: string;
+  lifecycle: boolean;
+  disabled: Array<string>;
+  commands: Array<OpsCommandRule>;
+}
+export interface OpsSettings {
+  name: string;
+  policy: OpsServerPolicy;
+  base: Array<OpsCommand>;
+  baseRoot: string;
+  baseLifecycle: boolean;
+}
+export interface OpsSettingsApply {
+  policy: OpsServerPolicy;
+  token: string;
 }
 export interface OpsAffectedRun {
   id: string;
@@ -1585,6 +1861,7 @@ export interface OpsSchedule {
   missed: string;
 }
 export interface OpsTarget {
+  restoreDigest?: string;
   node: string;
   name: string;
   sshUser?: string;
@@ -1638,6 +1915,7 @@ export interface OpsHostIdentity {
   cause: string;
 }
 export interface OpsResult {
+  backup?: boolean;
   node: string;
   batch: number;
   status: string;
@@ -1861,12 +2139,33 @@ export interface ServicesPage {
   items: Array<ServiceSummary>;
   sources: Array<string>;
 }
+export interface ServiceAddressFilter {
+  target: string;
+}
 export interface ServiceNetworks {
   revision: number;
   networks: Array<string>;
   installed: number;
 }
+export interface ServiceNetworkLocation {
+  id: string;
+  service: string;
+  revision: number;
+  addressId: string;
+  label: string;
+  host: string;
+  effect: string;
+}
+export interface ServiceNetworkImpact {
+  token: string;
+  networks: Array<string>;
+  added: Array<string>;
+  removed: Array<string>;
+  overlaps: Array<string>;
+  locations: Array<ServiceNetworkLocation>;
+}
 export interface ServiceNetworkChange {
+  token?: string;
   revision: number;
   networks: Array<string>;
 }
@@ -2010,10 +2309,98 @@ export interface SSHDetail {
   binding: SSHBinding;
   history: Array<SSHVerification>;
 }
-export interface NodeRef {
+export interface SSHInspectionSnapshot {
   id: string;
+  createdAt: number;
+  scheduled: boolean;
+  collection: SSHCollection;
+  sample?: SSHServerSample | null;
+  baselineId?: string;
+  baseline?: SSHServerSample | null;
+}
+export interface SSHMaintenance {
+  id: string;
+  startsAt: number;
+  endsAt: number;
+  reason: string;
+  endedAt?: number;
+}
+export interface SSHInspections {
+  revision: number;
+  intervalHours: number;
+  nextAt?: number;
+  baseline?: SSHInspectionSnapshot | null;
+  maintenance?: SSHMaintenance | null;
+  history: Array<SSHInspectionSnapshot>;
+}
+export interface SSHMetricLimit {
+  high: number;
+  low: number;
+}
+export interface SSHMetricsSettings {
+  target: SSHRef;
+  revision: number;
+  enabled: boolean;
+  intervalSeconds: number;
+  consecutive: number;
+  cpu: SSHMetricLimit;
+  memory: SSHMetricLimit;
+  disk: SSHMetricLimit;
+}
+export interface ServerUsage {
+  cpu?: number | null;
+  memory?: number | null;
+  disk?: number | null;
+}
+export interface SSHMetricPoint {
+  at: number;
+  status: string;
+  usage?: ServerUsage | null;
+  mount?: string;
+}
+export interface SSHMetricEvent {
+  id: string;
+  revision: number;
+  metric: string;
+  mount?: string;
+  limit: SSHMetricLimit;
+  consecutive: number;
+  openedAt: number;
+  triggered: number;
+  closedAt?: number;
+  recovered?: number | null;
+}
+export interface SSHMetrics {
+  inspections: SSHInspections;
+  settings: SSHMetricsSettings;
+  nextAt?: number;
+  canManage: boolean;
+  canCollect: boolean;
+  collection?: SSHCollection | null;
+  sample?: SSHServerSample | null;
+  points: Array<SSHMetricPoint>;
+  events: Array<SSHMetricEvent>;
+}
+export interface SSHInspectionResult {
+  id: string;
+  count: number;
+}
+export interface SSHInspectionTarget {
+  target: SSHRef;
+  revision: number;
+  attemptedAt?: number;
+  snapshotId?: string;
+}
+export interface SSHInspectionRequest {
+  action: string;
+  targets: Array<SSHInspectionTarget>;
+  startsAt?: number;
+  endsAt?: number;
+  reason?: string;
+  intervalHours?: number;
 }
 export interface SSHStatus {
+  usage?: ServerUsage | null;
   collection?: SSHCollection | null;
   nodeId: string;
   nodeRevision: number;
@@ -2065,16 +2452,6 @@ export interface UnitCommand {
 }
 export interface UnitApply {
   command: UnitCommand;
-  token: string;
-}
-export interface DockerEndpoint {
-  target: ContainerTarget;
-  engine: string;
-  platform: string;
-  fingerprint: string;
-}
-export interface DockerBinding {
-  endpoint: DockerEndpoint;
   token: string;
 }
 export interface ProjectDeliveryCard {
@@ -2248,6 +2625,11 @@ export interface SettingApply {
   change: SettingChange;
   token: string;
 }
+export interface ProjectSceneImpact {
+  id: string;
+  name: string;
+  environment: string;
+}
 export interface ProjectRemoval {
   id: string;
   name: string;
@@ -2255,6 +2637,7 @@ export interface ProjectRemoval {
   fields: Array<string>;
 }
 export interface ProjectImpact {
+  sceneDetails: Array<ProjectSceneImpact>;
   environmentDetails: Array<ProjectEnvironment>;
   removals: Array<ProjectRemoval>;
   nextRevision: number;
@@ -2314,6 +2697,27 @@ export interface StartGraph {
   entry: string;
   inputs: Array<GraphValue>;
   key: string;
+}
+export interface GraphHistoryPage {
+  items: Array<GraphRun>;
+  more: boolean;
+}
+export interface GraphHistoryFilter {
+  id: string;
+  version?: number;
+  before?: string;
+  status?: string;
+  search?: string;
+  parent?: string;
+}
+export interface GraphServiceLink {
+  graphId: string;
+  draft: boolean;
+  published: boolean;
+}
+export interface GraphServiceQuery {
+  projectId: string;
+  targetId: string;
 }
 export interface GraphTaskQuery {
   state: string;
@@ -2593,6 +2997,8 @@ export interface ProductRef {
   id: string;
 }
 export interface ProductImpact {
+  deviceName?: string;
+  deviceNodeRevision?: number;
   restored?: Array<string>;
   requiresProof: boolean;
   current: Product | null;
@@ -2681,7 +3087,15 @@ export interface SubscriptionQuery {
   offset: number;
   keyword: string;
 }
+export interface AlarmSnapshot {
+  value: number;
+  unit: string;
+  above: number;
+  below: number;
+  seconds: number;
+}
 export interface DeviceEvent {
+  alarm?: AlarmSnapshot | null;
   id: string;
   cursor: number;
   nodeId: string;
@@ -2703,6 +3117,7 @@ export interface EventPage {
   next: number;
 }
 export interface FeedQuery {
+  eventIds?: Array<string>;
   all?: boolean;
   alertsOnly?: boolean;
   nodeId: string;
@@ -3176,6 +3591,45 @@ export interface ActionNode {
   generation: number;
   channel: string;
 }
+export interface ActionGateway {
+  address: string;
+  protocol: string;
+  source: string;
+  revision: number;
+  enabled: boolean;
+  preset: boolean;
+  trustId: string;
+  clientUntil: number;
+  caUntil: number;
+  updatedAt: number;
+}
+export interface GatewayTrust {
+  id: string;
+  name: string;
+  fingerprint: string;
+  clientUntil: number;
+  caUntil: number;
+}
+export interface GatewayPage {
+  items: Array<ActionGateway>;
+  trusts: Array<GatewayTrust>;
+}
+export interface GatewayResult {
+  gateway: ActionGateway;
+  peerUntil: number;
+  failure?: string;
+}
+export interface GatewayChange {
+  action: string;
+  address: string;
+  protocol: string;
+  revision: number;
+  trustId?: string;
+  name?: string;
+  ca?: string;
+  certificate?: string;
+  privateKey?: string;
+}
 export interface ActionIntent {
   nodeId: string;
   nodeRevision: number;
@@ -3384,6 +3838,72 @@ export interface Device {
   lastDenial: string;
   deniedAt: number;
 }
+export interface DeviceTLSEndpoint {
+  source: string;
+  listen?: string;
+  serverName?: string;
+  domains?: Array<string>;
+  notBefore?: number;
+  notAfter?: number;
+  fingerprint?: string;
+  keyRef?: string;
+}
+export interface DeviceTLSStatus {
+  revision: number;
+  current: DeviceTLSEndpoint;
+  previous?: DeviceTLSEndpoint | null;
+  candidate?: DeviceTLSEndpoint | null;
+  preset: boolean;
+  state: string;
+  httpsPath?: string;
+  wssPath?: string;
+  affected: number;
+  trial?: string;
+  token?: string;
+  expiresAt?: number;
+}
+export interface DeviceTLSChange {
+  revision: number;
+  action?: string;
+  listen?: string;
+  serverName?: string;
+  certificate?: string;
+  privateKey?: string;
+  token?: string;
+}
+export interface MQTTEndpoint {
+  source: string;
+  url?: string;
+  username?: string;
+  passwordRef?: string;
+  customCA: boolean;
+}
+export interface MQTTStatus {
+  revision: number;
+  canManage: boolean;
+  state: string;
+  current: MQTTEndpoint;
+  previous?: MQTTEndpoint | null;
+  preset: boolean;
+  connectedAt?: number;
+  receivedAt?: number;
+  sentAt?: number;
+  retries: number;
+  affected: number;
+  trial?: string;
+  candidate?: MQTTEndpoint | null;
+  token?: string;
+  expiresAt?: number;
+}
+export interface MQTTChange {
+  revision: number;
+  action?: string;
+  url?: string;
+  username?: string;
+  password?: string;
+  ca?: string;
+  token?: string;
+}
 export interface DeviceOverviewGroup {
   id: string;
   name: string;
@@ -3486,6 +4006,7 @@ export interface NodePlacement {
   sceneRole: string;
 }
 export interface NodeGroup {
+  servers?: boolean;
   id: string;
   revision: number;
   name: string;
@@ -3569,6 +4090,37 @@ export interface NodeEndpoint {
   port: number;
   capabilities: Array<string>;
 }
+export interface ServerProfile {
+  revision: number;
+  tags: Array<string>;
+  description: string;
+}
+export interface Server {
+  id: string;
+  revision: number;
+  name: string;
+  kind: string;
+  typeId: string;
+  version: number;
+  retired: boolean;
+  endpoints: Array<NodeEndpoint>;
+  profile: ServerProfile;
+}
+export interface NodeChange {
+  action: string;
+  id: string;
+  revision: number;
+  name: string;
+  typeId: string;
+  version: number;
+  endpoints: Array<NodeEndpoint>;
+}
+export interface SaveServer {
+  requestId?: string;
+  change: NodeChange;
+  token: string;
+  profile: ServerProfile;
+}
 export interface NodeDetail {
   id: string;
   revision: number;
@@ -3601,15 +4153,6 @@ export interface NodeImpact {
   requiresProof: boolean;
   catalogReference?: boolean;
   groups?: Array<NodeGroupEffect>;
-}
-export interface NodeChange {
-  action: string;
-  id: string;
-  revision: number;
-  name: string;
-  typeId: string;
-  version: number;
-  endpoints: Array<NodeEndpoint>;
 }
 export interface NodeReview {
   change: NodeChange;
@@ -4432,9 +4975,13 @@ export interface MailDecisionApply {
 }
 export interface Requests {
   resourceSearch: ResourceQuery;
-  containerReviews: ReviewQuery;
+  serverDocker: NodeRef;
+  serverDockerReview: ServerDockerConfig;
+  serverDockerApply: ServerDockerReview;
+  serverDockerRecords: ServerDockerQuery;
   containerList: ContainerQuery;
   containerInventory: ContainerTarget;
+  containerReport: ContainerTarget;
   containerPreview: ContainerPreview;
   containerDecisionPreview: ContainerDecision;
   containerReview: ContainerReview;
@@ -4471,12 +5018,17 @@ export interface Requests {
   assistantAsk: AssistantAsk;
   assistantSession: AssistantSessionRef;
   assistantModels: undefined;
+  assistantCatalog: undefined;
+  assistantCatalogReview: AssistantCatalogChange;
+  assistantCatalogApply: AssistantCatalogApply;
+  assistantModelTest: AssistantModelTest;
   assistantOrderPreview: AssistantOrder;
   assistantOrderReview: AssistantOrderReview;
   assistantOrderApply: AssistantOrderApply;
   assistantStatus: undefined;
   assistantCheck: AssistantCheck;
   deliverySettings: DeliverySettingsQuery;
+  serviceVersionCheck: ServiceVersionTarget;
   deliverySettingsApply: DeliverySettingsChange;
   deliveryOverview: DeliveryOverviewQuery;
   deliveryCapacity: DeliveryCapacityQuery;
@@ -4484,20 +5036,17 @@ export interface Requests {
   migrationDetail: MigrationRef;
   migrationReview: MigrationReview;
   migrationApply: MigrationApply;
-  releasePreview: ReleaseInput;
-  releaseCheck: ReleaseCommand;
-  releaseReview: ReleaseReview;
-  releaseApply: ReleaseApply;
-  releaseDetail: ReleaseRef;
-  releaseList: ReleaseQuery;
-  projectServiceApply: ProjectService;
+  deliveryProductDefinitions: ProjectRef;
+  deliveryProductApply: ProductDefinition;
+  projectServiceApply: ProjectServiceChange;
+  protectionPage: ProtectionQuery;
+  protectionSave: ProtectionConfig;
+  protectionStart: ProtectionCommand;
+  protectionPin: ProtectionPin;
   deployTargets: ProjectRef;
   targetPreview: DeployConfig;
   targetReview: TargetReview;
   targetApply: TargetApply;
-  deployPreview: DeployInput;
-  deployReview: DeployReview;
-  deployApply: DeployApply;
   deployHistory: DeploymentQuery;
   deployInspect: DeployRef;
   deployCheckReview: DeployReview;
@@ -4508,7 +5057,6 @@ export interface Requests {
   deliveryPrune: ArtifactApply;
   deliveryBuilds: ProjectRef;
   deliveryBuildProducts: BuildProductQuery;
-  releaseReviews: ReviewQuery;
   deliveryTasks: TaskQuery;
   deliveryBuildDetail: ProjectBuildRef;
   deliveryBuildPreview: BuildProfile;
@@ -4519,17 +5067,24 @@ export interface Requests {
   repoHookReview: RepoHookReview;
   repoHookApply: RepoHookApply;
   repoPoll: RepoHookRef;
+  repoBrowse: RepoBrowse;
+  repoHistory: RepoHistoryQuery;
+  deliveryHostCheck: ProjectUse;
   repositories: ProjectRef;
   repoPreview: RepoSet;
   repoReview: RepoReview;
   repoApply: RepoApply;
   repoLock: RepoRef;
   opsList: undefined;
+  opsTargetSave: OpsSavedTarget;
   opsHost: OpsHostQuery;
   opsHostReview: OpsHostCommand;
   opsHostApply: OpsHostApply;
   opsWeek: WeekQuery;
   opsExpand: OpsGroupRequest;
+  opsSettings: NodeRef;
+  opsSettingsReview: OpsServerPolicy;
+  opsSettingsApply: OpsSettingsApply;
   opsPreview: OpsChange;
   opsReview: OpsReview;
   opsApply: OpsApply;
@@ -4551,7 +5106,9 @@ export interface Requests {
   graphRuleApply: RuleApply;
   graphInvoke: RuleInvoke;
   serviceList: undefined;
+  serviceMatches: ServiceAddressFilter;
   serviceNetworks: undefined;
+  serviceNetworksPreview: ServiceNetworkChange;
   serviceNetworksApply: ServiceNetworkChange;
   serviceWeek: WeekQuery;
   serviceDetail: ServiceRef;
@@ -4560,6 +5117,9 @@ export interface Requests {
   serviceApply: ServiceApply;
   serviceProbe: ServiceRef;
   sshDetail: NodeRef;
+  sshMetrics: NodeRef;
+  sshMetricsSettings: SSHMetricsSettings;
+  sshInspection: SSHInspectionRequest;
   sshStatuses: undefined;
   sshObserve: SSHRef;
   sshReview: SSHReview;
@@ -4568,8 +5128,6 @@ export interface Requests {
   sshServiceList: NodeRef;
   sshServiceReview: UnitCommand;
   sshServiceControl: UnitApply;
-  dockerDetect: ContainerTarget;
-  dockerBind: DockerBinding;
   sshCollect: SSHRef;
   projectSearch: ProjectQuery;
   projectDetail: ProjectRef;
@@ -4588,6 +5146,8 @@ export interface Requests {
   projectCheck: ProjectUse;
   graphStart: StartGraph;
   graphHistory: GraphRef;
+  graphHistoryPage: GraphHistoryFilter;
+  graphServiceLinks: GraphServiceQuery;
   graphTasks: GraphTaskQuery;
   graphProgress: RunRef;
   graphCancel: RunRef;
@@ -4639,6 +5199,9 @@ export interface Requests {
   batchTasks: TaskQuery;
   batchControl: BatchControl;
   actionNodes: undefined;
+  actionGateways: undefined;
+  actionGatewayCheck: GatewayChange;
+  actionGatewayApply: GatewayChange;
   actionPreview: ActionIntent;
   actionReview: ActionReview;
   actionApply: ApplyAction;
@@ -4656,6 +5219,12 @@ export interface Requests {
   telemetryFields: ComparisonNodes;
   telemetryDesire: Desire;
   deviceList: undefined;
+  deviceTLSStatus: undefined;
+  deviceTLSTest: DeviceTLSChange;
+  deviceTLSApply: DeviceTLSChange;
+  mqttStatus: undefined;
+  mqttTest: MQTTChange;
+  mqttApply: MQTTChange;
   deviceOverview: DeviceOverviewQuery;
   devicePreview: DeviceChange;
   deviceReview: DeviceReview;
@@ -4675,6 +5244,8 @@ export interface Requests {
   nodeVersion: TypeRef;
   nodeCompare: NodeType;
   nodePublish: PublishNodeType;
+  serverList: undefined;
+  serverSave: SaveServer;
   nodeList: undefined;
   nodeDetail: NodeRef;
   nodeHistory: NodeRef;
@@ -4783,9 +5354,13 @@ export interface Requests {
 }
 export interface Responses {
   resourceSearch: ResourceResults;
-  containerReviews: ReviewPage;
+  serverDocker: ServerDocker;
+  serverDockerReview: ServerDockerReview;
+  serverDockerApply: Done;
+  serverDockerRecords: ContainerPage;
   containerList: ContainerPage;
   containerInventory: ContainerInventory;
+  containerReport: ContainerInventory;
   containerPreview: ContainerOperation;
   containerDecisionPreview: ContainerImpact;
   containerReview: Ticket;
@@ -4822,12 +5397,17 @@ export interface Responses {
   assistantAsk: AssistantTurn;
   assistantSession: AssistantSession;
   assistantModels: AssistantModels;
+  assistantCatalog: AssistantCatalog;
+  assistantCatalogReview: Ticket;
+  assistantCatalogApply: AssistantCatalog;
+  assistantModelTest: AssistantModelProbe;
   assistantOrderPreview: AssistantOrderImpact;
   assistantOrderReview: Ticket;
   assistantOrderApply: AssistantOrder;
   assistantStatus: AssistantStatus;
   assistantCheck: AssistantStatus;
   deliverySettings: DeliverySettings;
+  serviceVersionCheck: ServiceVersionResult;
   deliverySettingsApply: DeliverySettings;
   deliveryOverview: DeliveryOverview;
   deliveryCapacity: DeliveryCapacity;
@@ -4835,20 +5415,17 @@ export interface Responses {
   migrationDetail: JobMigration;
   migrationReview: Ticket;
   migrationApply: JobMigration;
-  releasePreview: ReleaseDetail;
-  releaseCheck: Done;
-  releaseReview: Ticket;
-  releaseApply: ProductionRelease;
-  releaseDetail: ReleaseDetail;
-  releaseList: ReleasePage;
+  deliveryProductDefinitions: ProductDefinitions;
+  deliveryProductApply: ProductDefinition;
   projectServiceApply: ProjectService;
+  protectionPage: ProtectionPage;
+  protectionSave: ProtectionConfig;
+  protectionStart: ProtectionJob;
+  protectionPin: ProtectionCopy;
   deployTargets: TargetPage;
   targetPreview: TargetImpact;
   targetReview: Ticket;
   targetApply: DeployTarget;
-  deployPreview: DeployPlan;
-  deployReview: Ticket;
-  deployApply: Deployment;
   deployHistory: DeploymentPage;
   deployInspect: Deployment;
   deployCheckReview: Ticket;
@@ -4859,7 +5436,6 @@ export interface Responses {
   deliveryPrune: Done;
   deliveryBuilds: BuildPage;
   deliveryBuildProducts: Array<BuildProductSet>;
-  releaseReviews: ReviewPage;
   deliveryTasks: TaskPage;
   deliveryBuildDetail: BuildResult;
   deliveryBuildPreview: BuildHost;
@@ -4870,17 +5446,24 @@ export interface Responses {
   repoHookReview: Ticket;
   repoHookApply: RepoTrigger;
   repoPoll: RepoReceipt;
+  repoBrowse: RepoBrowser;
+  repoHistory: RepoHistoryPage;
+  deliveryHostCheck: DeliveryHostCheck;
   repositories: RepoPage;
   repoPreview: RepoImpact;
   repoReview: Ticket;
   repoApply: RepoSet;
   repoLock: RepoLock;
   opsList: OpsPage;
+  opsTargetSave: OpsSavedTarget;
   opsHost: OpsHostPage;
   opsHostReview: Ticket;
   opsHostApply: OpsReceipt;
   opsWeek: ScheduleWeek;
   opsExpand: OpsExpansion;
+  opsSettings: OpsSettings;
+  opsSettingsReview: Ticket;
+  opsSettingsApply: OpsSettings;
   opsPreview: OpsPreview;
   opsReview: Ticket;
   opsApply: OpsReceipt;
@@ -4902,7 +5485,9 @@ export interface Responses {
   graphRuleApply: GraphRule;
   graphInvoke: RuleOutcome;
   serviceList: ServicesPage;
+  serviceMatches: ServicesPage;
   serviceNetworks: ServiceNetworks;
+  serviceNetworksPreview: ServiceNetworkImpact;
   serviceNetworksApply: ServiceNetworks;
   serviceWeek: ScheduleWeek;
   serviceDetail: ServiceDetail;
@@ -4911,6 +5496,9 @@ export interface Responses {
   serviceApply: ServicePolicy;
   serviceProbe: ServiceDetail;
   sshDetail: SSHDetail;
+  sshMetrics: SSHMetrics;
+  sshMetricsSettings: SSHMetrics;
+  sshInspection: SSHInspectionResult;
   sshStatuses: Array<SSHStatus>;
   sshObserve: SSHResult;
   sshReview: Ticket;
@@ -4919,8 +5507,6 @@ export interface Responses {
   sshServiceList: SystemUnits;
   sshServiceReview: Ticket;
   sshServiceControl: Done;
-  dockerDetect: DockerBinding;
-  dockerBind: Done;
   sshCollect: SSHCollection;
   projectSearch: ProjectPage;
   projectDetail: ProjectDetail;
@@ -4939,6 +5525,8 @@ export interface Responses {
   projectCheck: Done;
   graphStart: GraphRun;
   graphHistory: Array<GraphRun>;
+  graphHistoryPage: GraphHistoryPage;
+  graphServiceLinks: Array<GraphServiceLink>;
   graphTasks: TaskPage;
   graphProgress: RunDetail;
   graphCancel: Done;
@@ -4990,6 +5578,9 @@ export interface Responses {
   batchTasks: TaskPage;
   batchControl: Batch;
   actionNodes: Array<ActionNode>;
+  actionGateways: GatewayPage;
+  actionGatewayCheck: GatewayResult;
+  actionGatewayApply: GatewayResult;
   actionPreview: ActionPreview;
   actionReview: Ticket;
   actionApply: DeviceAction;
@@ -5007,6 +5598,12 @@ export interface Responses {
   telemetryFields: Array<ComparisonOptions>;
   telemetryDesire: DesiredValue;
   deviceList: Array<Device>;
+  deviceTLSStatus: DeviceTLSStatus;
+  deviceTLSTest: DeviceTLSStatus;
+  deviceTLSApply: DeviceTLSStatus;
+  mqttStatus: MQTTStatus;
+  mqttTest: MQTTStatus;
+  mqttApply: MQTTStatus;
   deviceOverview: DeviceOverview;
   devicePreview: DeviceImpact;
   deviceReview: Ticket;
@@ -5026,6 +5623,8 @@ export interface Responses {
   nodeVersion: NodeType;
   nodeCompare: TypeImpact;
   nodePublish: NodeType;
+  serverList: Array<Server>;
+  serverSave: Node;
   nodeList: Array<Node>;
   nodeDetail: NodeDetail;
   nodeHistory: Array<NodeRevision>;
@@ -5134,9 +5733,13 @@ export interface Responses {
 }
 export const endpoints = {
   resourceSearch: { method: "POST", path: "/api/v1/resources/search" }, // ResourceResults
-  containerReviews: { method: "POST", path: "/api/v1/containers/reviews" }, // ReviewPage
+  serverDocker: { method: "POST", path: "/api/v1/containers/server" }, // ServerDocker
+  serverDockerReview: { method: "POST", path: "/api/v1/containers/server/review" }, // ServerDockerReview
+  serverDockerApply: { method: "POST", path: "/api/v1/containers/server/apply" }, // Done
+  serverDockerRecords: { method: "POST", path: "/api/v1/containers/server/records" }, // ContainerPage
   containerList: { method: "POST", path: "/api/v1/containers" }, // ContainerPage
   containerInventory: { method: "POST", path: "/api/v1/containers/inventory" }, // ContainerInventory
+  containerReport: { method: "POST", path: "/api/v1/containers/report" }, // ContainerInventory
   containerPreview: { method: "POST", path: "/api/v1/containers/preview" }, // ContainerOperation
   containerDecisionPreview: { method: "POST", path: "/api/v1/containers/decision-preview" }, // ContainerImpact
   containerReview: { method: "POST", path: "/api/v1/containers/review" }, // Ticket
@@ -5173,12 +5776,17 @@ export const endpoints = {
   assistantAsk: { method: "POST", path: "/api/v1/ai/ask" }, // AssistantTurn
   assistantSession: { method: "POST", path: "/api/v1/ai/session" }, // AssistantSession
   assistantModels: { method: "GET", path: "/api/v1/ai/models" }, // AssistantModels
+  assistantCatalog: { method: "GET", path: "/api/v1/ai/models/catalog" }, // AssistantCatalog
+  assistantCatalogReview: { method: "POST", path: "/api/v1/ai/models/catalog/review" }, // Ticket
+  assistantCatalogApply: { method: "POST", path: "/api/v1/ai/models/catalog/apply" }, // AssistantCatalog
+  assistantModelTest: { method: "POST", path: "/api/v1/ai/models/test" }, // AssistantModelProbe
   assistantOrderPreview: { method: "POST", path: "/api/v1/ai/models/preview" }, // AssistantOrderImpact
   assistantOrderReview: { method: "POST", path: "/api/v1/ai/models/review" }, // Ticket
   assistantOrderApply: { method: "POST", path: "/api/v1/ai/models/apply" }, // AssistantOrder
   assistantStatus: { method: "GET", path: "/api/v1/ai/status" }, // AssistantStatus
   assistantCheck: { method: "POST", path: "/api/v1/ai/check" }, // AssistantStatus
   deliverySettings: { method: "POST", path: "/api/v1/delivery/settings" }, // DeliverySettings
+  serviceVersionCheck: { method: "POST", path: "/api/v1/delivery/services/version" }, // ServiceVersionResult
   deliverySettingsApply: { method: "POST", path: "/api/v1/delivery/settings/apply" }, // DeliverySettings
   deliveryOverview: { method: "POST", path: "/api/v1/delivery/overview" }, // DeliveryOverview
   deliveryCapacity: { method: "POST", path: "/api/v1/delivery/capacity" }, // DeliveryCapacity
@@ -5186,20 +5794,17 @@ export const endpoints = {
   migrationDetail: { method: "POST", path: "/api/v1/delivery/migrations/detail" }, // JobMigration
   migrationReview: { method: "POST", path: "/api/v1/delivery/migrations/review" }, // Ticket
   migrationApply: { method: "POST", path: "/api/v1/delivery/migrations/apply" }, // JobMigration
-  releasePreview: { method: "POST", path: "/api/v1/delivery/releases/preview" }, // ReleaseDetail
-  releaseCheck: { method: "POST", path: "/api/v1/delivery/releases/check" }, // Done
-  releaseReview: { method: "POST", path: "/api/v1/delivery/releases/review" }, // Ticket
-  releaseApply: { method: "POST", path: "/api/v1/delivery/releases/apply" }, // ProductionRelease
-  releaseDetail: { method: "POST", path: "/api/v1/delivery/releases/detail" }, // ReleaseDetail
-  releaseList: { method: "POST", path: "/api/v1/delivery/releases" }, // ReleasePage
+  deliveryProductDefinitions: { method: "POST", path: "/api/v1/delivery/products" }, // ProductDefinitions
+  deliveryProductApply: { method: "POST", path: "/api/v1/delivery/products/apply" }, // ProductDefinition
   projectServiceApply: { method: "POST", path: "/api/v1/delivery/services/apply" }, // ProjectService
+  protectionPage: { method: "POST", path: "/api/v1/delivery/protection" }, // ProtectionPage
+  protectionSave: { method: "POST", path: "/api/v1/delivery/protection/save" }, // ProtectionConfig
+  protectionStart: { method: "POST", path: "/api/v1/delivery/protection/start" }, // ProtectionJob
+  protectionPin: { method: "POST", path: "/api/v1/delivery/protection/pin" }, // ProtectionCopy
   deployTargets: { method: "POST", path: "/api/v1/delivery/targets" }, // TargetPage
   targetPreview: { method: "POST", path: "/api/v1/delivery/targets/preview" }, // TargetImpact
   targetReview: { method: "POST", path: "/api/v1/delivery/targets/review" }, // Ticket
   targetApply: { method: "POST", path: "/api/v1/delivery/targets/apply" }, // DeployTarget
-  deployPreview: { method: "POST", path: "/api/v1/delivery/deployments/preview" }, // DeployPlan
-  deployReview: { method: "POST", path: "/api/v1/delivery/deployments/review" }, // Ticket
-  deployApply: { method: "POST", path: "/api/v1/delivery/deployments/apply" }, // Deployment
   deployHistory: { method: "POST", path: "/api/v1/delivery/deployments" }, // DeploymentPage
   deployInspect: { method: "POST", path: "/api/v1/delivery/deployments/inspect" }, // Deployment
   deployCheckReview: { method: "POST", path: "/api/v1/delivery/deployments/reconcile-review" }, // Ticket
@@ -5210,7 +5815,6 @@ export const endpoints = {
   deliveryPrune: { method: "POST", path: "/api/v1/delivery/artifacts/prune" }, // Done
   deliveryBuilds: { method: "POST", path: "/api/v1/delivery/builds" }, // BuildPage
   deliveryBuildProducts: { method: "POST", path: "/api/v1/delivery/builds/products" }, // Array<BuildProductSet>
-  releaseReviews: { method: "POST", path: "/api/v1/delivery/reviews" }, // ReviewPage
   deliveryTasks: { method: "POST", path: "/api/v1/delivery/tasks" }, // TaskPage
   deliveryBuildDetail: { method: "POST", path: "/api/v1/delivery/builds/detail" }, // BuildResult
   deliveryBuildPreview: { method: "POST", path: "/api/v1/delivery/builds/preview" }, // BuildHost
@@ -5221,17 +5825,24 @@ export const endpoints = {
   repoHookReview: { method: "POST", path: "/api/v1/delivery/hooks/review" }, // Ticket
   repoHookApply: { method: "POST", path: "/api/v1/delivery/hooks/apply" }, // RepoTrigger
   repoPoll: { method: "POST", path: "/api/v1/delivery/hooks/poll" }, // RepoReceipt
+  repoBrowse: { method: "POST", path: "/api/v1/delivery/repositories/browse" }, // RepoBrowser
+  repoHistory: { method: "POST", path: "/api/v1/delivery/repositories/history" }, // RepoHistoryPage
+  deliveryHostCheck: { method: "POST", path: "/api/v1/delivery/host-check" }, // DeliveryHostCheck
   repositories: { method: "POST", path: "/api/v1/delivery/repositories" }, // RepoPage
   repoPreview: { method: "POST", path: "/api/v1/delivery/repositories/preview" }, // RepoImpact
   repoReview: { method: "POST", path: "/api/v1/delivery/repositories/review" }, // Ticket
   repoApply: { method: "POST", path: "/api/v1/delivery/repositories/apply" }, // RepoSet
   repoLock: { method: "POST", path: "/api/v1/delivery/repositories/lock" }, // RepoLock
   opsList: { method: "GET", path: "/api/v1/ops" }, // OpsPage
+  opsTargetSave: { method: "POST", path: "/api/v1/ops/targets/save" }, // OpsSavedTarget
   opsHost: { method: "POST", path: "/api/v1/ops/host" }, // OpsHostPage
   opsHostReview: { method: "POST", path: "/api/v1/ops/host/review" }, // Ticket
   opsHostApply: { method: "POST", path: "/api/v1/ops/host/apply" }, // OpsReceipt
   opsWeek: { method: "POST", path: "/api/v1/ops/week" }, // ScheduleWeek
   opsExpand: { method: "POST", path: "/api/v1/ops/expand" }, // OpsExpansion
+  opsSettings: { method: "POST", path: "/api/v1/ops/settings" }, // OpsSettings
+  opsSettingsReview: { method: "POST", path: "/api/v1/ops/settings/review" }, // Ticket
+  opsSettingsApply: { method: "POST", path: "/api/v1/ops/settings/apply" }, // OpsSettings
   opsPreview: { method: "POST", path: "/api/v1/ops/preview" }, // OpsPreview
   opsReview: { method: "POST", path: "/api/v1/ops/review" }, // Ticket
   opsApply: { method: "POST", path: "/api/v1/ops/apply" }, // OpsReceipt
@@ -5253,7 +5864,9 @@ export const endpoints = {
   graphRuleApply: { method: "POST", path: "/api/v1/engine/rules/apply" }, // GraphRule
   graphInvoke: { method: "POST", path: "/api/v1/engine/invoke" }, // RuleOutcome
   serviceList: { method: "GET", path: "/api/v1/services" }, // ServicesPage
+  serviceMatches: { method: "POST", path: "/api/v1/services/matches" }, // ServicesPage
   serviceNetworks: { method: "GET", path: "/api/v1/services/networks" }, // ServiceNetworks
+  serviceNetworksPreview: { method: "POST", path: "/api/v1/services/networks/preview" }, // ServiceNetworkImpact
   serviceNetworksApply: { method: "POST", path: "/api/v1/services/networks/apply" }, // ServiceNetworks
   serviceWeek: { method: "POST", path: "/api/v1/services/week" }, // ScheduleWeek
   serviceDetail: { method: "POST", path: "/api/v1/services/detail" }, // ServiceDetail
@@ -5262,6 +5875,9 @@ export const endpoints = {
   serviceApply: { method: "POST", path: "/api/v1/services/apply" }, // ServicePolicy
   serviceProbe: { method: "POST", path: "/api/v1/services/probe" }, // ServiceDetail
   sshDetail: { method: "POST", path: "/api/v1/ssh/detail" }, // SSHDetail
+  sshMetrics: { method: "POST", path: "/api/v1/ssh/metrics" }, // SSHMetrics
+  sshMetricsSettings: { method: "POST", path: "/api/v1/ssh/metrics/settings" }, // SSHMetrics
+  sshInspection: { method: "POST", path: "/api/v1/ssh/inspection" }, // SSHInspectionResult
   sshStatuses: { method: "GET", path: "/api/v1/ssh/statuses" }, // Array<SSHStatus>
   sshObserve: { method: "POST", path: "/api/v1/ssh/observe" }, // SSHResult
   sshReview: { method: "POST", path: "/api/v1/ssh/review" }, // Ticket
@@ -5270,8 +5886,6 @@ export const endpoints = {
   sshServiceList: { method: "POST", path: "/api/v1/ssh/services" }, // SystemUnits
   sshServiceReview: { method: "POST", path: "/api/v1/ssh/services/review" }, // Ticket
   sshServiceControl: { method: "POST", path: "/api/v1/ssh/services/control" }, // Done
-  dockerDetect: { method: "POST", path: "/api/v1/containers/detect" }, // DockerBinding
-  dockerBind: { method: "POST", path: "/api/v1/containers/bind" }, // Done
   sshCollect: { method: "POST", path: "/api/v1/ssh/collect" }, // SSHCollection
   projectSearch: { method: "POST", path: "/api/v1/projects/search" }, // ProjectPage
   projectDetail: { method: "POST", path: "/api/v1/projects/detail" }, // ProjectDetail
@@ -5290,6 +5904,8 @@ export const endpoints = {
   projectCheck: { method: "POST", path: "/api/v1/projects/check" }, // Done
   graphStart: { method: "POST", path: "/api/v1/engine/start" }, // GraphRun
   graphHistory: { method: "POST", path: "/api/v1/engine/history" }, // Array<GraphRun>
+  graphHistoryPage: { method: "POST", path: "/api/v1/engine/history/page" }, // GraphHistoryPage
+  graphServiceLinks: { method: "POST", path: "/api/v1/engine/service-links" }, // Array<GraphServiceLink>
   graphTasks: { method: "POST", path: "/api/v1/engine/tasks" }, // TaskPage
   graphProgress: { method: "POST", path: "/api/v1/engine/progress" }, // RunDetail
   graphCancel: { method: "POST", path: "/api/v1/engine/cancel" }, // Done
@@ -5341,6 +5957,9 @@ export const endpoints = {
   batchTasks: { method: "POST", path: "/api/v1/batches/tasks" }, // TaskPage
   batchControl: { method: "POST", path: "/api/v1/batches/control" }, // Batch
   actionNodes: { method: "GET", path: "/api/v1/actions/nodes" }, // Array<ActionNode>
+  actionGateways: { method: "GET", path: "/api/v1/actions/gateways" }, // GatewayPage
+  actionGatewayCheck: { method: "POST", path: "/api/v1/actions/gateways/check" }, // GatewayResult
+  actionGatewayApply: { method: "POST", path: "/api/v1/actions/gateways/apply" }, // GatewayResult
   actionPreview: { method: "POST", path: "/api/v1/actions/preview" }, // ActionPreview
   actionReview: { method: "POST", path: "/api/v1/actions/review" }, // Ticket
   actionApply: { method: "POST", path: "/api/v1/actions/apply" }, // DeviceAction
@@ -5358,6 +5977,12 @@ export const endpoints = {
   telemetryFields: { method: "POST", path: "/api/v1/telemetry/fields" }, // Array<ComparisonOptions>
   telemetryDesire: { method: "POST", path: "/api/v1/telemetry/desire" }, // DesiredValue
   deviceList: { method: "GET", path: "/api/v1/devices" }, // Array<Device>
+  deviceTLSStatus: { method: "GET", path: "/api/v1/device-tls" }, // DeviceTLSStatus
+  deviceTLSTest: { method: "POST", path: "/api/v1/device-tls/test" }, // DeviceTLSStatus
+  deviceTLSApply: { method: "POST", path: "/api/v1/device-tls/apply" }, // DeviceTLSStatus
+  mqttStatus: { method: "GET", path: "/api/v1/mqtt" }, // MQTTStatus
+  mqttTest: { method: "POST", path: "/api/v1/mqtt/test" }, // MQTTStatus
+  mqttApply: { method: "POST", path: "/api/v1/mqtt/apply" }, // MQTTStatus
   deviceOverview: { method: "POST", path: "/api/v1/devices/overview" }, // DeviceOverview
   devicePreview: { method: "POST", path: "/api/v1/devices/preview" }, // DeviceImpact
   deviceReview: { method: "POST", path: "/api/v1/devices/review" }, // Ticket
@@ -5377,6 +6002,8 @@ export const endpoints = {
   nodeVersion: { method: "POST", path: "/api/v1/nodes/types/version" }, // NodeType
   nodeCompare: { method: "POST", path: "/api/v1/nodes/types/compare" }, // TypeImpact
   nodePublish: { method: "POST", path: "/api/v1/nodes/types/publish" }, // NodeType
+  serverList: { method: "GET", path: "/api/v1/nodes/servers" }, // Array<Server>
+  serverSave: { method: "POST", path: "/api/v1/nodes/servers/save" }, // Node
   nodeList: { method: "GET", path: "/api/v1/nodes" }, // Array<Node>
   nodeDetail: { method: "POST", path: "/api/v1/nodes/detail" }, // NodeDetail
   nodeHistory: { method: "POST", path: "/api/v1/nodes/history" }, // Array<NodeRevision>

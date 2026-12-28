@@ -15,7 +15,7 @@ import (
 // A group is a single target. Never present a filtered subset as the whole
 // group or let an editor overwrite memberships they cannot manage.
 func groups(ctx context.Context, tx *sql.Tx, space, id string, allow access.Filter) ([]api.NodeGroup, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT g.id,g.name,g.revision,
+	rows, err := tx.QueryContext(ctx, `SELECT g.id,g.name,g.revision,g.servers,
  coalesce(m.node_id,''),coalesce(m.scene_role,''),coalesce(n.revision,0),coalesce(t.kind,'')
  FROM node_groups g LEFT JOIN node_members m ON m.space_id=g.space_id AND m.group_id=g.id
  LEFT JOIN node_instances n ON n.space_id=m.space_id AND n.id=m.node_id AND n.retired=0
@@ -32,7 +32,7 @@ func groups(ctx context.Context, tx *sql.Tx, space, id string, allow access.Filt
 		var g api.NodeGroup
 		var m api.NodePlacement
 		var kind string
-		if err := rows.Scan(&g.ID, &g.Name, &g.Revision, &m.ID, &m.SceneRole, &m.Revision, &kind); err != nil {
+		if err := rows.Scan(&g.ID, &g.Name, &g.Revision, &g.Servers, &m.ID, &m.SceneRole, &m.Revision, &kind); err != nil {
 			return nil, err
 		}
 		if g.ID != prev.ID {
@@ -126,6 +126,9 @@ func checkTargets(g api.NodeGroup, allow access.Filter, resolve func(string) (ap
 		if !allow(contract.Scope(v.Node)) {
 			return nil, access.ErrDenied
 		}
+		if g.Servers && v.Kind != "server" {
+			return nil, access.ErrInvalid
+		}
 		if m.Revision != v.Revision {
 			return nil, access.ErrConflict
 		}
@@ -155,7 +158,7 @@ func (s *Service) impact(ctx context.Context, tx *sql.Tx, a access.Subject, g ap
 		if err != nil {
 			return v, err
 		}
-		if current.Revision != g.Revision || g.Retired && current.Name != g.Name || sameGroup(current, v.Next) {
+		if current.Servers != g.Servers || current.Revision != g.Revision || g.Retired && current.Name != g.Name || sameGroup(current, v.Next) {
 			return v, access.ErrConflict
 		}
 		v.Current = &current
@@ -236,8 +239,8 @@ func (s *Service) GroupSave(ctx context.Context, in api.SaveNodeGroup) (api.Node
 					return err
 				}
 			}
-			res, err = tx.ExecContext(ctx, `INSERT INTO node_groups(space_id,id,name,revision,retired)
- VALUES(?,?,?,1,0) ON CONFLICT(space_id,id) DO NOTHING`, a.Space, g.ID, g.Name)
+			res, err = tx.ExecContext(ctx, `INSERT INTO node_groups(space_id,id,name,revision,retired,servers)
+ VALUES(?,?,?,1,0,?) ON CONFLICT(space_id,id) DO NOTHING`, a.Space, g.ID, g.Name, g.Servers)
 		} else {
 			res, err = tx.ExecContext(ctx, `UPDATE node_groups SET name=?,revision=?,retired=?
  WHERE space_id=? AND id=? AND revision=? AND retired=0`, g.Name, g.Revision, g.Retired, a.Space, g.ID, x.Current.Revision)

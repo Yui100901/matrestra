@@ -112,6 +112,12 @@ func TestLocalImageMutation(t *testing.T) {
 	volume.Store(false)
 	if preview, err := c.PreviewDeploy(ctx, target); err != nil || preview.Image != id || preview.Configuration == "" || writes.Load() != 0 {
 		t.Fatal("unverified deploy preview", err)
+	} else {
+		target.RuntimeUser = "1000:1000"
+		custom, err := c.PreviewDeploy(ctx, target)
+		if err != nil || custom.Configuration == preview.Configuration || writes.Load() != 0 {
+			t.Fatal("runtime user not included in preview", err)
+		}
 	}
 	p, err := c.PlanImage(ctx, id, "tag", tag)
 	if err != nil {

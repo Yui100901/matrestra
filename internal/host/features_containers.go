@@ -27,7 +27,7 @@ func mountContainers(ctx context.Context, r chi.Router, rt access.Runtime, init 
 	if init.spaceChecks != nil {
 		init.spaceChecks["containers"] = func(ctx context.Context, tx *sql.Tx, space string) ([]api.ModuleCheck, error) {
 			var n int
-			if err := tx.QueryRowContext(ctx, "SELECT COUNT(*) FROM containers_hosts WHERE space_id=?", space).Scan(&n); err != nil {
+			if err := tx.QueryRowContext(ctx, "SELECT (SELECT COUNT(*) FROM containers_hosts WHERE space_id=?1)+(SELECT COUNT(*) FROM containers_servers WHERE space_id=?1 AND enabled=1)", space).Scan(&n); err != nil {
 				return nil, err
 			}
 			for _, p := range policies {
@@ -52,6 +52,10 @@ func mountContainers(ctx context.Context, r chi.Router, rt access.Runtime, init 
 		return err
 	}
 	s.Delivery, s.Project, s.Vault, s.Graph = d, d.Project, d.Vault, init.ports.engine
+	s.Freeze = d.Freeze
+	if ports, ok := any(init.ports).(interface{ shareArchiveDestination(*app.Service) }); ok {
+		ports.shareArchiveDestination(s)
+	}
 	if ports, ok := any(init.ports).(interface{ shareContainerLogs(*app.Service) }); ok {
 		ports.shareContainerLogs(s)
 	}

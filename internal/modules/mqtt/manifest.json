@@ -4,5 +4,9 @@
   "provides": ["device_mqtt"],
   "ports": ["device_mqtt"],
   "settings": ["mqttUrl", "mqttUser", "mqttPasswordFile", "mqttCa"],
-  "tables": []
+  "tables": ["mqtt_broker_settings"],
+  "permissions": [
+    {"id":"mqtt.read","label":"查看 MQTT 连接状态","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":[]},
+    {"id":"mqtt.manage","label":"管理 MQTT 接入（安装超级管理员）","version":1,"risk":"high","scope":"space","policy":"ordinary","duties":[],"requires":["mqtt.read"]}
+  ]
 }

@@ -26,7 +26,7 @@ type inspection struct {
 	Bindings     []string
 	GroupsDigest string
 	Remove       []link
-	Dependencies []api.Scope
+	Dependencies []contract.SceneUse
 	ActiveScenes []contract.SceneUse `json:",omitempty"`
 }
 
@@ -39,7 +39,7 @@ func named(name string) bool {
 func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c api.ProjectChange) (inspection, error) {
 	v := inspection{Change: c, Impact: api.ProjectImpact{
 		NextRevision: c.Revision + 1, References: []string{}, Environments: []string{}, Scenes: []string{},
-		EnvironmentDetails: []api.ProjectEnvironment{}, Removals: []api.ProjectRemoval{},
+		SceneDetails: []api.ProjectSceneImpact{}, EnvironmentDetails: []api.ProjectEnvironment{}, Removals: []api.ProjectRemoval{},
 	}}
 	// Ordinary name operations may not carry a target change. Validate at
 	// both preview and apply, including requests from older clients.
@@ -327,14 +327,16 @@ func (s *Service) visibleScenes(ctx context.Context, tx *sql.Tx, v *inspection) 
 	if err != nil {
 		return err
 	}
-	for _, scene := range v.ActiveScenes {
-		if visible(scene.Scope) {
-			out.Scenes = append(out.Scenes, scene.Scope.Object)
-		}
-	}
-	for _, dependency := range v.Dependencies {
-		if visible(dependency) {
-			out.Scenes = append(out.Scenes, dependency.Object)
+	for _, scenes := range [][]contract.SceneUse{v.ActiveScenes, v.Dependencies} {
+		for _, scene := range scenes {
+			scope := scene.Scope
+			if scope.Project != v.Change.ProjectID || !visible(scope) {
+				continue
+			}
+			out.Scenes = append(out.Scenes, scope.Object)
+			out.SceneDetails = append(out.SceneDetails, api.ProjectSceneImpact{
+				ID: scope.Object, Name: scene.Name, Environment: scope.Environment,
+			})
 		}
 	}
 	return nil

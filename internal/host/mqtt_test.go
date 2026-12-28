@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -148,7 +149,12 @@ func TestMQTTBrokerRestartAndPause(t *testing.T) {
 }
 
 func TestMQTTTopicsAndRetainedPolls(t *testing.T) {
-	b := new(brokerLab)
+	// Mochi can deliver a publication to the client before OnPublished
+	// finishes. Reproduce this order without relying on sleeps.
+	gate := make(chan struct{})
+	release := sync.OnceFunc(func() { close(gate) })
+	defer release()
+	b := &brokerLab{beforeSecond: gate}
 	h := transportFixture(t, mqtt.Bundle, b.start, actions.Bundle)
 	ctx := t.Context()
 	for _, ws := range []bool{false, true} {
@@ -169,6 +175,7 @@ func TestMQTTTopicsAndRetainedPolls(t *testing.T) {
 		t.Fatal("ACL not applied")
 	}
 	poll(t, h, "")
+	b.acl.waitCommands(t, 1)
 	_, actor, _ := h.operator(t, "controller", "actions.read", "actions.run")
 	s := controls(t, h.roleLab)
 	o := submitAction(t, s, actor, dim(h.node))
@@ -199,11 +206,14 @@ func TestMQTTTopicsAndRetainedPolls(t *testing.T) {
 	})
 	cmd := poll(t, h, o.ID)
 	h.redirect(b.first.Exchange)
-	if b.acl.commands.Load() != 2 {
-		t.Fatal("unexpected command count")
+	if got := b.acl.commands.Load(); got != 1 {
+		t.Fatalf("before releasing broker callback: got %d command replies, want 1", got)
 	}
+	release()
+	b.acl.waitCommands(t, 2)
 	if v, err := h.client.ReportResult(ctx, success(cmd)); err != nil || v.State != "succeeded" {
 		t.Fatal(v, err)
 	}
 	poll(t, h, "")
+	b.acl.waitCommands(t, 3)
 }

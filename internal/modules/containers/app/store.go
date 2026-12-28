@@ -13,14 +13,16 @@ import (
 )
 
 type operation struct {
+	Swap              *engine.RecreatePlan `json:",omitempty"`
+	RetentionRevision int64
+	Options           []byte
 	api.ContainerOperation
-	Binding       binding
-	Inspector     binding
-	Reviewer      access.Subject
-	Approval, Job string
-	Source        engine.Preview
-	Process       engine.Process
-	Mutation      engine.ImageMutation
+	Binding   binding
+	Inspector binding
+	Job       string
+	Source    engine.Preview
+	Process   engine.Process
+	Mutation  engine.ImageMutation
 }
 
 func load(ctx context.Context, tx *sql.Tx, space, id string) (operation, error) {
@@ -133,6 +135,11 @@ func readPackage(ctx context.Context, tx *sql.Tx, b binding, id, kind string) (o
 	if err != nil || o.ProjectID != b.Host.ProjectID || o.Kind != kind || o.PackageID != id || o.Host.Platform != b.Host.Platform || o.State != "success" ||
 		o.Host.Stage == "production" && b.Host.Stage != "production" {
 		return operation{}, nil, access.ErrConflict
+	}
+	// Standalone server packages have no project boundary, so they may
+	// only be opened on their original server, engine and SSH identity.
+	if o.ProjectID == "" && (o.Host.TargetID != b.Host.TargetID || o.Host.Engine != b.Host.Engine || o.Host.Fingerprint != b.Host.Fingerprint) {
+		return operation{}, nil, access.ErrDenied
 	}
 	var sealed []byte
 	err = tx.QueryRowContext(ctx, "SELECT ciphertext FROM containers_packages WHERE space_id=? AND project_id=? AND id=? AND digest=? AND kind=?",

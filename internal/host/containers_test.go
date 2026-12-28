@@ -38,7 +38,6 @@ type containerLab struct {
 	graphs              *graphs.Service
 	source, destination api.ContainerTarget
 	reviewer            context.Context
-	approvalRole        api.Binding
 	runtime             *dockerFixture
 }
 
@@ -53,11 +52,11 @@ func newStagedContainerLab(t *testing.T, stage, destinationStage string, extras 
 	lab := newProjectLab(t, append(bundles, extras...)...)
 	project := lab.changeProject(t, api.ProjectChange{Action: "create", Name: "container project"}).ID
 	user, actor, role := lab.operator(t, "integrator", "projects.read", "projects.automate", "delivery.read", "delivery.artifacts", "delivery.deploy", "delivery.targets", "delivery.reconcile",
-		"delivery.sources", "delivery.checkout", "nodes.read", "ssh.read", "ssh.use", "vault.use", "delivery.request", "delivery.approve", "delivery.execute",
-		"containers.read", "containers.image", "containers.capture", "containers.restore", "containers.approve",
+		"delivery.sources", "delivery.checkout", "nodes.read", "ssh.read", "ssh.use", "vault.use", "delivery.execute",
+		"containers.read", "containers.image", "containers.capture", "containers.restore",
 		"engine.create", "engine.read", "engine.edit", "engine.publish", "engine.run")
 	h := prepareTransfers(t, localRepository(t, lab, project, user, actor, role), stage)
-	_, reviewer, approvalRole := h.operator(t, "reviewer", "projects.read", "delivery.read", "delivery.artifacts", "delivery.approve", "containers.read", "containers.approve")
+	_, reviewer, _ := h.operator(t, "reviewer", "projects.read", "delivery.read", "delivery.artifacts", "containers.read")
 	second := h.svc.Hosts[0]
 	second.Stage = destinationStage
 	second.Fingerprint = "SHA256:" + strings.Repeat("B", 43)
@@ -106,7 +105,7 @@ func newStagedContainerLab(t *testing.T, stage, destinationStage string, extras 
 	ref := func(v api.DeployTarget) api.ContainerTarget {
 		return api.ContainerTarget{ProjectID: project, TargetID: v.ID, Revision: v.Revision}
 	}
-	return &containerLab{transferLab: h, service: svc, graphs: g, source: ref(h.target), destination: ref(dest), reviewer: reviewer, approvalRole: approvalRole, runtime: fake}
+	return &containerLab{transferLab: h, service: svc, graphs: g, source: ref(h.target), destination: ref(dest), reviewer: reviewer, runtime: fake}
 }
 
 type dockerFixture struct {
@@ -196,12 +195,12 @@ func (h *containerLab) apply(t *testing.T, v api.ContainerOperation, who context
 		t.Fatal("missing action", action, v.State, v.Actions)
 	}
 	d := api.ContainerDecision{ContainerRef: v.ContainerRef, Action: action}
-	if action == "approve" || action == "reject" || action == "abandon" {
+	if action == "abandon" {
 		d.Comment = "已核实风险和影响"
 	}
 	in := api.ContainerApply{Change: d}
-	if action != "request" && action != "inspect" {
-		high := action == "approve" || action == "execute" && (v.Kind == "capture" || v.Host.Stage == "production")
+	if action != "inspect" {
+		high := action == "execute" && (v.Kind == "capture" || v.Kind == "recreate" || v.Kind == "recover" || v.Kind == "remove_volume" || v.Host.Stage == "production")
 		impact, err := h.service.PreviewDecision(who, d)
 		if err != nil || impact.RequiresProof != high || (impact.User == "ci") != (action == "execute") {
 			t.Fatal("decision", action, impact, err)
@@ -249,7 +248,7 @@ func (h *containerLab) get(t *testing.T, id string) api.ContainerOperation {
 func TestContainerProductionProtection(t *testing.T) {
 	h := newContainerLab(t, "production")
 	plan := h.capture(t)
-	if !slices.Equal(plan.Actions, []string{"request"}) {
+	if !slices.Equal(plan.Actions, []string{"execute"}) {
 		t.Fatal(plan.Actions)
 	}
 	checkDenied := func(who context.Context, v api.ContainerOperation, action string) {
@@ -262,12 +261,10 @@ func TestContainerProductionProtection(t *testing.T) {
 			t.Fatal("allowed", action)
 		}
 	}
-	checkDenied(h.actor, plan, "execute")
-	pending := h.apply(t, plan, h.actor, "request")
-	checkDenied(h.actor, pending, "approve")
-	approval := h.apply(t, pending, h.reviewer, "approve")
-	checkDenied(h.reviewer, approval, "execute")
-	queued := h.apply(t, h.get(t, approval.ID), h.actor, "execute")
+	checkDenied(h.actor, plan, "request")
+	checkDenied(h.actor, plan, "approve")
+	checkDenied(h.reviewer, plan, "execute")
+	queued := h.apply(t, plan, h.actor, "execute")
 	if queued.State != "queued" {
 		t.Fatal(queued.State)
 	}
@@ -277,72 +274,46 @@ func TestContainerProductionProtection(t *testing.T) {
 		t.Fatal(done.State, done.Outcome)
 	}
 	preview := h.restore(t, done.PackageID)
-	approved := h.apply(t, h.apply(t, preview, h.actor, "request"), h.reviewer, "approve")
-	h.apply(t, h.get(t, approved.ID), h.actor, "execute")
-	if err := h.s.Withdraw(h.admin, withdraw(h.approvalRole)); err != nil {
-		t.Fatal(err)
-	}
+	h.apply(t, preview, h.actor, "execute")
+	h.service.Policies[1].Revision++
 	h.worker.Cycle(t.Context())
-	if v := h.get(t, approved.ID); v.State != "failed" || h.runtime.restores != 0 {
-		t.Fatal("revoked approver", v.State)
+	if v := h.get(t, preview.ID); v.State != "failed" || h.runtime.restores != 0 {
+		t.Fatal("changed policy", v.State)
 	}
 }
 
-func TestContainerIndependentDecisions(t *testing.T) {
+func TestContainerProductionProof(t *testing.T) {
 	h := newContainerLab(t, "production")
-	pending := h.apply(t, h.capture(t), h.actor, "request")
-	approve := api.ContainerDecision{ContainerRef: pending.ContainerRef, Action: "approve"}
-	if _, err := h.service.Review(h.reviewer, api.ContainerReview{Change: approve}); !errors.Is(err, access.ErrInvalid) {
-		t.Fatal("missing comment must fail before proof", err)
+	v := h.capture(t)
+	change := api.ContainerDecision{ContainerRef: v.ContainerRef, Action: "execute"}
+	if _, err := h.service.Review(h.actor, api.ContainerReview{Change: change}); err == nil {
+		t.Fatal("missing proof")
 	}
-	reject := api.ContainerDecision{ContainerRef: pending.ContainerRef, Action: "reject", Comment: "尚未确定停写时间"}
-	ticket, err := h.service.Review(h.reviewer, api.ContainerReview{Change: reject})
+	auth, err := h.service.Review(h.actor, api.ContainerReview{Change: change, Proof: operatorProof()})
 	if err != nil {
 		t.Fatal(err)
 	}
-	approve.Comment = reject.Comment
-	edited := reject
-	edited.Comment = "调整审批意见"
-	for _, d := range []api.ContainerDecision{approve, edited} {
-		if _, err := h.service.Apply(h.reviewer, api.ContainerApply{Change: d, Token: ticket.Token}); err == nil {
-			t.Fatal("changed decision accepted")
-		}
+	altered := change
+	altered.Action = "approve"
+	if _, err = h.service.Apply(h.actor, api.ContainerApply{Change: altered, Token: auth.Token}); err == nil {
+		t.Fatal("changed decision")
 	}
-	other := mustLogin(t, h.s, "east", "reviewer", operatorProof().Password)
-	if _, err := h.service.Apply(other, api.ContainerApply{Change: reject, Token: ticket.Token}); err == nil {
-		t.Fatal("impact crossed sessions")
+	if _, err = h.service.Apply(h.reviewer, api.ContainerApply{Change: change, Token: auth.Token}); err == nil {
+		t.Fatal("wrong actor")
 	}
 	h.now = h.now.Add(6 * time.Minute)
-	if _, err := h.service.Apply(h.reviewer, api.ContainerApply{Change: reject, Token: ticket.Token}); err == nil {
-		t.Fatal("expired impact accepted")
-	}
-	if v := h.apply(t, pending, h.reviewer, "reject"); v.State != "rejected" || v.Comment == "" {
-		t.Fatal("missing rejection")
-	}
-	pending = h.apply(t, h.capture(t), h.actor, "request")
-	h.apply(t, pending, h.actor, "withdraw")
-	pending = h.apply(t, h.capture(t), h.actor, "request")
-	h.apply(t, pending, h.reviewer, "approve")
-	approved := h.get(t, pending.ID)
-	execute := api.ContainerDecision{ContainerRef: approved.ContainerRef, Action: "execute"}
-	auth, err := h.service.Review(h.actor, api.ContainerReview{Change: execute, Proof: operatorProof()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	h.apply(t, approved, h.actor, "withdraw")
-	if _, err := h.service.Apply(h.actor, api.ContainerApply{Change: execute, Token: auth.Token}); err == nil {
-		t.Fatal("executed a withdrawn approval")
+	if _, err = h.service.Apply(h.actor, api.ContainerApply{Change: change, Token: auth.Token}); err == nil {
+		t.Fatal("expired ticket")
 	}
 	h.worker.Cycle(t.Context())
-	if h.runtime.captures != 0 || h.runtime.restores != 0 {
-		t.Fatal("decision dispatched work")
+	if h.runtime.captures != 0 {
+		t.Fatal("unexpected dispatch")
 	}
 }
 
 func TestContainerProductionPackageCannotEnterTest(t *testing.T) {
 	h := newStagedContainerLab(t, "production", "test")
-	pending := h.apply(t, h.capture(t), h.actor, "request")
-	h.apply(t, pending, h.reviewer, "approve")
+	pending := h.capture(t)
 	h.apply(t, h.get(t, pending.ID), h.actor, "execute")
 	h.worker.Cycle(t.Context())
 	done := h.get(t, pending.ID)

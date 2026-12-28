@@ -54,8 +54,7 @@ func TestOptInQuoteRelease(t *testing.T) {
 	if os.Getenv("MATRESTRA_TEST_QUOTE") != "1" {
 		t.Skip("requires tools/pilot-release.sh")
 	}
-	b := newBuildLab(t, []string{"build", "test", "prod1", "prod2"}, "delivery.artifacts", "delivery.deploy", "delivery.targets", "delivery.request", "delivery.execute", "delivery.rollback", "delivery.reconcile")
-	_, reviewer, _ := b.operator(t, "reviewer", "projects.read", "delivery.read", "delivery.artifacts", "delivery.approve")
+	b := newBuildLab(t, []string{"build", "test", "prod1", "prod2"}, "delivery.artifacts", "delivery.deploy", "delivery.targets", "delivery.execute", "delivery.reconcile")
 	_, reader, _ := b.operator(t, "limited", "projects.read", "delivery.read")
 	for _, host := range []string{"test", "prod1", "prod2"} {
 		stage := "production"
@@ -76,32 +75,24 @@ func TestOptInQuoteRelease(t *testing.T) {
 	if _, err := b.svc.PreviewDeploy(b.actor, deployInput(one, a)); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("test deploy accepted a production target", err)
 	}
-	first := b.runRelease(t, reviewer, releaseInput(a.ID, "", one, two), "success")
+	first := b.runDeployment(t, a.ID, "success", one, two)
 	pid1 := b.quote(t, "prod1", "A", first.Targets[0].ID, 200, 21, 0)
 	pid2 := b.quote(t, "prod2", "A", first.Targets[1].ID, 200, 21, 0)
 
 	next := b.rates(t, p, `{"version":"B","price":8}`)
 	b.lostReply(t, test, next, testPID)
-	paused := b.runRelease(t, reviewer, releaseInput(next.ID, "", one, two), "paused")
+	paused := b.runDeployment(t, next.ID, "failed", one, two)
 	bad := paused.Targets[0]
 	if bad.Reason != "health_failed" || bad.Healthy || bad.Before.Digest != a.Digest || bad.After.Digest != next.Digest ||
-		paused.Targets[1].Phase != "skipped" {
-		t.Fatal("incorrect pause", bad.Reason, paused.Targets[1].Phase)
+		len(paused.Targets) != 1 {
+		t.Fatal("incorrect pause", bad.Reason, len(paused.Targets))
 	}
 	b.quote(t, "prod1", "B", bad.ID, 503, 0, pid1)
 	b.quote(t, "prod2", "A", first.Targets[1].ID, 200, 21, pid2)
-	if _, err := b.svc.PreviewRelease(b.actor, releaseInput(a.ID, "", one)); !errors.Is(err, access.ErrConflict) {
-		t.Fatal("ordinary release could bypass rollback approval", err)
-	}
-	for _, artifact := range []string{a.ID, next.ID} {
-		if _, err := b.svc.PreviewRelease(b.actor, releaseInput(artifact, paused.ID, one)); !errors.Is(err, access.ErrConflict) {
-			t.Fatal("paused release accepted as a recovery source", err)
-		}
-	}
-	restored := b.runRelease(t, reviewer, releaseInput(a.ID, first.ID, one), "success")
+	restored := b.runDeployment(t, a.ID, "success", one)
 	d := restored.Targets[0]
 	if d.Before.Slot != bad.ID || d.Before.Digest != next.Digest || d.After.Digest != a.Digest || d.Artifact.ID != a.ID ||
-		d.Artifact.BuildID != a.BuildID || d.Artifact.RunID != a.RunID || !d.Healthy || restored.RestoreID != first.ID {
+		d.Artifact.BuildID != a.BuildID || d.Artifact.RunID != a.RunID || !d.Healthy {
 		t.Fatal("did not use the original verified file")
 	}
 	b.quote(t, "prod1", "A", d.ID, 200, 21, pid1)
@@ -118,7 +109,7 @@ func TestOptInQuoteRelease(t *testing.T) {
 		}
 		delete(expected, record.ID)
 	}
-	releases := []api.ReleaseDetail{first, paused, restored}
+	releases := []graphReceipt{first, paused, restored}
 	b.checkReleaseHistory(t, reader, releases)
 	b.quoteConsole(t, releases)
 }
@@ -207,13 +198,13 @@ func (b *buildLab) quote(t *testing.T, host, version, slot string, status, total
 	return reply.PID
 }
 
-func (b *buildLab) checkReleaseHistory(t *testing.T, reader context.Context, releases []api.ReleaseDetail) {
+func (b *buildLab) checkReleaseHistory(t *testing.T, reader context.Context, releases []graphReceipt) {
 	t.Helper()
 	for _, r := range releases {
 		for _, original := range r.Targets {
 			ref := api.DeployRef{ProjectID: b.set.ProjectID, ID: original.ID}
 			got := b.deployment(t, ref, original.Status)
-			if got.ReleaseID != r.ID || got.Before != original.Before || got.After != original.After ||
+			if got.RunID != r.ID || got.Before != original.Before || got.After != original.After ||
 				got.Target.Fingerprint != original.Target.Fingerprint || got.Target.PolicyRevision != original.Target.PolicyRevision ||
 				got.Artifact.BuildID != original.Artifact.BuildID || got.Phase != original.Phase || got.Reason != original.Reason {
 				t.Fatal("history changed", original.ID)

@@ -14,20 +14,21 @@ import { stage, Summary } from './Common'
 import CopyableID from '../../patterns/CopyableID'
 import { DockerAccess } from './DockerAccess'
 import ImageAction, { type ImagePlan } from './ImageAction'
+import { ArchiveDistribution } from './ImageTools'
 import ImageInventory from './ImageInventory'
 import RecordView from './Record'
 import RegistrySettings, { ProjectRegistry } from './RegistrySettings'
 import s from '../../patterns/Fields.module.css'
 import css from './Images.module.css'
 
-const imageKinds = new Set(['export', 'import', 'pull', 'push', 'tag', 'untag', 'remove', 'build', 'deploy'])
+const imageKinds = new Set(['export', 'import', 'pull', 'push', 'tag', 'untag', 'remove', 'build', 'deploy', 'archive', 'create', 'protect_image','unprotect_image','protect_volume','unprotect_volume','remove_volume','recreate','recover'])
 const canImport = (item: ContainerOperation) => item.kind === 'export' && item.state === 'success' && !!item.packageId
 const views = ['local', 'registry', 'settings', 'records', 'project-registry', 'project-settings']
 const identifier = /^[A-Za-z0-9_.:-]{1,128}$/
 
-function Records({ page, offset, move, open, prepare, reload }: {
+function Records({ page, offset, move, open, client, reload }: {
   page: ContainerPage; offset: number; move: (n: number) => void
-  open: (id: string) => void; prepare: (v: ImagePlan) => void; reload: () => void
+  open: (id: string) => void; client: Client; reload: () => void
 }) {
   const rows = page.items.filter(item => imageKinds.has(item.kind))
   return <Panel title="镜像操作记录" extra={<Button onClick={reload}>刷新记录</Button>}>
@@ -36,7 +37,7 @@ function Records({ page, offset, move, open, prepare, reload }: {
       <div>{rows.map(item => <div className={s.row} key={item.id}>
         <Summary item={item} />
         {page.canImage && canImport(item) &&
-          <Button onClick={() => prepare({ kind: 'import', source: item })}>导入到服务器</Button>}
+          <ArchiveDistribution client={client} item={item} hosts={page.targets} open={open} changed={reload}/>}
         <Button onClick={() => open(item.id)}>查看详情</Button>
       </div>)}</div>
       {(!!offset || page.more) && <div className={s.actions}>
@@ -68,11 +69,11 @@ function Main({ client, project, picker }: { client: Client; project: Project; p
   const hosts = page?.targets ?? []
   const host = targetId ? hosts.find(h => h.targetId === targetId) : hosts[0]
   const item = id ? page?.items[0] : undefined
-  const canUseRegistry = host?.stage === 'test' && page?.canImage
+  const canUseRegistry = host?.stage === 'test' && !host.disabledImages && page?.canImage
   const badHost = !records && page && (targetId && !host || (view === 'registry' || view === 'settings') &&
     (!targetId || !canUseRegistry || view === 'registry' && !host?.registry))
   const badRecord = id && page && (!item || item.id !== id || !imageKinds.has(item.kind))
-  const access = <DockerAccess compact client={client} projectId={project.id} changed={reload} />
+  const access = <DockerAccess client={client} projectId={project.id} />
 
   function go(mode: string, server?: ContainerHost, selected = '', operation = '') {
     prepare(undefined)
@@ -92,7 +93,7 @@ function Main({ client, project, picker }: { client: Client; project: Project; p
   function show(mode: string, next?: ContainerHost) {
     requestLeave(() => go(mode, next))
   }
-  const registries = hosts.filter(h => h.registry && h.stage === 'test' && page?.canImage)
+  const registries = hosts.filter(h => !h.disabledImages && h.registry && h.stage === 'test' && page?.canImage)
   const sources = [
     { label: '服务器', options: hosts.map(h => ({
       value: 'local:' + h.targetId, label: '服务器 · ' + h.name + ' · ' + stage(h),
@@ -140,11 +141,11 @@ function Main({ client, project, picker }: { client: Client; project: Project; p
       error ? <NextStep kind="error" message={error} retry={reload} /> :
       !page ? <LoadState state="loading" /> :
       item ? <>
-        <RecordView client={client} item={item} back={() => show('records', host)} reload={reload} quick={false} consumed={() => {}} />
+        <RecordView hosts={hosts} open={open} client={client} item={item} back={() => show('records', host)} reload={reload} quick={false} consumed={() => {}} />
         {page.canImage && canImport(item) &&
-          <div><Button type="primary" onClick={() => prepare({ kind: 'import', source: item })}>导入到服务器</Button></div>}
+          <div><ArchiveDistribution key={item.id} client={client} open={open} hosts={hosts} item={item} changed={reload}/></div>}
       </> :
-      records ? <Records page={page} offset={offset} move={move} open={open} prepare={prepare} reload={reload} /> :
+      records ? <Records page={page} offset={offset} move={move} open={open} client={client} reload={reload} /> :
       projectSource ? (page.canImage ?
         <ProjectRegistry key={project.id + view} client={client} projectId={project.id}
           mode={view === 'project-settings' ? 'settings' : 'list'}
@@ -160,10 +161,9 @@ function Main({ client, project, picker }: { client: Client; project: Project; p
           <div>接入项目的 Docker 主机后，可以管理本机镜像、导入离线归档和分发镜像。</div>
           <div className={s.actions}>
             {access}
-            <PageLink to="projects" params={{ project: project.id, tab: 'delivery', panel: 'hosts' }} label="接入项目服务器" />
-            <PageLink to="projects" params={{ project: project.id, tab: 'delivery', panel: 'services' }} label="绑定部署目标" />
+            <PageLink to="servers" label="服务器管理" />
           </div>
-          <span className={s.muted}>已绑定部署目标的服务器可直接接入 Docker。</span>
+          <span className={s.muted}>在服务器的 Docker 接入设置中关联当前项目，无需先创建部署目标。</span>
         </div>
       </Panel> :
       view === 'settings' || view === 'registry' ?
@@ -173,7 +173,7 @@ function Main({ client, project, picker }: { client: Client; project: Project; p
         <ImageInventory key={JSON.stringify(host)} client={client} page={page} host={host}
           open={open} changed={reload} current={image} select={next => go('local', host, next)}
           registry={settings => show(settings || !host.registry ? 'settings' : 'registry', host)} prepare={prepare} />}
-    {page?.canImage && plan && <ImageAction client={client} plan={plan} hosts={hosts} close={() => prepare(undefined)} open={open} />}
+    {page?.canImage && plan && <ImageAction client={client} plan={plan} close={() => prepare(undefined)} open={open} />}
   </>
 }
 
@@ -216,8 +216,8 @@ export default function Images({ client, account, generation }: Context) {
         {!canRead || target === null || detail.error || project?.retired ?
           <NextStep kind="readonly" message="项目不可用，请重新选择并核对项目与容器权限。" /> :
           !!target || !data && !error ? <LoadState state="loading" /> :
-          <NextStep kind="required" message="请选择一个已授权的项目，在项目内接入 Docker 主机。"
-            action={<PageLink to="projects" label="前往项目管理" />} />}
+          <NextStep kind="required" message="选择项目管理镜像仓库，或直接进入服务器管理查看本机镜像。"
+            action={<><PageLink to="servers" label="服务器管理" /><PageLink to="projects" label="前往项目管理" /></>} />}
       </>}
   </div>
 }
