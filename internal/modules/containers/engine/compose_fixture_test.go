@@ -25,6 +25,7 @@ type composeLab struct {
 	badHealth                string
 	guards, last, seq, clock int
 	noCheck, denied, lost    bool
+	omitVolume               bool
 	after                    func(string, *container) bool
 }
 
@@ -97,6 +98,9 @@ func (f *composeLab) RoundTrip(req *http.Request) (*http.Response, error) {
 		case path == "volumes":
 			all := []volume{}
 			for _, v := range f.volumes {
+				if f.omitVolume {
+					continue
+				}
 				all = append(all, v)
 			}
 			return reply(200, map[string]any{"Volumes": all})

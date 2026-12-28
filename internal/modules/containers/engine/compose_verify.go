@@ -82,6 +82,9 @@ func (r *composeRun) restricted(x container, service string) bool {
 			r.network != "" && endpoint.NetworkID != r.network || !slices.Contains(endpoint.Aliases, service) {
 			return false
 		}
+		// Once an existing instance attests to a resource, a missing or
+		// replaced resource in the subsequent inventory is never a new one.
+		r.network = endpoint.NetworkID
 	}
 	for _, m := range h.Mounts {
 		if m.Type != "volume" || m.VolumeOptions == nil || !m.VolumeOptions.NoCopy || !m.VolumeOptions.local() {
@@ -136,7 +139,9 @@ func (r *composeRun) observe(ctx context.Context, s *composeSwitch, id string) (
 			!r.plan.manages(v.Labels) || r.volumes[v.Name] != "" && r.volumes[v.Name] != fingerprint(v.normalized()) {
 			return composeView{}, ErrConflict
 		}
-		volumes = append(volumes, v.normalized())
+		v = v.normalized()
+		r.volumes[v.Name] = fingerprint(v)
+		volumes = append(volumes, v)
 	}
 	fixed := fingerprint([]any{x.ID, x.Image, x.Config, x.HostConfig, x.Mounts, volumes})
 	rev := fingerprint([]any{fixed, x.Name, x.State.Status, x.State.StartedAt, x.State.FinishedAt, x.RestartCount, x.NetworkSettings})

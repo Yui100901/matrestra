@@ -120,6 +120,21 @@ func TestComposeCreateLookupAndUpgrade(t *testing.T) {
 	}
 	p.Previous = first.Instances
 	p.Services[1].Image = domain.Sum([]byte("second image"))
+	current := f.network
+	for _, kind := range []string{"missing network", "replaced network", "missing volume"} {
+		switch kind {
+		case "missing network":
+			f.network = composeNetwork{}
+		case "replaced network":
+			f.network.ID = strings.Repeat("f", 64)
+		case "missing volume":
+			f.omitVolume = true
+		}
+		if _, err := f.c.Compose(t.Context(), p, false); err == nil || len(f.writes) != 0 {
+			t.Fatal("mutated inconsistent inventory", kind, err, f.writes)
+		}
+		f.network, f.omitVolume = current, false
+	}
 	second := f.apply(p)
 	if len(f.live) != 2 || f.live[db.ID] != nil || f.live[web.ID] != nil || len(f.volumes) != 1 || len(f.network.Containers) != 2 {
 		t.Fatal("cleanup")
