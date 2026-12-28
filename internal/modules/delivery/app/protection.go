@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"regexp"
 	"time"
 
 	"github.com/Yui100901/matrestra/api"
@@ -14,6 +15,8 @@ import (
 )
 
 const protect = "delivery.protect"
+
+var protectionRecordID = regexp.MustCompile("^[A-Z2-7]{26}$")
 
 type protectionScope struct{ Space, Project, Service string }
 type protectionAccess struct {
@@ -261,7 +264,8 @@ func (s *Service) ProtectionPage(ctx context.Context, in api.ProtectionQuery) (a
 		if err != nil {
 			return err
 		}
-		if in.JobOffset < 0 || in.CopyOffset < 0 {
+		if in.JobOffset < 0 || in.CopyOffset < 0 || in.JobID != "" &&
+			(in.JobOffset != 0 || in.CopyOffset != 0 || !protectionRecordID.MatchString(in.JobID)) {
 			return access.ErrInvalid
 		}
 		rev, err := k.version(ctx, tx)
@@ -269,8 +273,28 @@ func (s *Service) ProtectionPage(ctx context.Context, in api.ProtectionQuery) (a
 			return err
 		}
 		p, next, stale, err := k.policy(ctx, tx)
-		if err != nil || p.Config.Revision == 0 {
+		if err != nil {
 			return err
+		}
+		if in.JobID != "" {
+			// A direct receipt does not need the policy, copies or any sibling
+			// jobs. Match all three keys again under current service access.
+			v, err := readIntent(tx.QueryRowContext(ctx, `SELECT snapshot,status,finished_at,reason
+ FROM delivery_protection_jobs WHERE space_id=? AND project_id=? AND service=? AND id=?`, k.Space, k.Project, k.Service, in.JobID))
+			if errors.Is(err, sql.ErrNoRows) {
+				return access.ErrDenied
+			}
+			if err != nil {
+				return err
+			}
+			if p.Config.Revision == 0 || v.Scope != k || v.Job.ID != in.JobID {
+				return access.ErrDenied
+			}
+			out.Jobs, out.JobCount = []api.ProtectionJob{v.Job}, 1
+			return nil
+		}
+		if p.Config.Revision == 0 {
+			return nil
 		}
 		out.Config, out.NextAt, out.Stale = &p.Config, next, stale || p.Access.ServiceRevision != rev
 		r, err := k.retention(ctx, tx, p.Config, s.Bus.Now())
