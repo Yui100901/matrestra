@@ -71,6 +71,12 @@ func validPreview(in api.ContainerPreview) bool {
 }
 
 func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.ContainerOperation, error) {
+	// A batch groups independent cleanups in the operator's history. Each
+	// preview, proof, reservation and remote generation remains per object.
+	if in.BatchID != "" && (in.Target.ProjectID != "" || !strings.HasPrefix(in.Target.TargetID, serverPrefix) ||
+		in.Kind != "remove" && in.Kind != "remove_volume") {
+		return api.ContainerOperation{}, access.ErrInvalid
+	}
 	if retentionKind(in.Kind) || in.Kind == "remove_volume" {
 		return s.previewRetention(ctx, in)
 	}
@@ -108,6 +114,9 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 			}
 		}
 		o = newOperation(b, rand.Text(), in.Kind, s.Bus.Now())
+		if err := o.bindCleanupBatch(in.BatchID); err != nil {
+			return err
+		}
 		o.Reason = in.Reason
 		o.Image, o.RegistryTag, o.Manifest = in.Image, in.Tag, in.Manifest
 		if in.Kind == "deploy" || in.Kind == "create" {

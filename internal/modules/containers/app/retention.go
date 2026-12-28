@@ -22,6 +22,21 @@ func retentionKind(kind string) bool {
 	}
 	return false
 }
+
+// The client supplies a UUID for one selection, never an existing server-side
+// batch identifier. A different operator or space gets a different history.
+func (o *operation) bindCleanupBatch(request string) error {
+	if request == "" {
+		return nil
+	}
+	id, err := access.CreationID(o.Binding.Actor, "containers.cleanup", request)
+	if err != nil {
+		return err
+	}
+	o.BatchID = id
+	return nil
+}
+
 func retentionKey(o operation) string {
 	if strings.HasSuffix(o.Kind, "_volume") {
 		return "volume:" + o.Name
@@ -99,6 +114,9 @@ func (s *Service) previewRetention(ctx context.Context, in api.ContainerPreview)
 	var o operation
 	err := s.observe(ctx, in.Target, "containers.image", false, func(b binding, p Policy, guard Guard) error {
 		o = newOperation(b, rand.Text(), in.Kind, s.Bus.Now())
+		if err := o.bindCleanupBatch(in.BatchID); err != nil {
+			return err
+		}
 		o.Name, o.Image, o.Reason = in.Name, in.Image, in.Reason
 		if in.Kind == "remove_volume" {
 			if err := s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error { return s.withControl(ctx, tx, &o.Binding) }); err != nil {

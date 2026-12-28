@@ -149,6 +149,7 @@ type ContainerRecreation struct {
 
 type ContainerOperation struct {
 	ContainerRef
+	BatchID       string               `json:"batchId,omitempty"`
 	Recreation    *ContainerRecreation `json:"recreation,omitempty"`
 	ArtifactID    string               `json:"artifactId,omitempty"`
 	Create        *ContainerCreate     `json:"create,omitempty"`
@@ -210,6 +211,7 @@ type ContainerCreate struct {
 }
 
 type ContainerPreview struct {
+	BatchID     string           `json:"batchId,omitempty"`
 	Create      *ContainerCreate `json:"create,omitempty"`
 	Image       string           `json:"image,omitempty"`
 	Tag         string           `json:"tag,omitempty"`
