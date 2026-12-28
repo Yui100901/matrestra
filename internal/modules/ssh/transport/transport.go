@@ -37,9 +37,15 @@ func config(user string, callback ssh.HostKeyCallback) *ssh.ClientConfig {
 	}}
 }
 
-func dial(ctx context.Context, address string, cfg *ssh.ClientConfig) (*ssh.Client, error) {
-	var dialer net.Dialer
-	conn, err := dialer.DialContext(ctx, "tcp", address)
+// Dialer lets a separate consumer supply its own outbound address policy
+// while retaining the same host verification and authentication handling.
+type Dialer func(context.Context, string, string) (net.Conn, error)
+
+func (d Dialer) dial(ctx context.Context, address string, cfg *ssh.ClientConfig) (*ssh.Client, error) {
+	if d == nil {
+		d = (&net.Dialer{}).DialContext
+	}
+	conn, err := d(ctx, "tcp", address)
 	if err != nil {
 		return nil, ErrNetwork
 	}
@@ -61,6 +67,10 @@ func dial(ctx context.Context, address string, cfg *ssh.ClientConfig) (*ssh.Clie
 
 // Observe deliberately aborts the handshake before user authentication.
 func Observe(ctx context.Context, address string) (Identity, error) {
+	return Dialer(nil).Observe(ctx, address)
+}
+
+func (d Dialer) Observe(ctx context.Context, address string) (Identity, error) {
 	ctx, cancel := context.WithTimeout(ctx, 8*time.Second)
 	defer cancel()
 	var seen Identity
@@ -68,7 +78,7 @@ func Observe(ctx context.Context, address string) (Identity, error) {
 		seen = Identity{Algorithm: key.Type(), Fingerprint: ssh.FingerprintSHA256(key)}
 		return errObserved
 	})
-	client, err := dial(ctx, address, cfg)
+	client, err := d.dial(ctx, address, cfg)
 	if client != nil {
 		client.Close()
 	}
@@ -84,6 +94,10 @@ func Observe(ctx context.Context, address string) (Identity, error) {
 // Connect authenticates only after pin verification. The caller must
 // authorize a concrete operation before entering this trusted callback.
 func Connect(ctx context.Context, target Target, secret []byte, do func(*ssh.Client) error) (Identity, error) {
+	return Dialer(nil).Connect(ctx, target, secret, do)
+}
+
+func (d Dialer) Connect(ctx context.Context, target Target, secret []byte, do func(*ssh.Client) error) (Identity, error) {
 	if target.Trusted.Fingerprint == "" || target.Trusted.Algorithm == "" {
 		return Identity{}, ErrHost
 	}
@@ -115,7 +129,7 @@ func Connect(ctx context.Context, target Target, secret []byte, do func(*ssh.Cli
 	default:
 		return Identity{}, ErrAuth
 	}
-	client, err := dial(ctx, target.Address, cfg)
+	client, err := d.dial(ctx, target.Address, cfg)
 	if ctx.Err() != nil {
 		if client != nil {
 			client.Close()

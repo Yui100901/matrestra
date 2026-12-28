@@ -23,6 +23,19 @@ import (
 // The normal API, storage, authorization and worker are live. Only the
 // external Docker connection is substituted.
 func TestContainerImageConsole(t *testing.T) {
+	testImageConsole(t, "tests/container-images.mjs")
+}
+
+func TestImageArchiveBundleDesktop(t *testing.T) {
+	testImageConsole(t, "tests/container-bundles.mjs")
+}
+
+func TestImageBuildOriginsDesktop(t *testing.T) {
+	testImageConsole(t, "tests/container-image-history.mjs")
+}
+
+func testImageConsole(t *testing.T, script string) {
+	t.Helper()
 	tag := os.Getenv("MATRESTRA_TEST_CONTAINER_WEB")
 	if tag == "" {
 		t.Skip("requires a built console and Chrome")
@@ -39,7 +52,20 @@ func TestContainerImageConsole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := filepath.Join(t.TempDir(), "fixture.tar")
+	name, expectedImports := "fixture.tar", 1
+	if script == "tests/container-bundles.mjs" {
+		file = archiveFixture(t)
+		name = "fixture.tar.gz"
+	}
+	if script == "tests/container-image-history.mjs" {
+		expectedImports = 0
+		h.executable(t, []byte("verified original"))
+		run := h.runContainers(t, containerNode(h.source, "build", literalInput("artifact", h.file.ID)))
+		if run.Run.Status != "success" {
+			t.Fatal("fixture build", run.Run.Status)
+		}
+	}
+	src := filepath.Join(t.TempDir(), name)
 	if err = os.WriteFile(src, file, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +76,11 @@ func TestContainerImageConsole(t *testing.T) {
 	containershttp.Mount(api, h.service)
 	deliveryhttp.Mount(api, h.svc)
 	dir := filepath.Join("..", "..", "web")
-	root, err := mountConsole(r, filepath.Join(dir, "dist-"+tag))
+	assets := os.Getenv("MATRESTRA_TEST_CONTAINER_ASSETS")
+	if assets == "" {
+		assets = filepath.Join(dir, "dist-"+tag)
+	}
+	root, err := mountConsole(r, assets)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +101,7 @@ func TestContainerImageConsole(t *testing.T) {
 			}
 		}
 	}()
-	cmd := exec.CommandContext(ctx, "node", "tests/container-images.mjs")
+	cmd := exec.CommandContext(ctx, "node", script)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "TEST_CONTAINER_URL="+srv.URL, "TEST_CONTAINER_LOGIN="+operatorProof().Password, "TEST_IMAGE_FILE="+src)
 	data, err := cmd.CombinedOutput()
@@ -80,7 +110,7 @@ func TestContainerImageConsole(t *testing.T) {
 	if err != nil {
 		t.Fatalf("console %s: %v\n%s", tag, err, data)
 	}
-	if h.runtime.imports != 1 || h.runtime.deployments != 0 {
+	if h.runtime.imports != expectedImports || h.runtime.deployments != 0 {
 		t.Fatalf("imports=%d deployments=%d", h.runtime.imports, h.runtime.deployments)
 	}
 }

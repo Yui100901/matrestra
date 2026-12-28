@@ -14,7 +14,7 @@ export default function GitCredential({ client, purpose, target, credentialId, v
     <Select aria-label={'选择凭据 ' + target} showSearch={{ optionFilterProp: 'label' }}
       loading={!refs.data && !refs.error} placeholder="选择后自动填写标识与版本"
       value={matches.find(v => v.credentialId === credentialId && v.version === version)?.referenceId}
-      options={matches.map(v => ({ value: v.referenceId, label: v.credentialId + ' · v' + v.version }))}
+      options={matches.map(v => ({ value: v.referenceId, label: (v.credentialName ? v.credentialName + ' · ' : '') + v.credentialId + ' · v' + v.version }))}
       onChange={id => {
         const item = matches.find(v => v.referenceId === id)
         if (item) change({ credentialId: item.credentialId, version: item.version })

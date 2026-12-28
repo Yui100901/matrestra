@@ -26,7 +26,13 @@ var Endpoints = []Endpoint{
 	{"containerList", "POST", "/api/v1/containers", ContainerPage{}, ContainerQuery{}},
 	{"containerInventory", "POST", "/api/v1/containers/inventory", ContainerInventory{}, ContainerTarget{}},
 	{"containerReport", "POST", "/api/v1/containers/report", ContainerInventory{}, ContainerTarget{}},
+	{"containerLogCheck", "POST", "/api/v1/containers/report/log-check", ContainerLogCheck{}, ContainerLogQuery{}},
+	{"imageHistory", "POST", "/api/v1/containers/images/history", ImageHistory{}, ImageHistoryQuery{}},
+	{"imageBuildOrigins", "POST", "/api/v1/containers/images/origins", ImageBuildOrigins{}, ImageHistoryQuery{}},
 	{"containerPreview", "POST", "/api/v1/containers/preview", ContainerOperation{}, ContainerPreview{}},
+	{"imageTransferPreview", "POST", "/api/v1/containers/image-transfers/preview", ContainerOperation{}, ImageTransferPlan{}},
+	{"imageTransferRetry", "POST", "/api/v1/containers/image-transfers/retry", ContainerOperation{}, ContainerRef{}},
+	{"imageTransferHistory", "POST", "/api/v1/containers/image-transfers", ImageTransferHistory{}, ContainerQuery{}},
 	{"containerDecisionPreview", "POST", "/api/v1/containers/decision-preview", ContainerImpact{}, ContainerDecision{}},
 	{"containerReview", "POST", "/api/v1/containers/review", Ticket{}, ContainerReview{}},
 	{"containerApply", "POST", "/api/v1/containers/apply", ContainerOperation{}, ContainerApply{}},
@@ -38,6 +44,8 @@ var Endpoints = []Endpoint{
 	// The tar stream is the body of the upload request or download response.
 	{"imageArchiveUpload", "POST", "/api/v1/containers/archive/upload", ContainerOperation{}, ImageArchiveInput{}},
 	{"imageArchiveDownload", "POST", "/api/v1/containers/archive/download", BinaryFile{}, ContainerRef{}},
+	{"imageBundleUpload", "POST", "/api/v1/containers/archive/bundle/upload", ImageArchivePreview{}, ImageArchiveInput{}},
+	{"imageBundleDownload", "POST", "/api/v1/containers/archive/bundle/download", BinaryFile{}, ImageArchiveSelection{}},
 	{"containerResolve", "POST", "/api/v1/containers/resolve", RegistryPin{}, RegistryQuery{}},
 
 	{"assistantControls", "GET", "/api/v1/ai/controls", AssistantControls{}, nil},
@@ -76,7 +84,13 @@ var Endpoints = []Endpoint{
 
 	{"deliveryFavorite", "POST", "/api/v1/delivery/services/favorite", PortalFavorite{}, PortalFavorite{}},
 	{"deliveryPortal", "POST", "/api/v1/delivery/services/portal", PortalPage{}, PortalQuery{}},
+	{"deliveryRuntime", "POST", "/api/v1/delivery/runtime", DeliveryRuntime{}, DeliveryRuntimeQuery{}},
+	{"deliveryRuntimeApply", "POST", "/api/v1/delivery/runtime/apply", DeliveryRuntime{}, DeliveryRuntimeChange{}},
 	{"deliverySettings", "POST", "/api/v1/delivery/settings", DeliverySettings{}, DeliverySettingsQuery{}},
+	{"gitObserve", "POST", "/api/v1/delivery/settings/git/observe", GitObservation{}, GitObserve{}},
+	{"gitNetworks", "GET", "/api/v1/delivery/settings/git/networks", GitNetworks{}, nil},
+	{"gitNetworksPreview", "POST", "/api/v1/delivery/settings/git/networks/preview", GitNetworkImpact{}, GitNetworkChange{}},
+	{"gitNetworksApply", "POST", "/api/v1/delivery/settings/git/networks/apply", GitNetworks{}, GitNetworkChange{}},
 	{"serviceVersionCheck", "POST", "/api/v1/delivery/services/version", ServiceVersionResult{}, ServiceVersionTarget{}},
 	{"deliverySettingsApply", "POST", "/api/v1/delivery/settings/apply", DeliverySettings{}, DeliverySettingsChange{}},
 	{"deliveryOverview", "POST", "/api/v1/delivery/overview", DeliveryOverview{}, DeliveryOverviewQuery{}},
@@ -128,6 +142,7 @@ var Endpoints = []Endpoint{
 	{"repoPoll", "POST", "/api/v1/delivery/hooks/poll", RepoReceipt{}, RepoHookRef{}},
 
 	{"repoBrowse", "POST", "/api/v1/delivery/repositories/browse", RepoBrowser{}, RepoBrowse{}},
+	{"gitConnect", "POST", "/api/v1/delivery/repositories/connect", RepoBrowser{}, GitConnect{}},
 	{"repoHistory", "POST", "/api/v1/delivery/repositories/history", RepoHistoryPage{}, RepoHistoryQuery{}},
 	{"deliveryHostCheck", "POST", "/api/v1/delivery/host-check", DeliveryHostCheck{}, ProjectUse{}},
 	{"repositories", "POST", "/api/v1/delivery/repositories", RepoPage{}, ProjectRef{}},
@@ -215,6 +230,8 @@ var Endpoints = []Endpoint{
 
 	{"projectSearch", "POST", "/api/v1/projects/search", ProjectPage{}, ProjectQuery{}},
 	{"projectDetail", "POST", "/api/v1/projects/detail", ProjectDetail{}, ProjectRef{}},
+	{"variableSets", "POST", "/api/v1/projects/variable-sets", VariableSets{}, ProjectRef{}},
+	{"variableSetChange", "POST", "/api/v1/projects/variable-sets/change", VariableSet{}, VariableSetChange{}},
 	{"projectSettings", "POST", "/api/v1/projects/settings", SettingsPage{}, SettingScope{}},
 	{"variablePreview", "POST", "/api/v1/projects/variables/preview", VariablePreview{}, VariableBatch{}},
 	{"variableReview", "POST", "/api/v1/projects/variables/review", Ticket{}, VariableReview{}},

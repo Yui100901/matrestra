@@ -103,7 +103,7 @@ function JobList({ client, service, canManage, linked }: Props & { linked: strin
           <div>最近成功 {stamp(job.lastSuccess, job.timeZone)}</div>
         </div>
         <div className={s.actions}>
-          <Button disabled={action.busy} onClick={() => subscribe(job)}>{job.subscribed ? '取消我的订阅' : '订阅站内提醒'}</Button>
+          <Button disabled={action.busy} onClick={() => subscribe(job)}>{job.subscribed ? '取消站内提醒' : '订阅站内提醒'}</Button>
           <Button type={job.id === id ? 'primary' : 'default'} onClick={() => switchTo(job.id === id ? '' : job.id)}>
             {job.id === id ? '收起详情' : '查看周期与回执'}
           </Button>

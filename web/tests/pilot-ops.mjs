@@ -260,6 +260,7 @@ try {
   if (tag === 'complete' && fromList) {
     await sameServerRelease(browser, hosts[0])
     assert.equal(hosts[0].exec('cat', '/srv/releases/sample/current/index.html'), 'Matrestra release on one server')
+    assert.equal(hosts[0].exec('cat', '/srv/releases/sample/current/../.env'), 'APP_CHANNEL="canary"')
   }
 } finally {
   try { await browser.close() }

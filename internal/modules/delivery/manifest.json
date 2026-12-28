@@ -12,8 +12,10 @@
   ],
   "tables": [
     "delivery_service_favorites",
+    "delivery_git_networks",
     "delivery_external_jobs", "delivery_external_cycles", "delivery_external_receipts",
     "delivery_external_subscriptions", "delivery_external_notices",
+    "delivery_execution_settings",
     "delivery_protection", "delivery_protection_copies", "delivery_protection_jobs",
     "delivery_sources",
     "delivery_locks", "delivery_hooks", "delivery_receipts", "delivery_replies", "delivery_aliases",

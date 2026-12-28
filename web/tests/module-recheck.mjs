@@ -108,10 +108,9 @@ export async function exerciseChecks(admin, viewer, url, observer, runtime) {
     await admin.goto(ai + 'model_catalog')
     await row.and(admin.locator(':focus')).waitFor()
     const handoff = [
-      '宿主配置自检 · AI 模型目录',
-      '加载状态 · 1 项。已加载模型目录，尚未验证凭据及模型响应。',
-      '请部署管理员在宿主进程环境中核对模型目录格式、条目和凭据引用（MATRESTRA_AI_MODELS）。',
-      '如有修改，重启服务后在此项点击「重新检查」。这里只读取加载状态，不测试外部连接。请回到业务页核对可用范围。',
+      '在线配置 · AI 模型目录',
+      '当前空间与系统预设 · 1 项。已加载模型目录，尚未验证凭据及模型响应。',
+      '进入 AI 助手 → 模型设置，登记模型、绑定凭据并测试连接。保存后在此重新检查。',
     ].join('\n')
     // Counts can change without the readiness boolean changing. Extra host
     // fields must not be serialized into the copied text or its fallback.

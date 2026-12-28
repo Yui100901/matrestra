@@ -49,11 +49,11 @@ type Recipe = keyof typeof presets
 type Props = Context & { project: Project; canReadArtifacts: boolean }
 type NewProps = Props & {
   scope: ChainScope; steps: StepSpec[]; targetId: string; profileId: string; hasRepository: boolean
-  services: ProjectService[]
+  services: ProjectService[]; defaultParallel: number
   saved: (id: string, preflight: boolean) => void; cancel: () => void
 }
 
-function NewChain({ client, scope, project, account, steps, services, targetId, profileId, hasRepository, saved, cancel }: NewProps) {
+function NewChain({ client, scope, project, account, steps, services, targetId, profileId, hasRepository, defaultParallel, saved, cancel }: NewProps) {
   const { profiles, targets, canReadArtifacts } = scope
   const { params } = useNavigation()
   const initialRecipe = targetId ? params.get('recipe') === 'HISTORY_DEPLOY' ? 'HISTORY_DEPLOY' : 'BUILD_DISTRIBUTE' :
@@ -69,7 +69,8 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
   const [profile, buildWith] = useState(initialProfile ? pin(initialProfile) : '')
   const [target, sendTo] = useState(initialTarget?.id ?? '')
   const [extra, add] = useState<string[]>([])
-  const [size, resize] = useState(1)
+  const [batchWidth, resize] = useState<number>()
+  const size = batchWidth ?? defaultParallel
   const [runtimeBuild, chooseBuild] = useState(false)
   const [runtimeDeploy, chooseTarget] = useState(false)
   const [product, output] = useState<string>()
@@ -152,7 +153,7 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
         {deploy && <div className={s.field}>部署服务<Select aria-label="执行链部署服务" value={destination?.id}
           allowClear placeholder="可在画布中补充" disabled={busy} showSearch={{ optionFilterProp: 'label' }}
           options={targets.map(v => ({ value: v.id, label: targetLabel(v, scope) }))}
-          onChange={v => { sendTo(v || ''); output(undefined); add([]); resize(1) }} /></div>}
+          onChange={v => { sendTo(v || ''); output(undefined); add([]); resize(undefined) }} /></div>}
       </div>
       {!!recommended.length && <div className={s.note}>
         <strong>服务关联产物 · {recommended.join('、')}</strong>
@@ -167,7 +168,7 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
         </span>}
       </div>}
       {deploy && destination && !runtimeDeploy && <ProjectChainsTargets key={target} client={client} scope={scope} first={destination} more={extra}
-        change={ids => { add(ids); resize(Math.min(size, ids.length + 1)) }} size={size} resize={resize} busy={busy}
+        change={add} size={size} resize={resize} busy={busy}
         groups={has(account, 'nodes.read') && (has(account, 'nodes.groups') || has(account, 'nodes.approve'))} />}
       {build && <div className={s.actions}>
         {scope.renderProfile?.(profileItem, v => { buildWith(v); output(undefined) })}
@@ -251,6 +252,7 @@ export default function ProjectChains(props: Props) {
   const newForm = !id && create && creating
   const active = read && (!!id || newForm)
   const catalog = useRead(client, 'graphSteps', active)
+  const runtime = useQuery(client, 'deliveryRuntime', { projectId: project.id }, active)
   const builds = useQuery(client, 'deliveryBuilds', { id: project.id }, active)
   const [profiles, update] = useState<BuildProfile[]>()
   const detail = useQuery(client, 'projectDetail', { id: project.id }, active)
@@ -273,9 +275,9 @@ export default function ProjectChains(props: Props) {
     verifySelections: selections => verifySelections(client, project.id, selections),
     renderVariables: (ports, action) => <ProjectChainsVariables client={client} projectId={project.id} ports={ports} {...action} />,
     machineName: machine => servers.find(v => v.value === machine.reference && v.use.target === machine.target)?.label ?? machine.target,
-    refresh: () => { update(undefined); builds.reload(); targets.reload(); detail.reload(); docker.reload() },
+    refresh: () => { update(undefined); builds.reload(); targets.reload(); detail.reload(); docker.reload(); runtime.reload() },
     renderProfile: builds.data?.canConfigure ? (profile, change) =>
-      <ProjectChainsProfile client={client} project={project} services={targets.data?.services ?? []} profile={profile} bind={saved => {
+      <ProjectChainsProfile client={client} project={project} defaults={runtime.data?.effective} services={targets.data?.services ?? []} profile={profile} bind={saved => {
         update([...scope.profiles.filter(v => v.id !== saved.id), saved])
         detail.reload()
         change(pin(saved))
@@ -297,7 +299,7 @@ export default function ProjectChains(props: Props) {
     params.has('chain') && keys.length > 1 || params.has('targetId') && !canReadArtifacts ||
     keys.some(key => params.getAll(key).length !== 1 || !/^[A-Z2-7]{26}$/.test(params.get(key)!)))
   const error = invalid ? '执行链或部署目标链接不明确。' : query.error || catalog.error || list.error || links.error
-  const resourceError = builds.error || targets.error || repos.error
+  const resourceError = builds.error || targets.error || repos.error || runtime.error
   function open(next: string, review = false) {
     preflight(review ? next : '')
     start(false)
@@ -323,7 +325,7 @@ export default function ProjectChains(props: Props) {
   if (!read) return <Alert type="info" title="需要执行图查看权限才能进入项目执行链。" />
   if (error || record && record.projectId !== project.id) return <Alert type="warning" title={error || '此执行链不属于当前项目或已失去权限。'}
     action={<Button onClick={() => { query.reload(); void catalog.reload(); open('') }}>返回并刷新</Button>} />
-  const ready = catalog.data && (builds.data || builds.error) && (!canReadArtifacts || targets.data || targets.error)
+  const ready = catalog.data && (runtime.data || runtime.error) && (builds.data || builds.error) && (!canReadArtifacts || targets.data || targets.error)
   return <ProjectScope.Provider value={scope}>
     <div className={s.stack}>
       {resourceError && <Alert type="warning" title={'部分项目配置暂不可用 · ' + resourceError} />}
@@ -383,7 +385,7 @@ export default function ProjectChains(props: Props) {
             </div>)}
         </Panel>}
         {newForm && (ready && catalog.data && (repos.data || repos.error) ?
-          <NewChain {...props} scope={scope} steps={catalog.data} hasRepository={!!repos.data?.set.items.length}
+          <NewChain {...props} scope={scope} steps={catalog.data} defaultParallel={runtime.data?.effective.parallel ?? 1} hasRepository={!!repos.data?.set.items.length}
             services={targets.data?.services ?? []} targetId={targetId || serviceTarget} profileId={profileId} saved={open} cancel={() => open('')} /> : <LoadState state="loading" />)}
         {modal?.tab === 'compare' && <EditorModal title="草稿与发布版本" width={850} onCancel={() => show(undefined)}
           footer={<div className={s.actions}><Button onClick={() => show(undefined)}>关闭比较</Button>

@@ -89,7 +89,7 @@ func (s *Service) proposedValue(ctx context.Context, tx *sql.Tx, a access.Subjec
 // List only scope names visible to the editor. Local overrides and their
 // descendants are excluded. Stop after 100 visible entries, not 100 raw rows.
 func (s *Service) inheriting(ctx context.Context, tx *sql.Tx, a access.Subject, c api.SettingChange, out *api.SettingImpact) error {
-	if c.Environment != "" {
+	if layerKey(c.SettingScope) != "" {
 		return nil
 	}
 	allow, err := s.ScopeFilter(ctx, tx, "projects.settings")
@@ -105,7 +105,11 @@ func (s *Service) inheriting(ctx context.Context, tx *sql.Tx, a access.Subject, 
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT p.id,p.name,coalesce(e.name,''),coalesce(e.id,''),
  EXISTS(SELECT 1 FROM project_settings d WHERE d.active=1 AND d.space_id=p.space_id AND d.project_id=p.id AND d.environment=e.id AND d.name=?2)
- FROM project_workspaces p LEFT JOIN project_environments e ON e.space_id=p.space_id AND e.project_id=p.id
+ FROM project_workspaces p LEFT JOIN (
+  SELECT space_id,project_id,id,name FROM project_environments WHERE space_id=?1
+  UNION ALL
+  SELECT space_id,project_id,'set:'||id,'变量集合 · '||name FROM project_variable_sets WHERE space_id=?1 AND archived=0
+ ) e ON e.space_id=p.space_id AND e.project_id=p.id
  WHERE p.space_id=?1 AND p.retired=0 AND (p.id=?3 OR (?3='' AND NOT EXISTS(
  SELECT 1 FROM project_settings d WHERE d.active=1 AND d.space_id=p.space_id AND d.project_id=p.id AND d.environment='' AND d.name=?2)))
  ORDER BY p.id,e.id`, a.Space, c.Name, c.ProjectID)
@@ -128,7 +132,7 @@ func (s *Service) inheriting(ctx context.Context, tx *sql.Tx, a access.Subject, 
 		}
 		previous = id
 		if envID != "" && !overridden {
-			out.Inheriting = append(out.Inheriting, project+" / "+env+" · "+envID)
+			out.Inheriting = append(out.Inheriting, project+" / "+env+" · "+strings.TrimPrefix(envID, setPrefix))
 		}
 		if len(out.Inheriting) > 100 {
 			out.Inheriting = out.Inheriting[:100]
@@ -155,6 +159,13 @@ func (s *Service) inspectVariable(ctx context.Context, tx *sql.Tx, a access.Subj
 	}
 	if err := s.settingScope(ctx, tx, a, c.SettingScope, true); err != nil {
 		return out, err
+	}
+	if c.SetID != "" {
+		v, err := lookupSet(ctx, tx, a.Space, c.ProjectID, c.SetID)
+		if err != nil {
+			return out, err
+		}
+		out.SetRevision = v.Revision
 	}
 	current, err := s.effective(ctx, tx, a, c.SettingScope, c.Name)
 	if err != nil {
@@ -186,7 +197,7 @@ func (s *Service) inspectVariable(ctx context.Context, tx *sql.Tx, a access.Subj
 		out.Version = 0
 		if c.ProjectID != "" {
 			var parent api.SettingScope
-			if c.Environment != "" {
+			if layerKey(c.SettingScope) != "" {
 				parent.ProjectID = c.ProjectID
 			}
 			if err := s.settingScope(ctx, tx, a, parent, false); err == nil {
@@ -209,7 +220,7 @@ func (s *Service) inspectVariable(ctx context.Context, tx *sql.Tx, a access.Subj
 	err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM project_settings WHERE space_id=?1 AND name=?2 AND kind<>?3
  AND (active=1 OR (project_id=?4 AND environment=?5))
  AND (?4='' OR project_id='' OR project_id=?4 AND (environment='' OR ?5='' OR environment=?5)))`,
-		a.Space, c.Name, c.Kind, c.ProjectID, c.Environment).Scan(&mismatch)
+		a.Space, c.Name, c.Kind, c.ProjectID, layerKey(c.SettingScope)).Scan(&mismatch)
 	if err != nil {
 		return out, err
 	}
@@ -222,7 +233,7 @@ func (s *Service) inspectVariable(ctx context.Context, tx *sql.Tx, a access.Subj
 				return out, err
 			}
 		}
-		err = tx.QueryRowContext(ctx, "SELECT version+1 FROM project_settings WHERE space_id=? AND project_id=? AND environment=? AND name=? AND active=0", a.Space, c.ProjectID, c.Environment, c.Name).Scan(&out.Version)
+		err = tx.QueryRowContext(ctx, "SELECT version+1 FROM project_settings WHERE space_id=? AND project_id=? AND environment=? AND name=? AND active=0", a.Space, c.ProjectID, layerKey(c.SettingScope), c.Name).Scan(&out.Version)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return out, err
 		}
@@ -283,6 +294,9 @@ func (s *Service) ApplySetting(ctx context.Context, in api.SettingApply) (api.Se
 		if err := s.ConsumeImpact(ctx, tx, in.Token, "projects.setting_publish", settingPlan{c, v}); err != nil {
 			return err
 		}
+		if err := advanceSet(ctx, tx, a.Space, c.SettingScope, v.SetRevision); err != nil {
+			return err
+		}
 		return s.storeSetting(ctx, tx, a, c, v, &out)
 	})
 	if err != nil {
@@ -293,7 +307,7 @@ func (s *Service) ApplySetting(ctx context.Context, in api.SettingApply) (api.Se
 
 func checkVariableCount(ctx context.Context, tx *sql.Tx, space string, scope api.SettingScope, delta int) error {
 	var count int
-	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM project_settings WHERE space_id=? AND project_id=? AND environment=? AND active=1", space, scope.ProjectID, scope.Environment).Scan(&count); err != nil {
+	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM project_settings WHERE space_id=? AND project_id=? AND environment=? AND active=1", space, scope.ProjectID, layerKey(scope)).Scan(&count); err != nil {
 		return err
 	}
 	if count+delta > 128 {
@@ -306,14 +320,14 @@ func (s *Service) storeSetting(ctx context.Context, tx *sql.Tx, a access.Subject
 	id := c.Base.ID
 	if v.Version == 1 {
 		id = rand.Text()
-		if _, err := tx.ExecContext(ctx, "INSERT INTO project_settings(space_id,id,project_id,environment,name,kind,version) VALUES(?,?,?,?,?,?,1)", a.Space, id, c.ProjectID, c.Environment, c.Name, c.Kind); err != nil {
+		if _, err := tx.ExecContext(ctx, "INSERT INTO project_settings(space_id,id,project_id,environment,name,kind,version) VALUES(?,?,?,?,?,?,1)", a.Space, id, c.ProjectID, layerKey(c.SettingScope), c.Name, c.Kind); err != nil {
 			return err
 		}
 	} else if v.Before == nil || v.Before.SettingScope != c.SettingScope {
 		// Re-creating a removed key appends to its history. Never recycle a pin.
 		err := tx.QueryRowContext(ctx, `UPDATE project_settings SET active=1,version=version+1
     WHERE active=0 AND space_id=? AND project_id=? AND environment=? AND name=? AND version=? RETURNING id`,
-			a.Space, c.ProjectID, c.Environment, c.Name, v.Version-1).Scan(&id)
+			a.Space, c.ProjectID, layerKey(c.SettingScope), c.Name, v.Version-1).Scan(&id)
 		if err != nil {
 			return err
 		}

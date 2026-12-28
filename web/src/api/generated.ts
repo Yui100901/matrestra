@@ -124,6 +124,17 @@ export interface ContainerHost {
   registry: string;
   registryVersion: number;
 }
+export interface ImageTransferReceipt {
+  source: ContainerTarget;
+  sourceRepository: string;
+  targetRepository: string;
+  targetTag: string;
+  platform: string;
+  previous: string;
+  replace: boolean;
+  attempt: number;
+  retryOf?: string;
+}
 export interface ContainerRecreation {
   original: string;
   previousImage: string;
@@ -152,6 +163,7 @@ export interface ContainerOperation {
   projectId: string;
   id: string;
   revision: number;
+  transfer?: ImageTransferReceipt | null;
   batchId?: string;
   recreation?: ContainerRecreation | null;
   artifactId?: string;
@@ -265,6 +277,7 @@ export interface ContainerItem {
   mounts: Array<ContainerMount>;
 }
 export interface ContainerImage {
+  references?: Array<string>;
   protected?: boolean;
   layers?: Array<string>;
   size: number;
@@ -275,6 +288,7 @@ export interface ContainerImage {
   digests: Array<string>;
 }
 export interface ContainerVolume {
+  references?: Array<string>;
   managed?: boolean;
   identity?: string;
   protected?: boolean;
@@ -289,7 +303,65 @@ export interface ContainerInventory {
   images: Array<ContainerImage>;
   volumes: Array<ContainerVolume>;
 }
+export interface ContainerLogCheck {
+  observedAt: number;
+  lines: number;
+  matched: number;
+  warnings: number;
+  errors: number;
+  partial: boolean;
+}
+export interface LogRef {
+  id: string;
+  revision: number;
+}
+export interface ContainerLogQuery {
+  target: ContainerTarget;
+  containerId: string;
+  source: LogRef;
+}
+export interface ImageLayerHistory {
+  id?: string;
+  createdAt?: number;
+  bytes?: number | null;
+}
+export interface ImageHistory {
+  layers: Array<ImageLayerHistory>;
+  more: boolean;
+}
+export interface ImageHistoryQuery {
+  target: ContainerTarget;
+  image: string;
+  offset: number;
+}
+export interface GraphRef {
+  id: string;
+  version: number;
+}
+export interface ImageBuildOrigin {
+  operationId: string;
+  artifactId: string;
+  digest: string;
+  host: string;
+  platform: string;
+  graph: GraphRef;
+  runId: string;
+  createdAt: number;
+}
+export interface ImageBuildOrigins {
+  items: Array<ImageBuildOrigin>;
+  more: boolean;
+}
+export interface RuntimeLocation {
+  sourceId: string;
+  sourceRevision: number;
+  projectId: string;
+  deploymentId: string;
+  deploymentRevision: number;
+  name: string;
+}
 export interface ContainerPreview {
+  location?: RuntimeLocation | null;
   volumeIdentity?: string;
   batchId?: string;
   create?: ContainerCreate | null;
@@ -302,6 +374,26 @@ export interface ContainerPreview {
   packageId: string;
   name: string;
   reason: string;
+}
+export interface ImageTransferPlan {
+  requestId: string;
+  source: ContainerTarget;
+  sourcePolicy: number;
+  target: ContainerTarget;
+  targetPolicy: number;
+  tag: string;
+  targetTag: string;
+  toRegistry: boolean;
+  replace: boolean;
+}
+export interface ContainerRef {
+  projectId: string;
+  id: string;
+  revision: number;
+}
+export interface ImageTransferHistory {
+  items: Array<ContainerOperation>;
+  more: boolean;
 }
 export interface ContainerImpact {
   requiresProof: boolean;
@@ -362,10 +454,22 @@ export interface ImageArchiveInput {
   target: ContainerTarget;
   file: Blob;
 }
-export interface ContainerRef {
-  projectId: string;
-  id: string;
-  revision: number;
+export interface ImageArchiveMember {
+  image: string;
+  manifest: string;
+  platform: string;
+  tags: Array<string>;
+  packageId?: string;
+}
+export interface ImageArchivePreview {
+  items: Array<ImageArchiveMember>;
+  bytes: number;
+  digest: string;
+  gzip: boolean;
+}
+export interface ImageArchiveSelection {
+  items: Array<ContainerRef>;
+  gzip: boolean;
 }
 export interface RegistryPin {
   digest: string;
@@ -820,7 +924,34 @@ export interface PortalQuery {
   favorites: boolean;
   offset: number;
 }
+export interface DeliveryOptions {
+  parallel: number;
+  workspaceRoot: string;
+  buildTimeout: number;
+}
+export interface DeliveryRuntime {
+  projectId: string;
+  revision: number;
+  defaultRevision: number;
+  values: DeliveryOptions;
+  defaults: DeliveryOptions;
+  effective: DeliveryOptions;
+  editable: boolean;
+}
+export interface DeliveryRuntimeQuery {
+  projectId: string;
+}
+export interface DeliveryRuntimeChange {
+  projectId: string;
+  revision: number;
+  defaultRevision: number;
+  values: DeliveryOptions;
+}
 export interface DeliverySource {
+  address?: string;
+  projectId?: string;
+  algorithm?: string;
+  fingerprint?: string;
   name: string;
   url: string;
   username: string;
@@ -846,6 +977,43 @@ export interface DeliverySettings {
   hosts: Array<DeliveryHost>;
 }
 export interface DeliverySettingsQuery {
+  projectId?: string;
+}
+export interface GitObservation {
+  address: string;
+  algorithm: string;
+  fingerprint: string;
+  ticket: Ticket;
+}
+export interface GitObserve {
+  projectId: string;
+  name: string;
+  url: string;
+  revision: number;
+}
+export interface GitNetworks {
+  revision: number;
+  networks: Array<string>;
+  installed: Array<string>;
+}
+export interface GitNetworkSource {
+  name: string;
+  project: string;
+  address: string;
+  effect: string;
+}
+export interface GitNetworkImpact {
+  networks: Array<string>;
+  added: Array<string>;
+  removed: Array<string>;
+  overlaps: Array<string>;
+  sources: Array<GitNetworkSource>;
+  token: string;
+}
+export interface GitNetworkChange {
+  revision: number;
+  networks: Array<string>;
+  token?: string;
 }
 export interface DeployBaseline {
   platform: string;
@@ -870,6 +1038,11 @@ export interface ServiceVersionTarget {
   revision: number;
 }
 export interface DeliverySourceInput {
+  address?: string;
+  projectId?: string;
+  algorithm?: string;
+  fingerprint?: string;
+  observation?: string;
   name: string;
   url: string;
   username?: string;
@@ -1711,6 +1884,15 @@ export interface RepoBrowse {
   offset?: number;
   query?: string;
 }
+export interface GitConnect {
+  projectId: string;
+  origin: string;
+  credentialId?: string;
+  version?: number;
+  query?: string;
+  refType?: string;
+  offset?: number;
+}
 export interface RepoLock {
   id: string;
   projectId: string;
@@ -1756,6 +1938,8 @@ export interface RepoSet {
   items: Array<RepoSpec>;
 }
 export interface RepoOrigin {
+  ssh?: boolean;
+  projectId?: string;
   name: string;
   repository: string;
   private: boolean;
@@ -2185,10 +2369,6 @@ export interface ArtifactBinding {
   end: string;
   output: string;
   parameter: string;
-}
-export interface GraphRef {
-  id: string;
-  version: number;
 }
 export interface RuleSpec {
   artifact?: ArtifactBinding | null;
@@ -2912,6 +3092,7 @@ export interface SystemUnits {
   canControl: boolean;
 }
 export interface UnitCommand {
+  location?: RuntimeLocation | null;
   nodeId: string;
   unit: string;
   action: string;
@@ -2988,7 +3169,29 @@ export interface ProjectDetail {
   environments: Array<ProjectEnvironment>;
   references: Array<ProjectLink>;
 }
+export interface VariableSet {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string;
+  revision: number;
+  archived: boolean;
+  count: number;
+}
+export interface VariableSets {
+  items: Array<VariableSet>;
+  editable: boolean;
+}
+export interface VariableSetChange {
+  action: string;
+  projectId: string;
+  id: string;
+  revision: number;
+  name: string;
+  description: string;
+}
 export interface Setting {
+  setId?: string;
   projectId: string;
   environment: string;
   id: string;
@@ -3002,10 +3205,12 @@ export interface Setting {
   at: number;
 }
 export interface SettingsPage {
+  set?: VariableSet | null;
   values: Array<Setting>;
   editable: boolean;
 }
 export interface SettingScope {
+  setId?: string;
   projectId: string;
   environment: string;
 }
@@ -3017,6 +3222,7 @@ export interface SettingUse {
   pinned: number;
 }
 export interface SettingImpact {
+  setRevision?: number;
   fallback?: Setting | null;
   before?: Setting | null;
   value: string;
@@ -3038,6 +3244,7 @@ export interface VariableEdit {
   remove?: boolean;
 }
 export interface VariableBatch {
+  setId?: string;
   projectId: string;
   environment: string;
   items: Array<VariableEdit>;
@@ -3073,6 +3280,7 @@ export interface SettingHistory {
   users: Array<SettingUse>;
 }
 export interface SettingChange {
+  setId?: string;
   projectId: string;
   environment: string;
   base: SettingRef;
@@ -5543,7 +5751,13 @@ export interface Requests {
   containerList: ContainerQuery;
   containerInventory: ContainerTarget;
   containerReport: ContainerTarget;
+  containerLogCheck: ContainerLogQuery;
+  imageHistory: ImageHistoryQuery;
+  imageBuildOrigins: ImageHistoryQuery;
   containerPreview: ContainerPreview;
+  imageTransferPreview: ImageTransferPlan;
+  imageTransferRetry: ContainerRef;
+  imageTransferHistory: ContainerQuery;
   containerDecisionPreview: ContainerDecision;
   containerReview: ContainerReview;
   containerApply: ContainerApply;
@@ -5554,6 +5768,8 @@ export interface Requests {
   registryTags: RegistryTagQuery;
   imageArchiveUpload: ImageArchiveInput;
   imageArchiveDownload: ContainerRef;
+  imageBundleUpload: ImageArchiveInput;
+  imageBundleDownload: ImageArchiveSelection;
   containerResolve: RegistryQuery;
   assistantControls: undefined;
   controlPolicyPreview: ControlPolicy;
@@ -5590,7 +5806,13 @@ export interface Requests {
   assistantCheck: AssistantCheck;
   deliveryFavorite: PortalFavorite;
   deliveryPortal: PortalQuery;
+  deliveryRuntime: DeliveryRuntimeQuery;
+  deliveryRuntimeApply: DeliveryRuntimeChange;
   deliverySettings: DeliverySettingsQuery;
+  gitObserve: GitObserve;
+  gitNetworks: undefined;
+  gitNetworksPreview: GitNetworkChange;
+  gitNetworksApply: GitNetworkChange;
   serviceVersionCheck: ServiceVersionTarget;
   deliverySettingsApply: DeliverySettingsChange;
   deliveryOverview: DeliveryOverviewQuery;
@@ -5637,6 +5859,7 @@ export interface Requests {
   repoHookApply: RepoHookApply;
   repoPoll: RepoHookRef;
   repoBrowse: RepoBrowse;
+  gitConnect: GitConnect;
   repoHistory: RepoHistoryQuery;
   deliveryHostCheck: ProjectUse;
   repositories: ProjectRef;
@@ -5717,6 +5940,8 @@ export interface Requests {
   sshCollect: SSHRef;
   projectSearch: ProjectQuery;
   projectDetail: ProjectRef;
+  variableSets: ProjectRef;
+  variableSetChange: VariableSetChange;
   projectSettings: SettingScope;
   variablePreview: VariableBatch;
   variableReview: VariableReview;
@@ -5955,7 +6180,13 @@ export interface Responses {
   containerList: ContainerPage;
   containerInventory: ContainerInventory;
   containerReport: ContainerInventory;
+  containerLogCheck: ContainerLogCheck;
+  imageHistory: ImageHistory;
+  imageBuildOrigins: ImageBuildOrigins;
   containerPreview: ContainerOperation;
+  imageTransferPreview: ContainerOperation;
+  imageTransferRetry: ContainerOperation;
+  imageTransferHistory: ImageTransferHistory;
   containerDecisionPreview: ContainerImpact;
   containerReview: Ticket;
   containerApply: ContainerOperation;
@@ -5966,6 +6197,8 @@ export interface Responses {
   registryTags: RegistryTags;
   imageArchiveUpload: ContainerOperation;
   imageArchiveDownload: Blob;
+  imageBundleUpload: ImageArchivePreview;
+  imageBundleDownload: Blob;
   containerResolve: RegistryPin;
   assistantControls: AssistantControls;
   controlPolicyPreview: ControlImpact;
@@ -6002,7 +6235,13 @@ export interface Responses {
   assistantCheck: AssistantStatus;
   deliveryFavorite: PortalFavorite;
   deliveryPortal: PortalPage;
+  deliveryRuntime: DeliveryRuntime;
+  deliveryRuntimeApply: DeliveryRuntime;
   deliverySettings: DeliverySettings;
+  gitObserve: GitObservation;
+  gitNetworks: GitNetworks;
+  gitNetworksPreview: GitNetworkImpact;
+  gitNetworksApply: GitNetworks;
   serviceVersionCheck: ServiceVersionResult;
   deliverySettingsApply: DeliverySettings;
   deliveryOverview: DeliveryOverview;
@@ -6049,6 +6288,7 @@ export interface Responses {
   repoHookApply: RepoTrigger;
   repoPoll: RepoReceipt;
   repoBrowse: RepoBrowser;
+  gitConnect: RepoBrowser;
   repoHistory: RepoHistoryPage;
   deliveryHostCheck: DeliveryHostCheck;
   repositories: RepoPage;
@@ -6129,6 +6369,8 @@ export interface Responses {
   sshCollect: SSHCollection;
   projectSearch: ProjectPage;
   projectDetail: ProjectDetail;
+  variableSets: VariableSets;
+  variableSetChange: VariableSet;
   projectSettings: SettingsPage;
   variablePreview: VariablePreview;
   variableReview: Ticket;
@@ -6367,7 +6609,13 @@ export const endpoints = {
   containerList: { method: "POST", path: "/api/v1/containers" }, // ContainerPage
   containerInventory: { method: "POST", path: "/api/v1/containers/inventory" }, // ContainerInventory
   containerReport: { method: "POST", path: "/api/v1/containers/report" }, // ContainerInventory
+  containerLogCheck: { method: "POST", path: "/api/v1/containers/report/log-check" }, // ContainerLogCheck
+  imageHistory: { method: "POST", path: "/api/v1/containers/images/history" }, // ImageHistory
+  imageBuildOrigins: { method: "POST", path: "/api/v1/containers/images/origins" }, // ImageBuildOrigins
   containerPreview: { method: "POST", path: "/api/v1/containers/preview" }, // ContainerOperation
+  imageTransferPreview: { method: "POST", path: "/api/v1/containers/image-transfers/preview" }, // ContainerOperation
+  imageTransferRetry: { method: "POST", path: "/api/v1/containers/image-transfers/retry" }, // ContainerOperation
+  imageTransferHistory: { method: "POST", path: "/api/v1/containers/image-transfers" }, // ImageTransferHistory
   containerDecisionPreview: { method: "POST", path: "/api/v1/containers/decision-preview" }, // ContainerImpact
   containerReview: { method: "POST", path: "/api/v1/containers/review" }, // Ticket
   containerApply: { method: "POST", path: "/api/v1/containers/apply" }, // ContainerOperation
@@ -6378,6 +6626,8 @@ export const endpoints = {
   registryTags: { method: "POST", path: "/api/v1/containers/registry/tags" }, // RegistryTags
   imageArchiveUpload: { method: "POST", path: "/api/v1/containers/archive/upload" }, // ContainerOperation
   imageArchiveDownload: { method: "POST", path: "/api/v1/containers/archive/download" }, // Blob
+  imageBundleUpload: { method: "POST", path: "/api/v1/containers/archive/bundle/upload" }, // ImageArchivePreview
+  imageBundleDownload: { method: "POST", path: "/api/v1/containers/archive/bundle/download" }, // Blob
   containerResolve: { method: "POST", path: "/api/v1/containers/resolve" }, // RegistryPin
   assistantControls: { method: "GET", path: "/api/v1/ai/controls" }, // AssistantControls
   controlPolicyPreview: { method: "POST", path: "/api/v1/ai/controls/policy/preview" }, // ControlImpact
@@ -6414,7 +6664,13 @@ export const endpoints = {
   assistantCheck: { method: "POST", path: "/api/v1/ai/check" }, // AssistantStatus
   deliveryFavorite: { method: "POST", path: "/api/v1/delivery/services/favorite" }, // PortalFavorite
   deliveryPortal: { method: "POST", path: "/api/v1/delivery/services/portal" }, // PortalPage
+  deliveryRuntime: { method: "POST", path: "/api/v1/delivery/runtime" }, // DeliveryRuntime
+  deliveryRuntimeApply: { method: "POST", path: "/api/v1/delivery/runtime/apply" }, // DeliveryRuntime
   deliverySettings: { method: "POST", path: "/api/v1/delivery/settings" }, // DeliverySettings
+  gitObserve: { method: "POST", path: "/api/v1/delivery/settings/git/observe" }, // GitObservation
+  gitNetworks: { method: "GET", path: "/api/v1/delivery/settings/git/networks" }, // GitNetworks
+  gitNetworksPreview: { method: "POST", path: "/api/v1/delivery/settings/git/networks/preview" }, // GitNetworkImpact
+  gitNetworksApply: { method: "POST", path: "/api/v1/delivery/settings/git/networks/apply" }, // GitNetworks
   serviceVersionCheck: { method: "POST", path: "/api/v1/delivery/services/version" }, // ServiceVersionResult
   deliverySettingsApply: { method: "POST", path: "/api/v1/delivery/settings/apply" }, // DeliverySettings
   deliveryOverview: { method: "POST", path: "/api/v1/delivery/overview" }, // DeliveryOverview
@@ -6461,6 +6717,7 @@ export const endpoints = {
   repoHookApply: { method: "POST", path: "/api/v1/delivery/hooks/apply" }, // RepoTrigger
   repoPoll: { method: "POST", path: "/api/v1/delivery/hooks/poll" }, // RepoReceipt
   repoBrowse: { method: "POST", path: "/api/v1/delivery/repositories/browse" }, // RepoBrowser
+  gitConnect: { method: "POST", path: "/api/v1/delivery/repositories/connect" }, // RepoBrowser
   repoHistory: { method: "POST", path: "/api/v1/delivery/repositories/history" }, // RepoHistoryPage
   deliveryHostCheck: { method: "POST", path: "/api/v1/delivery/host-check" }, // DeliveryHostCheck
   repositories: { method: "POST", path: "/api/v1/delivery/repositories" }, // RepoPage
@@ -6541,6 +6798,8 @@ export const endpoints = {
   sshCollect: { method: "POST", path: "/api/v1/ssh/collect" }, // SSHCollection
   projectSearch: { method: "POST", path: "/api/v1/projects/search" }, // ProjectPage
   projectDetail: { method: "POST", path: "/api/v1/projects/detail" }, // ProjectDetail
+  variableSets: { method: "POST", path: "/api/v1/projects/variable-sets" }, // VariableSets
+  variableSetChange: { method: "POST", path: "/api/v1/projects/variable-sets/change" }, // VariableSet
   projectSettings: { method: "POST", path: "/api/v1/projects/settings" }, // SettingsPage
   variablePreview: { method: "POST", path: "/api/v1/projects/variables/preview" }, // VariablePreview
   variableReview: { method: "POST", path: "/api/v1/projects/variables/review" }, // Ticket

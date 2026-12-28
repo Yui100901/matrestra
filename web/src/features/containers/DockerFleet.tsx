@@ -123,6 +123,6 @@ function Workspace({ client, server, account }: Props) {
     {scans.some(v => v.canImage && v.data) && <div>
       <Button onClick={() => display('cleanup')}>闲置资源回收</Button>
     </div>}
-    {!!scans.length && <FleetReport scans={scans} retry={values => void read(values, true)} />}
+    {!!scans.length && <FleetReport client={client} scans={scans} retry={values => void read(values, true)} />}
   </div>
 }

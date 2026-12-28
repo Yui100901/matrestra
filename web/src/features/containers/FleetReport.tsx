@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react'
 import { Button, Input, Select, Tag } from 'antd'
 import type { ContainerHost, ContainerItem } from '../../api/generated'
+import type { Client } from '../../api/client'
+import EngineAdvice, { LogCheck } from './EngineAdvice'
 import { PageLink } from '../../patterns/Navigation'
 import { Code, ContainerLogLink, runtimeIssue as unhealthy, stamp, status } from './Common'
 import { type Host, type Scan, resources, size } from './fleet'
@@ -8,6 +10,7 @@ import { type Difference, imageDifferences, sharedImageLayers } from './imageEvi
 import s from '../../patterns/Fields.module.css'
 
 type Props = {
+  client: Client
   scans: Scan[]
   retry: (servers: Host[]) => void
 }
@@ -32,7 +35,7 @@ function Mismatch({ group }: { group: Difference }) {
   </div>
 }
 
-function Health({ v, retry }: { v: Scan; retry: () => void }) {
+function Health({ client, v, retry }: { client: Client; v: Scan; retry: () => void }) {
   const { server, data } = v
   const count = data?.containers.filter(unhealthy).length ?? 0
   const layers = useMemo(() => sharedImageLayers(data?.images ?? []), [data])
@@ -44,6 +47,7 @@ function Health({ v, retry }: { v: Scan; retry: () => void }) {
         <div>Docker {data.report.version || '版本未知'} · {data.host.platform} · 采集于 {stamp(data.report.observedAt)}</div>
         <div>容器 {data.containers.length} · 镜像 {data.images.length} · 卷 {data.volumes.length} · 网络 {data.report.networks.length}</div>
         {!!count && <Tag color="red">{count} 个容器异常</Tag>}
+        <EngineAdvice client={client} data={data} />
         {!!data.report.unavailable.length && <Tag color="orange">未获取 {data.report.unavailable.map(k => unavailable[k] ?? k).join('、')}</Tag>}
         <details>
           <summary>网络与引擎</summary>
@@ -68,7 +72,7 @@ function Health({ v, retry }: { v: Scan; retry: () => void }) {
   </div>
 }
 
-function Runtime({ server, host, item: c }: { server: Host; host: ContainerHost; item: ContainerItem }) {
+function Runtime({ client, server, host, item: c }: { client: Client; server: Host; host: ContainerHost; item: ContainerItem }) {
   return <div className={s.row}>
     <div className={s.grow}>
       <strong>{server.name} · {c.name}</strong> <Tag color={unhealthy(c) ? 'red' : 'default'}>{status[c.state] ?? c.state}</Tag>
@@ -79,6 +83,7 @@ function Runtime({ server, host, item: c }: { server: Host; host: ContainerHost;
       {c.mounts.map(m => <div key={m.destination} className={s.code}>{m.name || m.type} → {m.destination} · {m.access}</div>)}
     </div>
     <ContainerLogLink host={host} name={c.name} />
+    <LogCheck client={client} host={host} item={c} />
   </div>
 }
 
@@ -86,7 +91,7 @@ const views = [
   ['servers', '服务器概览'], ['containers', '容器'], ['error', '异常容器'], ['image', '镜像'], ['diff', '同标签差异'], ['volume', '卷'], ['unused', '可预检回收'],
 ].map(([value, label]) => ({ value, label }))
 
-export default function FleetReport({ scans, retry }: Props) {
+export default function FleetReport({ client, scans, retry }: Props) {
   const [filter, search] = useState('')
   const [view, choose] = useState('servers')
   const [offset, page] = useState(0)
@@ -122,8 +127,8 @@ export default function FleetReport({ scans, retry }: Props) {
         onChange={e => { page(0); search(e.target.value) }} />
     </div>
     <div>
-      {view === 'servers' && servers.slice(offset, end).map(v => <Health key={v.server.id} v={v} retry={() => retry([v.server])} />)}
-      {runtime && containers.slice(offset, end).map(v => <Runtime key={v.server.id + ':' + v.item.id} {...v} />)}
+      {view === 'servers' && servers.slice(offset, end).map(v => <Health client={client} key={v.server.id} v={v} retry={() => retry([v.server])} />)}
+      {runtime && containers.slice(offset, end).map(v => <Runtime client={client} key={v.server.id + ':' + v.item.id} {...v} />)}
       {view === 'diff' && <div className={s.stack}>
         <span className={s.muted}>比较同平台、同标签的镜像 ID 和对应仓库摘要。缺少摘要时只比较镜像 ID。</span>
         {differences.slice(offset, end).map(v => <Mismatch key={v.tag + '/' + v.platform} group={v} />)}

@@ -107,8 +107,22 @@ export async function sameServerRelease(browser, fixture) {
           await click('保存')
           const tab = (name) =>
             page.getByRole('navigation', { name: '项目分区' }).getByRole('link', { name, exact: true }).click()
+          await tab('项目配置')
+          await click('编辑执行设置')
+          await fill('构建工作目录', '~/mx-ci/work')
+          await fill('默认构建超时', '450')
+          await click('保存设置')
+          await text(page, '~/mx-ci/work').waitFor()
           await tab('仓库')
           const project = new URL(page.url()).searchParams.get('project')
+          const set = await call('projects/variable-sets/change', {
+            action: 'create', projectId: project, id: '', revision: 0, name: '灰度发布', description: '',
+          })
+          const batch = { projectId: project, environment: '', setId: set.id, change: '构建与部署共用',
+            items: [{ base: { id: '', version: 0 }, name: 'APP_CHANNEL', kind: 'text', value: 'canary' }] }
+          const { stamp } = await call('projects/variables/preview', batch)
+          const { token } = await call('projects/variables/review', { batch, stamp })
+          await call('projects/variables/apply', { batch, token })
           await click('配置仓库')
           await click('添加仓库')
           await fill('仓库1别名', 'app')
@@ -147,13 +161,20 @@ export async function sameServerRelease(browser, fixture) {
           await page.getByRole('link', { name: '创建部署链', exact: true }).click()
           await fill('执行链名称', '从仓库发布静态站点')
           await page.getByRole('button', { name: /新建构建配置$/ }).click()
+          assert.equal(await field(page, '构建超时').inputValue(), '450')
           await click('填入静态站点示例')
           await fill(
             '构建脚本',
-            'set -eu\nmkdir -p dist\ncp "$MATRESTRA_REPO_APP_DIR/www/index.html" dist/index.html',
+            'set -eu\ntest "$APP_CHANNEL" = canary\ntest "$MATRESTRA_PARAM_APP_CHANNEL" = canary\ncase "$MATRESTRA_WORKSPACE" in */mx-ci/work/"$MATRESTRA_PROJECT_ID"/"$MATRESTRA_RUN_ID"-*/work) ;; *) exit 35 ;; esac\nmkdir -p dist\ncp "$MATRESTRA_REPO_APP_DIR/www/index.html" dist/index.html',
           )
           await click('保存并绑定')
           await click('创建并编辑执行链')
+          await click('节点 start')
+          await click('绑定变量集合')
+          await choose(page, '变量范围', '集合 · 灰度发布', '灰度发布')
+          await click('全选')
+          await click('固定选中版本')
+          await click('保存草稿')
           await click('发布预检')
           await click('确认发布')
           await page.getByText(/当前仅有一个可用提交/).waitFor()

@@ -8,7 +8,8 @@ import { useDraft } from '../../patterns/useDraft'
 import { PageLink } from '../../patterns/Navigation'
 import Sensitive from '../../patterns/Sensitive'
 import { Panel } from '../../ui'
-import { machines } from './machines'
+import { useProjectMachine } from './useProjectMachine'
+import { useQuery } from '../../patterns/useQuery'
 import { TargetPreview } from './ServiceEditor'
 import { VariableContext } from './VariableContext'
 import ProjectServerPicker from './ProjectServerPicker'
@@ -25,15 +26,17 @@ type Props = {
 }
 
 export default function ServiceTarget({ client, detail, service, before, refresh, close, afterBind }: Props) {
-  const options = machines(detail)
+  const [version, fetchLatest] = useState(0)
+  const latest = useQuery(client, 'projectDetail', { id: detail.project.id }, version > 0, String(version))
+  const { options, selected, bind, select, changed, unavailable } = useProjectMachine(
+    version ? latest.data : detail, before?.machine)
+  const reload = () => fetchLatest(n => n + 1)
   const [name, rename] = useState(before?.name ?? service.name)
-  const [machine, choose] = useState(before?.machine.reference ?? '')
   const [configureLogs, setConfigureLogs] = useState(false)
   const [review, confirm] = useState<{ config: DeployConfig; impact: TargetImpact }>()
   const [requestId] = useState(newRequestId)
   const { busy, run, error, clear } = useAction()
-  const selected = options.find(v => v.value === machine) ?? (!machine && options.length === 1 ? options[0] : undefined)
-  useDraft(name !== (before?.name ?? service.name) || machine !== (before?.machine.reference ?? '') || busy)
+  useDraft(name !== (before?.name ?? service.name) || changed || busy)
   const save = async (config: DeployConfig, token?: string) => {
     const saved = await client.call('targetApply', { config, token, requestId: config.id ? undefined : requestId })
     if (configureLogs) afterBind?.(saved.id)
@@ -52,14 +55,16 @@ export default function ServiceTarget({ client, detail, service, before, refresh
   return <Panel title={service.name + (before ? ' · 修改实例' : ' · 绑定服务器')}>
     <div className={s.stack}>
       <div className={s.actions}>
-        <ProjectServerPicker client={client} project={detail.project} onBound={refresh} />
-        <Button onClick={refresh}>刷新可用服务器</Button>
+        <ProjectServerPicker client={client} project={detail.project} onBound={value => { clear(); bind(value); reload() }} />
+        <Button onClick={reload}>刷新可用服务器</Button>
       </div>
+      {unavailable && <Alert type="warning" title="原服务器或引用已变化，请重新选择。" />}
+      {latest.error && <Alert type="error" title={latest.error} action={<Button onClick={reload}>重新读取</Button>} />}
       {options.length ? <>
         <div className={s.fields}>
           <label className={s.field}>实例名称<Input aria-label="实例名称" maxLength={100} value={name} onChange={e => rename(e.target.value)} /></label>
           <div className={s.field}>环境与服务器<Select aria-label="部署服务器" placeholder="选择项目已关联的服务器" showSearch={{ optionFilterProp:'label' }}
-            options={options} value={selected?.value} onChange={v => { clear(); choose(v) }} /></div>
+            options={options} value={selected?.value} onChange={v => { clear(); select(v) }} /></div>
         </div>
         {selected && <>
           <div className={s.actions}>

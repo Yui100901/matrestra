@@ -25,6 +25,9 @@ func (d transition) direct() bool {
 // Production changes require fresh proof. Captures
 // can stop a service and export application data even on a test host.
 func (d transition) requiresProof() bool {
+	if d.Before.transferKind() {
+		return false // Only test engines or credential-bound project registries qualify.
+	}
 	return d.Change.Action == "execute" &&
 		(d.Before.Host.Stage != "test" || d.Before.Kind != "restore" && d.Before.Kind != "archive" && !retentionKind(d.Before.Kind) && !control(d.Before.Kind) && !directImage(d.Before.Kind))
 }
@@ -32,11 +35,18 @@ func (d transition) requiresProof() bool {
 // Current grant sources, the exact machine and the policy
 // snapshot must survive until the last remote effect.
 func (s *Service) authorized(ctx context.Context, tx *sql.Tx, o operation) (Policy, error) {
+	if err := s.checkLocation(ctx, tx, o); err != nil {
+		return Policy{}, err
+	}
 	if o.ExpiresAt <= s.Bus.Now().UnixMilli() {
 		return Policy{}, access.ErrConflict
 	}
 	if err := protection(ctx, tx, &o, false); err != nil {
 		return Policy{}, err
+	}
+	if o.transferKind() {
+		_, p, err := s.checkTransfer(ctx, tx, o)
+		return p, err
 	}
 	p, err := s.recheck(ctx, tx, o.Binding)
 	if err != nil {
@@ -96,7 +106,7 @@ func (s *Service) decision(ctx context.Context, tx *sql.Tx, a access.Subject, in
 		// Surface a known lock before requesting credentials. reserve still
 		// arbitrates concurrent plans atomically at the point of dispatch.
 		var busy bool
-		err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM containers_locks WHERE engine=?)", o.Host.Engine).Scan(&busy)
+		err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM containers_locks WHERE engine=?)", o.lockKey()).Scan(&busy)
 		if err == nil && busy {
 			return d, access.ErrConflict
 		}

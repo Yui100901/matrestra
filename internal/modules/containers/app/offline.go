@@ -64,6 +64,26 @@ func (s *Service) UploadArchive(ctx context.Context, in api.ContainerTarget, src
 // Verify the entire sealed package before emitting any bytes. A separate
 // capability is required to take a copy out of the project.
 func (s *Service) DownloadArchive(ctx context.Context, in api.ContainerRef, write func(int64) io.Writer) error {
+	b, o, sealed, err := s.archiveSource(ctx, in)
+	if err != nil {
+		return err
+	}
+	defer clear(sealed)
+	img, err := s.openImage(ctx, o, sealed)
+	if err != nil {
+		return err
+	}
+	defer img.Close()
+	err = s.Run(ctx, "containers.download.verify", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		return s.archiveGrant(ctx, tx, a, b, o.ID)
+	})
+	if err != nil {
+		return err
+	}
+	return img.WriteArchive(ctx, write(o.Bytes), img.Pin(o.Host.Platform))
+}
+
+func (s *Service) archiveSource(ctx context.Context, in api.ContainerRef) (binding, operation, []byte, error) {
 	var b binding
 	var o operation
 	var sealed []byte
@@ -79,26 +99,15 @@ func (s *Service) DownloadArchive(ctx context.Context, in api.ContainerRef, writ
 		o, sealed, err = readPackage(ctx, tx, b, v.ID, "export")
 		return err
 	})
-	if err != nil {
+	return b, o, sealed, err
+}
+
+func (s *Service) archiveGrant(ctx context.Context, tx *sql.Tx, a access.Subject, b binding, id string) error {
+	if a != b.Actor {
+		return access.ErrDenied
+	}
+	if _, err := s.recheck(ctx, tx, b); err != nil {
 		return err
 	}
-	defer clear(sealed)
-	img, err := s.openImage(ctx, o, sealed)
-	if err != nil {
-		return err
-	}
-	defer img.Close()
-	err = s.Run(ctx, "containers.download.verify", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if a != b.Actor {
-			return access.ErrDenied
-		}
-		if _, err := s.recheck(ctx, tx, b); err != nil {
-			return err
-		}
-		return s.Audit(ctx, tx, a, "containers.archive.download", o.ID)
-	})
-	if err != nil {
-		return err
-	}
-	return img.WriteArchive(ctx, write(o.Bytes), img.Pin(o.Host.Platform))
+	return s.Audit(ctx, tx, a, "containers.archive.download", id)
 }

@@ -42,6 +42,13 @@ try {
     assert.equal(await field(page, '表所属模式').inputValue(), 'public')
     assert.equal(await button(page, '保存保护配置').isDisabled(), true)
     await page.setViewportSize({ width: 320, height: 880 })
+    // Allow ResizeObserver and the portalled selects to finish the change
+    // from the desktop grid before measuring the mobile editor.
+    await button(page, '打开导航').waitFor()
+    await page.evaluate(async () => {
+      await document.fonts.ready
+      await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))
+    })
     await noOverflow(page)
     await button(page, '取消').click()
     await button(page, '放弃并离开').click()

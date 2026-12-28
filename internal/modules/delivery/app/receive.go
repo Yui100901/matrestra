@@ -163,7 +163,7 @@ func (s *Service) Receive(ctx context.Context, in Push) api.HookReply {
 			return err
 		}
 		var err error
-		registry, err = s.registry(ctx, tx, h.Sources.Actor.Space)
+		registry, err = s.registry(ctx, tx, h.Sources.Actor.Space, h.Sources.Set.ProjectID)
 		if err != nil {
 			return err
 		}
