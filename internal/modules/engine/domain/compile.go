@@ -106,7 +106,7 @@ func (r *Registry) Compile(d api.GraphDraft) (api.GraphPlan, []api.GraphIssue) {
 	if len(c.issues) > 0 {
 		return api.GraphPlan{}, c.issues
 	}
-	c.inputs(order)
+	c.inputs(order, parallelArms(d))
 	if len(c.issues) > 0 {
 		return api.GraphPlan{}, c.issues
 	}
@@ -226,9 +226,9 @@ func (c *compiler) topology(d api.GraphDraft) []string {
 	return order
 }
 
-// A value can only be read where its producer dominates the reader. In
-// particular a shared tail must not assume which entry or branch was taken.
-func (c *compiler) inputs(order []string) {
+// A value can only be read where its producer must have completed.
+// Shared tails cannot assume which entry or conditional branch was taken.
+func (c *compiler) inputs(order []string, joins map[string][]parallelArm) {
 	available := map[string]map[string]bool{}
 	for _, id := range order {
 		n := c.nodes[id]
@@ -286,6 +286,9 @@ func (c *compiler) inputs(order []string) {
 			if !provided[p.Name] && p.Default == nil && (p.Required || n.Type == "engine.end") {
 				c.issue(id, "inputs."+p.Name, "请填写必填参数或绑定命名输出")
 			}
+		}
+		for _, arm := range joins[id] {
+			scope[arm.node] = true
 		}
 		scope[id] = true
 		available[id] = scope
