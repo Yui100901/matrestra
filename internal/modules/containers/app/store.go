@@ -13,6 +13,7 @@ import (
 )
 
 type operation struct {
+	BuildGrant        string                 `json:",omitempty"`
 	TransferSource    *binding               `json:",omitempty"`
 	TransferPlan      *api.ImageTransferPlan `json:",omitempty"`
 	Swap              *engine.RecreatePlan   `json:",omitempty"`

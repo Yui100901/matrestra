@@ -180,14 +180,19 @@ try {
     await text(notes, '未授予').first().waitFor()
     await noOverflow(admin)
     const directoryPath = '**/api/v1/iam/authorization'
-    const unavailable = route => route.fulfill({ status: 503, json: { code: 'unavailable' } })
+    // A delayed ready notification can trigger an extra directory read.
+    // Keep the outage in effect until the user actually presses Retry.
+    const unavailable = async route => await admin.evaluate(() => window.directoryRetry)
+      ? route.continue() : route.fulfill({ status: 503, json: { code: 'unavailable' } })
     await admin.route(directoryPath, unavailable)
     await recheck(admin)
     await text(admin, '权限目录读取失败，请重试后核对已授予权限。').waitFor()
     assert.equal(await text(admin, '此角色尚未授予权限。').count(), 0)
-    await admin.unroute(directoryPath, unavailable)
-    await button(admin, '重试').click()
+    const retry = button(admin, '重试')
+    await retry.evaluate(b => b.addEventListener('click', () => { window.directoryRetry = true }, { once: true }))
+    await retry.click()
     await text(notes, '已授予').waitFor()
+    await admin.unroute(directoryPath, unavailable)
     await admin.setViewportSize({ width: 320, height: 880 })
     await noOverflow(admin)
     await button(admin, '测试部署员').click()

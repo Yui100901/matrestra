@@ -10,9 +10,21 @@ import (
 // worker. The lab connector verifies the SSH target and the lease before
 // handing control to its in-memory Docker fixture.
 func TestContainerGraphComposePreset(t *testing.T) {
-	h := newContainerLab(t, "test")
-	h.executable(t, []byte("executable"))
-	build := containerNode(h.source, "build", literalInput("artifact", h.file.ID))
+	t.Run("executable", func(t *testing.T) {
+		h := newContainerLab(t, "test")
+		h.executable(t, []byte("executable"))
+		testComposeConsumers(t, h, containerNode(h.source, "build", literalInput("artifact", h.file.ID)))
+	})
+	t.Run("dockerfile", func(t *testing.T) {
+		h := newContainerLab(t, "test")
+		h.directoryArtifact(t, "FROM scratch\nCOPY data /data\n")
+		testComposeConsumers(t, h, dockerfileNode(h, "Custom"))
+	})
+}
+
+func testComposeConsumers(t *testing.T, h *containerLab, build api.GraphNode) {
+	t.Helper()
+	build.ID = "image"
 	deploy := func(id, name string, target api.ContainerTarget) api.GraphNode {
 		n := containerNode(target, "deploy", api.GraphInput{Name: "image", From: build.ID, Port: "image"}, literalInput("name", name))
 		n.ID = id

@@ -60,12 +60,12 @@ export function ProjectChainsInputs({ client, projectId, port, value, change, bu
   const locked = (id: string) => { latest.current(id); move(0); find(''); history.reload(); pinned.reload() }
   const disabled = busy || action.busy
   return <>
-    <Select aria-label={'选择' + (repo ? '仓库提交' : directory ? '历史工作目录' : '部署产物') + ' ' + port.name}
+    <Select aria-label={'选择' + (repo ? '仓库提交' : directory ? port.name === 'workspace' ? '历史工作目录' : '目录产物' : '部署产物') + ' ' + port.name}
       showSearch={{ optionFilterProp: 'label', onSearch: find }} onOpenChange={open => { if (!open) find('') }}
       placeholder={repo ? '选择已锁定提交或拉取当前版本' : '按名称、平台、提交搜索，或粘贴完整产物编号'}
       loading={!(repo ? checkout ? history.data : source.data : artifacts.data) && !error}
       value={value} options={options ?? []} allowClear onChange={change} disabled={disabled} />
-    <span className={s.muted}>{repo ? '仅列出本人在当前仓库和授权下可用的提交。' : directory ? '目录内的文件会还原到独立工作区，构建脚本从这里开始执行。' : executable && '仅显示可执行文件。'}搜索当前批次，输入完整编号可跨批次查找。</span>
+    <span className={s.muted}>{repo ? '仅列出本人在当前仓库和授权下可用的提交。' : directory ? port.name === 'workspace' ? '目录内的文件会还原到独立工作区，构建脚本从这里开始执行。' : '仅显示目录产物。' : executable && '仅显示可执行文件。'}搜索当前批次，输入完整编号可跨批次查找。</span>
     {onlyRepository && !search && !offset && !history.data?.more && locks.length === 1 && selection && found &&
       <span className={s.note}>当前仅有一个可用提交，已选中。请核对下方版本，也可拉取新提交。</span>}
     {onlyRepository && checkout && !search && !offset && history.data && !locks.length && !value &&
@@ -73,7 +73,8 @@ export function ProjectChainsInputs({ client, projectId, port, value, change, bu
     {selection?.pins.map(v => <span key={v.alias} className={s.code}>{v.alias} · {v.ref} · {v.commit}</span>)}
     {pinned.data && !selection && <Alert type="warning" title="该锁定版本已失效或不属于当前操作人，请重新选择。" />}
     {selected && <ArtifactSummary artifact={selected} />}
-    {selected && directory && selected.product.kind !== 'directory' && <Alert type="warning" title="工作目录只能选择目录产物。" />}
+    {selected && directory && selected.product.kind !== 'directory' &&
+      <Alert type="warning" title="请改选目录产物。" />}
     {selected && executable && (!selected.executable || selected.product.kind !== 'file') &&
       <Alert type="warning" title="该产物无法构建镜像，请改选可执行文件。" />}
     {remote.data && !selected && <Alert type="warning" title="指定产物不存在或已清理，请重新选择。" />}

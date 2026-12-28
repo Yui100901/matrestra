@@ -246,6 +246,7 @@ services:
 | 步骤 | 其他输入 | 输出 |
 | --- | --- | --- |
 | `containers.build` | `artifact`，同项目同平台的单个可执行文件原件，流式生成构建上下文 | `image`，本机镜像摘要 |
+| `containers.dockerfile` | `artifact`，同项目同平台的目录原件，`context` 为其子目录或 `.`，`dockerfile` 为相对上下文的文件路径 | `image`，指定引擎上已核验的镜像摘要 |
 | `containers.push` | `image` 和发布标签 `tag` | `manifest`，上传后核实的清单摘要 |
 | `containers.pull` | `manifest`，完整的 `sha256:` 摘要 | `image` |
 | `containers.export` | `image` | `package`，已加密的项目镜像导出记录 |
@@ -254,9 +255,21 @@ services:
 
 在[执行图](graph-compiler.md)中可把构建的 `image` 绑定到推送步骤，再把 `manifest` 绑定到拉取步骤，最后用拉取的 `image` 部署。无私库时使用导出和导入传递镜像。导出的镜像包不含卷，应用包另从清单生成。
 
-- 构建使用固定 `FROM scratch` 配方，原件须为可独立运行的 Linux 程序。入口 `/app`，每两秒执行 `/app health`，单次超时一秒，重试三次。构建过程中不执行项目命令。测试部署使用只读根目录、无外部网络、无挂载的健康检查配置。
+- `containers.build` 使用固定 `FROM scratch` 配方，原件须为可独立运行的 Linux 程序。入口 `/app`，每两秒执行 `/app health`，单次超时一秒，重试三次。构建过程中不执行项目命令。测试部署使用只读根目录、无外部网络、无挂载的健康检查配置。
 - 本机摘要随存储后端可能为配置摘要或清单摘要。平台同时校验两者及层的原始与解压后摘要。只处理单平台 OCI 或 Docker schema 2，支持普通和 gzip 层，最多 128 层。拒绝多平台索引。导入不修改同名标签。
 - 执行图的镜像构建、导出导入和私库推拉按流传递内容。清单、配置和控制响应仍需符合协议约束。按项目规模给构建机、主服务临时盘和数据盘、目标 Docker 引擎和私库预留空间。主服务暂存加密层，逐层复算传输摘要与解压后摘要，重新组装无标签归档。导入包在调用引擎前完成校验。传输中断后先核对目标机镜像及任务状态，再决定是否重试。
+
+### 用目录产物构建 Dockerfile 镜像
+
+在项目的“新建执行链”中选“构建镜像”或“已有产物构建镜像”，将“镜像构建方式”切换到“目录产物 · Dockerfile”。前者从 Shell 构建步骤选目录输出，后者可指定已核验的目录原件或在启动时选择。设置上下文目录和文件路径，并选定当前项目已授权的 Docker 服务器。产物登记本身不会执行构建。
+
+例如目录原件内有 `release/ci/Containerfile` 和 `release/bin/app`，填写上下文 `release` 与文件路径 `ci/Containerfile`，文件中可用 `COPY bin/app /app`。路径使用正斜杠，禁止绝对路径、上级路径和链接。建议在前置步骤生成只包含构建必需内容的目录，先移除凭据和私密配置。上下文内的 `.dockerignore` 会生效。同目录有 `ci/Containerfile.dockerignore` 时优先使用这份规则。目录和文件摘要均须通过复验。发送前按流加密暂存过滤后的上下文，预留相应的临时磁盘空间。
+
+Dockerfile 是由项目提供的可执行构建指令，仅使用可信原件。除现有镜像、原件、自动化与服务器权限外，还需要项目的 `delivery.build` 权限。管理端只通过 SSH 连接选定引擎的套接字。引擎使用经典构建器，`RUN` 不联网，不自动传入项目变量、构建参数或私库凭据。预先准备依赖并确保基础镜像在引擎可用。需要固定基础镜像时，在 `FROM` 中使用不可变摘要。镜像推送和部署在后续节点单独配置。
+
+从运行详情打开“Dockerfile 构建日志”可核对目录原件、相对路径、文件摘要、上下文摘要和最近 100 条阶段记录。保留指令名称和固定诊断，省略指令参数与命令输出。读取时重新核对原引擎和当前授权。引擎明确报错后可根据日志修复。提交后若未取得可信回执，请先在原引擎核对实际状态，平台不会自动重建。
+
+隔离验收随 `.github/workflows/containers.yml` 的 `capture` 作业运行。在专用、可丢弃的 Linux CI 环境由非 root 测试账户使用 `MATRESTRA_TEST_DOCKER=isolated go test -count=1 -race -run '^TestContainerDockerfileIsolated$' ./internal/modules/containers/acceptance`。夹具通过受限 SSH 使用测试引擎，只构建随机内容的 `FROM scratch` 与 `COPY`。普通本地桌面验证在 web 目录构建 containers 包后执行 `node tests/engine-dockerfile.mjs`，不需要 Docker 引擎。
 
 ## 停写与卷备份
 

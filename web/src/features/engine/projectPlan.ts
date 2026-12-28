@@ -58,8 +58,9 @@ export function resourceSelections(nodes: GraphNode[], entry: GraphNode, inputs:
     const item: ResourceSelection = selected.get(key) ?? { kind, id, labels: [], executable: false, platforms: [] }
     if (!item.labels.includes(label)) item.labels.push(label)
     if (kind === 'artifact' && node?.type === 'delivery.shell') item.directory = true
-    if (node?.type === 'containers.build') {
-      item.executable = true
+    if (node?.type === 'containers.build' || node?.type === 'containers.dockerfile') {
+      if (node.type === 'containers.dockerfile') item.directory = true
+      else item.executable = true
       const platform = origin(node, 'platform')?.value
       if (platform && !item.platforms.includes(platform)) item.platforms.push(platform)
     }
@@ -68,7 +69,7 @@ export function resourceSelections(nodes: GraphNode[], entry: GraphNode, inputs:
   for (const p of entry.parameters ?? []) add(p.kind, value(p.name), p.label || p.name)
   for (const node of nodes) {
     const kind = node.type === 'delivery.shell' ? 'repository' : 'artifact'
-    if (!['delivery.shell', 'delivery.deploy', 'containers.build'].includes(node.type)) continue
+    if (!['delivery.shell', 'delivery.deploy', 'containers.build', 'containers.dockerfile'].includes(node.type)) continue
     if (node.type === 'delivery.shell') {
       const source = origin(node, 'workspace')
       if (source) add('artifact', source.from === entry.id && source.port ? value(source.port) : source.value, node.label || node.id, node)

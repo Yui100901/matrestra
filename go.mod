@@ -9,6 +9,7 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.9
 	github.com/go-oauth2/oauth2/v4 v4.6.1
 	github.com/gofrs/flock v0.13.2
+	github.com/moby/patternmatcher v0.6.0
 	github.com/mochi-mqtt/server/v2 v2.7.9
 	github.com/pquerna/otp v1.5.0
 	github.com/pressly/goose/v3 v3.30.2

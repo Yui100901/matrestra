@@ -24,6 +24,7 @@ const KeyPurpose = "containers/packages/aes-256-gcm"
 type Delivery interface {
 	VerifiedTarget(context.Context, *sql.Tx, access.Subject, string, string, int64, api.GraphRef) (api.DeployTarget, remote.Target, error)
 	VerifiedExecutable(context.Context, *sql.Tx, access.Subject, api.ArtifactRef) (api.Artifact, func(context.Context, io.Writer) error, error)
+	VerifiedBuildDirectory(context.Context, *sql.Tx, access.Subject, api.ArtifactRef) (api.Artifact, domain.BuildDirectory, error)
 	Targets(context.Context, api.ProjectRef) (api.TargetPage, error)
 }
 
@@ -33,6 +34,7 @@ type Vault interface {
 }
 
 type Graph interface {
+	CheckProjectScope(context.Context, *sql.Tx, string, string, string) error
 	GuardTask(context.Context, *sql.Tx, contract.Task) error
 	GuardArtifact(context.Context, *sql.Tx, contract.Task, string) error
 }

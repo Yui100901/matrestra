@@ -54,13 +54,13 @@ export async function verifySelections(client: Client, projectId: string, items:
       .items.find(v => v.id === id && v.projectId === projectId) : undefined
     let issue = ''
     if (kind === 'artifact' && !artifact) issue = '产物不可见或已清理，请返回重新选择。'
-    else if (artifact && directory && artifact.product.kind !== 'directory') issue = '工作目录需要选择目录产物。'
+    else if (artifact && directory && artifact.product.kind !== 'directory') issue = '需要目录产物。'
     else if (artifact && executable && (!artifact.executable || artifact.product.kind !== 'file')) issue = '构建镜像需要可执行文件。'
     else if (artifact && platforms.some(p => p !== artifact.platform)) issue = '产物与镜像构建服务器平台不符，请选择 ' + platforms.join('、') + ' 的产物。'
     else if (kind === 'repository' && !lock) issue = '仓库版本已变化或不属于当前操作人，请重新锁定提交。'
     if (issue) blocked = true
     rows.push(<div className={s.note} key={kind + '/' + id}>
-      <strong>{directory ? '历史工作目录' : kind === 'artifact' ? '历史产物' : '锁定提交'} · {labels.join('、')}</strong>
+      <strong>{directory ? platforms.length ? '历史目录产物' : '历史工作目录' : kind === 'artifact' ? '历史产物' : '锁定提交'} · {labels.join('、')}</strong>
       {artifact && <ArtifactSummary artifact={artifact} />}
       {lock?.pins.map(p => <div key={p.alias} className={s.code}>{p.alias} · {p.ref} · {p.commit}</div>)}
       {issue && <Alert type="error" title={issue} />}
