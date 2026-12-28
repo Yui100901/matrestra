@@ -70,6 +70,15 @@ func mountActions(ctx context.Context, r chi.Router, rt access.Runtime, init sta
 			return []api.ModuleCheck{configured("gateways", count), {Code: "gateway_mtls", Ready: valid}}
 		}
 	}
+	if init.spaceChecks != nil {
+		init.spaceChecks["actions"] = func(ctx context.Context, tx *sql.Tx, space string) ([]api.ModuleCheck, error) {
+			count, valid, err := s.GatewayReadiness(ctx, tx, space)
+			if err != nil {
+				return nil, err
+			}
+			return []api.ModuleCheck{configured("gateways", count), {Code: "gateway_mtls", Ready: valid}}, nil
+		}
+	}
 	s.Register(init.worker)
 	actionshttp.Mount(r, s)
 	return nil

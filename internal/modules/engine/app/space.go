@@ -14,7 +14,7 @@ import (
 // remains unresolved until an authentic receipt arrives. Neither cancellation
 // nor settlement here is allowed to activate an edge, retry or upstream rule.
 func DrainSpace(ctx context.Context, tx *sql.Tx, space string, now int64) error {
-	rows, err := tx.QueryContext(ctx, "SELECT id FROM engine_runs WHERE space_id=? AND status='running'", space)
+	rows, err := tx.QueryContext(ctx, "SELECT id FROM engine_runs WHERE space_id=? AND status IN ('running','review')", space)
 	if err != nil {
 		return err
 	}
@@ -55,6 +55,11 @@ func DrainSpace(ctx context.Context, tx *sql.Tx, space string, now int64) error 
 		}
 		if err := saveStopped(ctx, tx, &x, now); err != nil {
 			return err
+		}
+		if x.Status == "review" {
+			if err := requestRunChecks(ctx, tx, &x); err != nil {
+				return err
+			}
 		}
 	}
 	_, err = tx.ExecContext(ctx, "DELETE FROM engine_dispatch WHERE space_id=?", space)
@@ -106,7 +111,13 @@ func (s *Service) stoppedResult(ctx context.Context, tx *sql.Tx, j work.Job, x *
 	if res.Status == "review" {
 		outcome = "unknown"
 	}
-	return s.Bus.Audit(ctx, tx, j.Trace, "engine.receipt."+res.Status, outcome)
+	if err := s.Bus.Audit(ctx, tx, j.Trace, "engine.receipt."+res.Status, outcome); err != nil {
+		return err
+	}
+	if res.Status == "review" {
+		return work.ErrUnconfirmed
+	}
+	return nil
 }
 
 func ResumeSpace(ctx context.Context, tx *sql.Tx, space string, now int64) error {

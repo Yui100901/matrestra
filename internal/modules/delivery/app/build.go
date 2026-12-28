@@ -23,12 +23,13 @@ import (
 )
 
 type build struct {
-	Environment environment
-	Definition  api.BuildProfile
-	Target      remote.Target
-	Sources     bundle
-	Credential  string
-	Secret      api.VaultUse
+	WorkspaceRoot string
+	Environment   environment
+	Definition    api.BuildProfile
+	Target        remote.Target
+	Sources       bundle
+	Credential    string
+	Secret        api.VaultUse
 }
 
 func argument(t contract.Task, name string) string {
@@ -69,6 +70,11 @@ func (s *Service) prepareBuild(ctx context.Context, tx *sql.Tx, t contract.Task)
 	if _, err := s.authorize(ctx, tx, t.Actor, p.Definition.ProjectID, "delivery.build"); err != nil {
 		return b, err
 	}
+	defaults, err := runtimeSettings(ctx, tx, t.Actor.Space, p.Definition.ProjectID)
+	if err != nil {
+		return b, err
+	}
+	b.WorkspaceRoot = defaults.Effective.WorkspaceRoot
 	b.Target, err = s.builder(ctx, tx, t.Actor, p.Definition.Machine)
 	if err != nil {
 		return b, err
@@ -76,7 +82,7 @@ func (s *Service) prepareBuild(ctx context.Context, tx *sql.Tx, t contract.Task)
 	if b.Target.Binding != p.Binding {
 		return b, access.ErrConflict
 	}
-	b.Environment, err = s.environment(ctx, tx, t.Actor, p.Definition.Machine)
+	b.Environment, err = s.environment(ctx, tx, t.Actor, p.Definition.Machine, pinnedVariables(t.Ports)...)
 	if err != nil {
 		return b, err
 	}
@@ -148,6 +154,8 @@ func capture(r *api.BuildResult, reply runner.Reply, private bool) {
 			r.Log = "交付执行器启动或校验失败。请检查非 root 账号、基础命令和临时目录执行权限，未执行构建脚本。"
 		case "seal_unavailable":
 			r.Log = "构建机无法封存输入。请检查 Linux memfd、文件封存权限和 /proc，未执行构建脚本。"
+		case "workspace_unavailable":
+			r.Log = "无法创建独立构建目录。请检查项目执行设置、SSH 用户的写入权限和目录是否包含符号链接，未执行构建脚本。"
 		case "source_full":
 			r.Log = "构建机临时盘空间或配额不足。清理空间后可重试，未执行构建脚本。"
 		case "source_io":
@@ -198,7 +206,7 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 		if err != nil {
 			return err
 		}
-		if live.Target != b.Target || live.Secret != b.Secret || live.Sources.Meta.Digest != b.Sources.Meta.Digest || live.Environment.stamp != b.Environment.stamp {
+		if live.WorkspaceRoot != b.WorkspaceRoot || live.Target != b.Target || live.Secret != b.Secret || live.Sources.Meta.Digest != b.Sources.Meta.Digest || live.Environment.stamp != b.Environment.stamp {
 			return access.ErrConflict
 		}
 		return nil
@@ -235,6 +243,7 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 				source = rc
 			}
 			request := runner.New(t, p, b.Sources.Meta, source)
+			request.WorkspaceRoot = b.WorkspaceRoot
 			request.Variables = b.Environment.values
 			request.Secret = secret
 			var err error

@@ -62,6 +62,7 @@ type Connect func(context.Context, access.Subject, remote.Target, Policy, Guard,
 
 type Service struct {
 	CheckLogSource     func(context.Context, api.ContainerLogQuery) (api.ContainerLogCheck, error)
+	CheckLocation      func(context.Context, *sql.Tx, access.Subject, api.RuntimeLocation, string, string) error
 	ArchiveDestination ArchiveDestination
 	ArchiveSend        ArchiveSend
 	Freeze             func(context.Context, *sql.Tx, access.Subject, string) (remote.Target, error)

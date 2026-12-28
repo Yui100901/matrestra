@@ -33,7 +33,7 @@ func suspendExternalJobs(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-var Bundle = module.Bundle{Manifest: manifest, Migrations: files, Page: page,
+var Bundle = module.Bundle{Space: &spaceHooks, Manifest: manifest, Migrations: files, Page: page,
 	OnDisable: suspendExternalJobs, BeforeResume: suspendExternalJobs,
 	Objects: &module.ObjectProvider{ScopeOnly: true, Read: "delivery.read", Source: "projects"},
 }

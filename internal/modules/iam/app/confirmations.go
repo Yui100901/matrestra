@@ -40,11 +40,28 @@ func (s *Service) Run(ctx context.Context, action, permission string, do access.
 	}, s.bus.DB.Write)
 }
 
+type localReadKey struct{}
+type localReadScope struct {
+	service *Service
+	tx      *sql.Tx
+	space   string
+}
+
 // LocalRead has no writer connection and cannot grant a subsequent dispatch.
 func (s *Service) LocalRead(ctx context.Context, action, permission string, do access.Command) error {
 	return s.view(ctx, action, permission, func(ctx context.Context, tx *sql.Tx, a identity) error {
-		return do(ctx, tx, a.subject())
+		read := localReadScope{s, tx, a.space.ID}
+		return do(context.WithValue(ctx, localReadKey{}, read), tx, a.subject())
 	})
+}
+
+// Looking up a stored record's owner in a local reader still requires live
+// grants. The exemption never follows the caller to a writer or another space.
+func (s *Service) requireDispatchSpace(ctx context.Context, tx *sql.Tx, space string) error {
+	if read, ok := ctx.Value(localReadKey{}).(localReadScope); ok && read == (localReadScope{s, tx, space}) {
+		return nil
+	}
+	return s.bus.RequireSpace(ctx, tx, space)
 }
 
 // The owning service resolves concrete object scope. Only ordinary resource
@@ -76,7 +93,7 @@ func (s *Service) Recheck(ctx context.Context, tx *sql.Tx, record access.Subject
 // Background has no browser session. The actor comes from the job's durable
 // record, never from an HTTP request or a saved permission result.
 func (s *Service) Background(ctx context.Context, tx *sql.Tx, record access.Subject, point string, target api.Scope) error {
-	if err := s.bus.RequireSpace(ctx, tx, record.Space); err != nil {
+	if err := s.requireDispatchSpace(ctx, tx, record.Space); err != nil {
 		return err
 	}
 	allow, err := s.recorded(ctx, tx, record, "", point)
@@ -92,7 +109,7 @@ func (s *Service) Background(ctx context.Context, tx *sql.Tx, record access.Subj
 // BackgroundSpace accepts only space permissions for a live, recorded member.
 // An empty object filter here never grants an object permission.
 func (s *Service) BackgroundSpace(ctx context.Context, tx *sql.Tx, record access.Subject, permission string) error {
-	if err := s.bus.RequireSpace(ctx, tx, record.Space); err != nil {
+	if err := s.requireDispatchSpace(ctx, tx, record.Space); err != nil {
 		return err
 	}
 	p := s.catalog.byID[permission]

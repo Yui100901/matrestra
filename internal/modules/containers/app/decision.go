@@ -35,6 +35,9 @@ func (d transition) requiresProof() bool {
 // Current grant sources, the exact machine and the policy
 // snapshot must survive until the last remote effect.
 func (s *Service) authorized(ctx context.Context, tx *sql.Tx, o operation) (Policy, error) {
+	if err := s.checkLocation(ctx, tx, o); err != nil {
+		return Policy{}, err
+	}
 	if o.ExpiresAt <= s.Bus.Now().UnixMilli() {
 		return Policy{}, access.ErrConflict
 	}

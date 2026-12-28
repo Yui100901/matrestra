@@ -32,6 +32,13 @@ func (s *Service) Register(w *work.Worker) {
 }
 
 func (s *Service) outcome(ctx context.Context, tx *sql.Tx, v item, state, reason string, next int64) error {
+	if state == "queued" {
+		if err := s.Bus.RequireSpace(ctx, tx, v.Space); errors.Is(err, work.ErrUnavailable) {
+			state, reason, next = "cancelled", "suspended", 0
+		} else if err != nil {
+			return err
+		}
+	}
 	res, err := tx.ExecContext(ctx, `UPDATE notification_mail SET state=?,reason=?,updated_at=?,next_at=?
  WHERE space_id=? AND id=? AND state='sending' AND attempts=?`, state, reason, s.Bus.Now().UnixMilli(), next, v.Space, v.ID, v.Attempts)
 	if err != nil {

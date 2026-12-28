@@ -132,7 +132,7 @@ func visible(allow access.Filter, d api.OpsDefinition) bool {
 }
 func (s *Service) List(ctx context.Context) (api.OpsPage, error) {
 	out := api.OpsPage{Plans: []api.OpsPlan{}, Runs: []api.OpsSummary{}, Ticks: []api.OpsTick{}, Commands: s.Commands, Lifecycle: s.Lifecycle}
-	err := s.Run(ctx, "ops.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "ops.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		allow, err := s.ScopeFilter(ctx, tx, "ops.read")
 		if err != nil {
 			return err
@@ -246,7 +246,7 @@ func (s *Service) List(ctx context.Context) (api.OpsPage, error) {
 }
 func (s *Service) Detail(ctx context.Context, in api.OpsRef) (api.OpsDetail, error) {
 	out := api.OpsDetail{History: []api.OpsResult{}}
-	err := s.Run(ctx, "ops.detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "ops.detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		r, err := load(ctx, tx, a.Space, in.ID)
 		if err != nil {
 			return err

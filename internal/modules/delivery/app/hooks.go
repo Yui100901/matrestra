@@ -163,7 +163,7 @@ func (s *Service) hookChange(ctx context.Context, tx *sql.Tx, a access.Subject, 
 	}
 	switch v.Method {
 	case "hook":
-		registry, err := s.registry(ctx, tx, a.Space)
+		registry, err := s.registry(ctx, tx, a.Space, v.ProjectID)
 		if err != nil {
 			return u, err
 		}

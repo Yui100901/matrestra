@@ -9,7 +9,7 @@ import s from './spaceLifecycle.module.css'
 
 const states: Record<string, string> = { active: '正常运行', draining: '已停写，排空中', archived: '已归档' }
 const actions = {
-  pause: { label: '暂停写入', notice: '已暂停写入', effect: '停止接收业务写入、定时调度和新派发，关闭日志订阅，撤销未使用的审批。已发出的操作仍可回报结果。' },
+  pause: { label: '暂停写入', notice: '已暂停写入', effect: '停止接收业务写入、定时调度和新派发，关闭日志订阅，撤销未使用的审批。控制应用的令牌和授权码将失效。已发出的操作仍可回报结果。' },
   archive: { label: '归档空间', notice: '空间已归档', effect: '归档后保留数据和审计记录。该空间继续停写，管理员可以从其他空间恢复。' },
   resume: { label: '恢复写入', notice: '已恢复写入', effect: '重新核验权限和计划，只执行后续周期。停写期间错过的指令不会补发，设备需要重新连接。' },
 }

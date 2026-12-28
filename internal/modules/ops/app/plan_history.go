@@ -77,7 +77,7 @@ const planPageSize = 20
 
 func (s *Service) PlanRuns(ctx context.Context, in api.OpsPlanQuery) (api.OpsPlanPage, error) {
 	out := api.OpsPlanPage{Items: []api.OpsSummary{}}
-	err := s.Run(ctx, "ops.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "ops.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if !domain.ID.MatchString(in.Plan.ID) || in.Plan.Revision < 1 || in.Before < 0 || (in.Before == 0) != (in.ID == "") || in.ID != "" && !domain.ID.MatchString(in.ID) {
 			return access.ErrInvalid
 		}

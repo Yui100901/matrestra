@@ -192,7 +192,7 @@ func (s *Service) ApplyBuild(ctx context.Context, in api.BuildApply) (api.BuildP
 
 func (s *Service) Builds(ctx context.Context, in api.ProjectRef) (api.BuildPage, error) {
 	out := api.BuildPage{Profiles: []api.BuildProfile{}, Recent: []api.BuildResult{}}
-	err := s.Run(ctx, "delivery.builds", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "delivery.builds", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if _, err := s.authorize(ctx, tx, a, in.ID, ""); err != nil {
 			return err
 		}

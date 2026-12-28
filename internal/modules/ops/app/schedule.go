@@ -12,7 +12,7 @@ import (
 )
 
 func (s *Service) SchedulePreview(ctx context.Context, in api.OpsTiming) (api.OpsOccurrences, error) {
-	err := s.Run(ctx, "ops.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "ops.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		_, err := s.ScopeFilter(ctx, tx, "ops.schedule")
 		return err
 	})

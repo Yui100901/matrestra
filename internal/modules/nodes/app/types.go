@@ -61,7 +61,7 @@ func TypeVersion(ctx context.Context, tx *sql.Tx, space string, ref api.TypeRef)
 
 func (s *Service) Types(ctx context.Context) ([]api.NodeType, error) {
 	list := []api.NodeType{}
-	err := s.Run(ctx, "nodes.types", "nodes.types", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "nodes.types", "nodes.types", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		rows, err := tx.QueryContext(ctx, `SELECT t.id,t.kind,r.name,r.version,r.definition
  FROM node_types t JOIN node_releases r ON r.space_id=t.space_id AND r.type_id=t.id AND r.version=t.version
  WHERE t.space_id=? AND t.id<>? ORDER BY t.name,t.id`, a.Space, serverTypeID)

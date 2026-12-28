@@ -17,7 +17,7 @@ func (s *Service) Week(ctx context.Context, q api.WeekQuery) (api.ScheduleWeek, 
 		return api.ScheduleWeek{}, err
 	}
 	var items []api.Schedule
-	err = s.Run(ctx, "engine.week", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err = s.LocalRead(ctx, "engine.week", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		allow, err := s.ScopeFilter(ctx, tx, "engine.read")
 		if err != nil {
 			return err

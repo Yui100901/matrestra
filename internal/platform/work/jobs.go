@@ -25,6 +25,10 @@ var ErrLease = errors.New("lease expired or superseded")
 // before any external effect. A denial cannot be retried as a lost receipt.
 var ErrRejected = errors.New("local command rejected")
 
+// ErrUnconfirmed commits the provider's review record but leaves its exact
+// job awaiting an independent outcome check. It never schedules a retry.
+var ErrUnconfirmed = errors.New("external result requires verification")
+
 type Spec struct {
 	Module, Kind, Recovery string
 	Priority               int
@@ -255,6 +259,8 @@ func (b *Bus) Finish(ctx context.Context, j Job, apply Command) error {
 					return err
 				}
 				state, action, outcome = "failed", "job.reject", "denied"
+			} else if errors.Is(err, ErrUnconfirmed) {
+				state, action, outcome = "verify", "job.verify", "unknown"
 			} else if err != nil {
 				return err
 			}

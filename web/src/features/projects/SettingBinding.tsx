@@ -48,7 +48,7 @@ function Picker({ context: { client, account }, port, select }: Pick<SettingCont
   const value = data?.versions.find(v => v.version === current?.version)
   const latest = data?.versions[0]
   if (current && !value) return <span>固定版本已不可用。</span>
-  const origin = { projectId: value?.projectId ?? '', environment: value?.environment ?? '' }
+  const origin = { setId: value?.setId, projectId: value?.projectId ?? '', environment: value?.environment ?? '' }
   return <>
     {value && <div className={s.note} ref={summary} tabIndex={-1}>当前固定 {describe(value)}
       {latest && latest.version > value.version && <div>此配置已有 v{latest.version}，切换后请重新预览并发布执行图。</div>}
@@ -74,7 +74,8 @@ function Choices({ client, scope, label, kind, select }: {
   const { data, error, reload } = useQuery(client, 'projectSettings', scope)
   const [query, find] = useState('')
   if (!data) return <LoadState state={error ? 'error' : 'loading'} retry={reload} />
-  const options = data.values.filter(v => v.kind === kind && v.name.includes(query.trim().toLowerCase()))
+  if (data.set?.archived) return <div className={s.note}>此集合已归档，既有引用仍有效。请选择其他集合或恢复使用。</div>
+  const options = data.values.filter(v => v.kind === kind && v.name.toLowerCase().includes(query.trim().toLowerCase()))
   return <div>
     <p className={s.wrap}>{label} · 仅显示与参数同类型的可见配置</p>
     <Input aria-label="查找同类型配置" value={query} onChange={e => find(e.target.value)} allowClear placeholder="按名称查找" />

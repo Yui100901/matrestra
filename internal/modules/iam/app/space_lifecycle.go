@@ -22,9 +22,9 @@ func (s *Service) RegisterSpaceHooks(h module.SpaceHooks) {
 // responsible for verifying the original space, identity and operation.
 func spaceSettlement(action string) bool {
 	switch action {
-	case "actions.get", "actions.history", "actions.reconcile", "batches.get", "ai.control.reconcile", "logs.close",
+	case "actions.get", "actions.history", "actions.reconcile", "batches.get", "scenes.get", "ai.control.reconcile", "logs.close",
 		"services.result", "ssh.collect_result", "ssh.probe_result", "ssh.incident_result", "ssh.directory_result",
-		"containers.observed", "ssh.observed":
+		"containers.observed", "ssh.observed", "engine.abandon":
 		return true
 	}
 	return false

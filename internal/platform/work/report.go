@@ -83,9 +83,14 @@ func (b *Bus) Reconcile(ctx context.Context, item Pending, confirmed bool) error
 		}
 		switch item.Kind {
 		case "job":
-			var state string
-			err := tx.QueryRowContext(ctx, "SELECT space_id,target,cause,state FROM jobs WHERE id=?", item.ID).Scan(&t.Space, &t.Target, &t.Cause, &state)
+			var state, recovery string
+			err := tx.QueryRowContext(ctx, "SELECT space_id,target,cause,state,recovery FROM jobs WHERE id=?", item.ID).Scan(&t.Space, &t.Target, &t.Cause, &state, &recovery)
 			if err != nil || !(state == "review" || state == "verify" || inst.Frozen != 0 && (state == "queued" || state == "leased")) {
+				return ErrReview
+			}
+			// The owner explicitly retained an uncertain external result. A
+			// generic abandonment supplies no independent evidence of its fate.
+			if state == "verify" && recovery == Retry && !confirmed {
 				return ErrReview
 			}
 			result := "failed"
@@ -95,6 +100,13 @@ func (b *Bus) Reconcile(ctx context.Context, item Pending, confirmed bool) error
 			_, err = tx.ExecContext(ctx, "UPDATE jobs SET state=?,holder='',lease_until=0,generation=generation+1 WHERE id=?", result, item.ID)
 			if err != nil {
 				return err
+			}
+			if confirmed {
+				check := t
+				check.Target = item.ID
+				if err := b.Audit(ctx, tx, check, "reconcile.job.checked", "ok"); err != nil {
+					return err
+				}
 			}
 		case "request":
 			// A lost receipt can only be abandoned explicitly. Acknowledging a

@@ -5,6 +5,11 @@ import s from '../../patterns/Fields.module.css'
 
 export const target = ({ projectId, targetId, revision }: ContainerHost) => ({ projectId, targetId, revision })
 export const reference = (host: ContainerHost) => host.targetId + '@' + host.revision
+export function sameHost(a:ContainerHost, b:ContainerHost) {
+  return a.projectId===b.projectId && a.targetId===b.targetId && a.revision===b.revision &&
+    a.engine===b.engine && a.fingerprint===b.fingerprint && a.stage===b.stage && a.platform===b.platform &&
+    a.credentialVersion===b.credentialVersion && a.policyRevision===b.policyRevision
+}
 export const stage = (host: ContainerHost) => !host.projectId ? '独立服务器' : host.stage === 'production' ? '生产' : '测试'
 export const stamp = (time: number) => new Date(time).toLocaleString()
 export const active = (item: ContainerOperation) => ['queued', 'running', 'inspecting'].includes(item.state)

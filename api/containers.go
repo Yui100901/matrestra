@@ -216,6 +216,7 @@ type ContainerCreate struct {
 }
 
 type ContainerPreview struct {
+	Location       *RuntimeLocation `json:"location,omitempty"`
 	VolumeIdentity string           `json:"volumeIdentity,omitempty"`
 	BatchID        string           `json:"batchId,omitempty"`
 	Create         *ContainerCreate `json:"create,omitempty"`

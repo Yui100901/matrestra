@@ -10,8 +10,19 @@ import (
 	delivery "github.com/Yui100901/matrestra/internal/modules/delivery/app"
 	logs "github.com/Yui100901/matrestra/internal/modules/logs/app"
 	projects "github.com/Yui100901/matrestra/internal/modules/projects/contract"
+	sshapp "github.com/Yui100901/matrestra/internal/modules/ssh/app"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
+
+// SSH may mount before log providers. Resolve the optional adapter on use.
+func (p *featurePorts) bindUnitLocation(s *sshapp.Service) {
+	s.CheckLocation = func(ctx context.Context, tx *sql.Tx, a access.Subject, ref api.RuntimeLocation, kind, target string) error {
+		if p.logs == nil {
+			return access.ErrDenied
+		}
+		return p.logs.CheckLocation(ctx, tx, a, ref, kind, target)
+	}
+}
 
 // Pin a managed source to the exact deployment location. A subsequent edit
 // cannot silently move a reviewed collector to a different server.

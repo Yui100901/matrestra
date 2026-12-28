@@ -7,7 +7,7 @@ import type { Client } from '../../api/client'
 import type { ContainerHost, ContainerItem, ContainerPage } from '../../api/generated'
 import { LoadState, Panel } from '../../ui'
 import { useQuery } from '../../patterns/useQuery'
-import { Code, Hosts, HostFacts, reference, status, target } from './Common'
+import { Code, Hosts, HostFacts, sameHost, status, target } from './Common'
 import s from '../../patterns/Fields.module.css'
 import RuntimeList from './RuntimeList'
 import Resources from './Resources'
@@ -47,9 +47,7 @@ function Live({ client, host, hosts, capture, registry, control, review, direct,
   const [read, enable] = useState(direct)
   const info = useQuery(client, 'containerInventory', target(host), read)
   const v = info.data
-  const changed = v && (v.host.engine !== host.engine || reference(v.host) !== reference(host) ||
-    v.host.policyRevision !== host.policyRevision || v.host.credentialVersion !== host.credentialVersion ||
-    v.host.platform !== host.platform || v.host.stage !== host.stage || v.host.projectId !== host.projectId)
+  const changed = v && !sameHost(v.host,host)
   return <div className={s.stack}>
     <details><summary>连接与引擎详情 · {host.platform}</summary><HostFacts host={host} /></details>
     {registry && host.registry && <Registry client={client} host={host} />}

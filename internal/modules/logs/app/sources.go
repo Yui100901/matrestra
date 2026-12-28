@@ -162,7 +162,7 @@ func (s *Service) collectible(ctx context.Context, tx *sql.Tx, c Collection) err
 
 func (s *Service) List(ctx context.Context) (api.LogSources, error) {
 	out := api.LogSources{Items: []api.LogSummary{}, Kinds: []string{}}
-	err := s.Run(ctx, "logs.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "logs.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		allow, err := s.ScopeFilter(ctx, tx, "logs.read")
 		if err != nil {
 			return err
@@ -307,12 +307,22 @@ WHERE json_extract(CAST(source AS TEXT),'$.follow')=1 AND json_extract(CAST(sour
 			d.After.Identity = identity
 		}
 	}
-	var exists int
-	if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM log_sources WHERE space_id=? AND kind=? AND target=? AND selector=? AND id<>?", a.Space, v.Kind, v.Target, v.Selector, v.ID).Scan(&exists); err != nil {
-		return d, err
-	}
-	if exists > 0 {
+	// Seeing a service or run doesn't authorize a caller to discover who
+	// already collects it. Only report a collision with a visible source.
+	var existing string
+	err = tx.QueryRowContext(ctx, "SELECT id FROM log_sources WHERE space_id=? AND kind=? AND target=? AND selector=? AND id<>?", a.Space, v.Kind, v.Target, v.Selector, v.ID).Scan(&existing)
+	if err == nil {
+		c, err := get(ctx, tx, a.Space, existing)
+		if err != nil {
+			return d, err
+		}
+		if s.Demand(ctx, tx, "logs.read", contract.Scope(c.Source)) != nil || !s.visible(ctx, tx, p, a.Space, c.Source, false) {
+			return d, access.ErrDenied
+		}
 		return d, access.ErrConflict
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return d, err
 	}
 	return d, nil
 }

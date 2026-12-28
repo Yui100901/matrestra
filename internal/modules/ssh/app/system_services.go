@@ -66,6 +66,14 @@ func (s *Service) unitGuard(ctx context.Context, tx *sql.Tx, a access.Subject, p
 	if t != p.Host {
 		return access.ErrConflict
 	}
+	if ref := p.Command.Location; ref != nil {
+		if s.CheckLocation == nil || ref.Name != p.Command.Unit || t.Binding.NodeID != p.Command.NodeID {
+			return access.ErrDenied
+		}
+		if err := s.CheckLocation(ctx, tx, a, *ref, "journal", p.Command.NodeID); err != nil {
+			return err
+		}
+	}
 	scope := nodes.Scope(api.Node{ID: t.Binding.NodeID, Kind: "server"})
 	if err = s.Background(ctx, tx, a, "ssh.collect", scope); err != nil {
 		return err

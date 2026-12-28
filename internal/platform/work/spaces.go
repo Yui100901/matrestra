@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 
 	"github.com/Yui100901/matrestra/api"
 )
@@ -13,6 +14,10 @@ const (
 	SpaceDraining = "draining"
 	SpaceArchived = "archived"
 )
+
+// ErrSpaceStopped preserves the same non-dispatch semantics as a module
+// stop while distinguishing a deliberate space change for interactive users.
+var ErrSpaceStopped = fmt.Errorf("space stopped: %w", ErrUnavailable)
 
 // StoppedSpaces is internal to the administrator safety check. Do not expose
 // these IDs to callers with a grant to only one space.
@@ -62,7 +67,7 @@ func (b *Bus) RequireSpace(ctx context.Context, tx *sql.Tx, space string) error 
 		return err
 	}
 	if state != SpaceActive {
-		return ErrUnavailable
+		return ErrSpaceStopped
 	}
 	return nil
 }
@@ -84,7 +89,8 @@ func (b *Bus) SpaceWork(ctx context.Context, tx *sql.Tx, space string) (api.Spac
 // SetSpaceState runs after the owner has validated the administrator, revision,
 // review ticket and all module drains under the single writer. Mark leases as
 // stopped without erasing their original owner or invalidating a late result.
-// Every unclaimed intent must be reconciled explicitly, including after resume.
+// Drop retryable work that no worker has ever claimed. A previous attempt or
+// an external query/manual intent always requires explicit reconciliation.
 func (b *Bus) SetSpaceState(ctx context.Context, tx *sql.Tx, space, next string) error {
 	if err := b.running(ctx, tx); err != nil {
 		return err
@@ -96,7 +102,8 @@ func (b *Bus) SetSpaceState(ctx context.Context, tx *sql.Tx, space, next string)
 	switch {
 	case current == SpaceActive && next == SpaceDraining:
 		if _, err = tx.ExecContext(ctx, `UPDATE jobs SET stopped=1,
-   state=CASE WHEN state='leased' THEN state WHEN recovery='query' THEN 'verify' ELSE 'review' END
+   state=CASE WHEN state='leased' THEN state WHEN recovery='query' THEN 'verify'
+              WHEN recovery='retry' AND attempts=0 THEN 'failed' ELSE 'review' END
    WHERE space_id=? AND state IN ('queued','leased')`, space); err != nil {
 			return err
 		}

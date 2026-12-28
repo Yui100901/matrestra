@@ -14,7 +14,7 @@ import (
 // Tasks uses the immutable version name, not a possibly renamed draft.
 func (s *Service) Tasks(ctx context.Context, in api.GraphTaskQuery) (api.TaskPage, error) {
 	var out api.TaskPage
-	err := s.Run(ctx, "engine.tasks", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "engine.tasks", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		allow, err := s.ScopeFilter(ctx, tx, "engine.read")
 		if err != nil {
 			return err

@@ -29,7 +29,7 @@ type incidentCursor struct {
 
 func (s *Incidents) Changes(ctx context.Context, in api.ServiceIncidentQuery) (api.ServiceIncidentChanges, error) {
 	out := api.ServiceIncidentChanges{Items: []api.ServiceIncidentActivity{}}
-	err := s.Run(ctx, "services.incident_changes", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "services.incident_changes", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if !slices.Contains([]int{10, 30, 120, 1440}, in.Minutes) || len(in.Cursor) > 1024 {
 			return access.ErrInvalid
 		}

@@ -1,16 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Input, Select } from 'antd'
 import type { Client } from '../../api/client'
-import type { OpsPreview, Server } from '../../api/generated'
+import type { Server } from '../../api/generated'
 import { newRequestId } from '../../api/requestId'
 import { useQuery } from '../../patterns/useQuery'
 import { useRead } from '../../patterns/useRead'
 import { useAction } from '../../patterns/useAction'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
-import Sensitive from '../../patterns/Sensitive'
 import { Panel } from '../../ui'
 import { fresh } from './Definition'
-import Impact, { warning } from './Impact'
 import { Exclusions } from './GroupSource'
 import { validRelativePath } from './fileChanges'
 import s from '../../patterns/Fields.module.css'
@@ -27,7 +25,6 @@ export default function ServerConfigFiles({ client, server }: { client: Client; 
   const plans = useRead(client, 'opsList', files)
   const [path, change] = useState('')
   const [others, compare] = useState<string[]>([])
-  const [review, confirm] = useState<OpsPreview>()
   const nodes = [server.id, ...others]
   const check = useQuery(client, 'opsExpand', { snapshotId: '', nodes, kind: 'read', scheduled: false }, can('ops.file_read'))
   const { run, busy, error, clear } = useAction()
@@ -42,20 +39,17 @@ export default function ServerConfigFiles({ client, server }: { client: Client; 
   const choices = servers.data?.filter(v => v.kind === 'server' && !v.retired && v.id !== server.id)
   const groups = teams.data?.filter(g => g.servers && !g.retired && g.members.some(m => m.id === server.id))
   const checked = check.data?.targets.length === nodes.length && !check.data.excluded.length
-  async function submit(plan: OpsPreview, token?: string) {
-    const receipt = await client.call('opsApply', { id: plan.id, token })
-    if (!active.current || client.signal.aborted) return
-    confirm(undefined)
-    if (destination && receipt.runId) navigate(destination.href + '?' + new URLSearchParams({ run: receipt.runId }))
-  }
   const read = () => void run(async () => {
     const result = await client.call('opsPreview', { action: 'run', requestId: newRequestId(), run: { id: '', revision: 0 },
       node: '', evidence: '', outcome: '', definition: { ...fresh('read'), nodes, path,
         batches: [1, ...Array.from({ length: Math.ceil(others.length / 8) }, (_, i) => Math.min(8, others.length - i * 8))],
         name: '配置核对 · ' + path.slice(-36) } })
     if (!active.current || client.signal.aborted) return
-    if (result.requiresConfirmation || result.requiresProof) confirm(result)
-    else await submit(result)
+    if (result.action !== 'run' || result.definition.kind !== 'read' || result.requiresConfirmation || result.requiresProof) {
+      throw new Error('当前操作需要重新核对，请到运维页面查看。')
+    }
+    const receipt = await client.call('opsApply', { id: result.id })
+    if (active.current && !client.signal.aborted && receipt.runId) navigate(destination.href + '?' + new URLSearchParams({ run: receipt.runId }))
   })
   return <Panel title="配置文件" extra={can('ops.configure') && <PageLink to="ops" params={{ settings: server.id }} label="设置文件根目录" />}>
     <div className={s.stack} inert={busy}>
@@ -105,11 +99,5 @@ export default function ServerConfigFiles({ client, server }: { client: Client; 
         </div>)}
       </details>}
     </div>
-    {review && <Sensitive client={client} title="核对配置文件读取" danger={warning(review)}
-      {...(review.requiresProof ? { verify: proof => client.call('opsReview', { proof, id: review.id }) } :
-        { acknowledge: () => client.call('opsReview', { id: review.id }) })}
-      submit={token => submit(review, token)} close={() => confirm(undefined)}>
-      <Impact review={review} actor={account.data?.member.displayName || ''} />
-    </Sensitive>}
   </Panel>
 }

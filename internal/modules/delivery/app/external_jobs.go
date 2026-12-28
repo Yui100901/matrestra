@@ -153,7 +153,7 @@ func (s *Service) externalJob(ctx context.Context, tx *sql.Tx, a access.Subject,
 
 func (s *Service) ExternalJobs(ctx context.Context, in api.ExternalJobScope) (api.ExternalJobPage, error) {
 	out := api.ExternalJobPage{Items: []api.ExternalJob{}, Notices: []api.ExternalJobNotice{}}
-	err := s.Run(ctx, "delivery.external.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "delivery.external.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if err := s.externalAccess(ctx, tx, a, in, false); err != nil {
 			return err
 		}
@@ -203,7 +203,7 @@ func (s *Service) ExternalJobs(ctx context.Context, in api.ExternalJobScope) (ap
 
 func (s *Service) ExternalJobHistory(ctx context.Context, ref api.ExternalJobRef) (api.ExternalJobHistory, error) {
 	out := api.ExternalJobHistory{Cycles: []api.ExternalJobCycle{}, Receipts: []api.ExternalJobReceipt{}}
-	err := s.Run(ctx, "delivery.external.history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "delivery.external.history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if _, err := s.externalJob(ctx, tx, a, ref, false); err != nil {
 			return err
 		}

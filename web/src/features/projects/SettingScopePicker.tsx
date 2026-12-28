@@ -13,8 +13,8 @@ type Props = Pick<Context, 'client' | 'account'> & {
   children: (scope: SettingScope, label: string) => ReactNode
 }
 
-export const layer = (v: SettingScope) => v.environment ? '环境' : v.projectId ? '项目' : '空间'
-export const sameScope = (a: SettingScope, b: SettingScope) => a.projectId === b.projectId && a.environment === b.environment
+export const layer = (v: SettingScope) => v.setId ? '变量集合' : v.environment ? '环境' : v.projectId ? '项目' : '空间'
+export const sameScope = (a: SettingScope, b: SettingScope) => a.projectId === b.projectId && a.environment === b.environment && a.setId === b.setId
 
 export default function SettingScopePicker({ client, account, route, children }: Props) {
   const defaults = account.permissions.includes('projects.defaults')
@@ -29,12 +29,14 @@ export default function SettingScopePicker({ client, account, route, children }:
   const allowed = (id: string) => grants.data?.objects.some(v => v.module === 'projects' && v.id === id && v.actions.includes('projects.settings'))
   const detail = useQuery(client, 'projectDetail', { id: selected }, !!selected && !!allowed(selected))
   const options = (list.data?.items ?? []).filter(p => allowed(p.id)).map(p => ({ value: p.id, label: p.name }))
+  const collections = useQuery(client, 'variableSets', { id: selected }, !!selected && !!allowed(selected))
+  const set = collections.data?.items.find(v => v.id === scope.setId)
   const project = detail.data?.project
   if (project && !options.some(v => v.value === project.id)) options.unshift({ value: project.id, label: project.name })
   if (defaults) options.unshift({ value: '', label: '空间默认' })
-  const name = detail.data?.environments.find(v => v.id === env)?.name
-  const missing = selected ? !projects || (grants.data && !allowed(selected)) || (project && env && !name) : !!env
-  const ready = selected ? !!project && (!env || !!name) : defaults && !env
+  const name = scope.setId ? set && '集合 · ' + set.name : detail.data?.environments.find(v => v.id === env)?.name
+  const missing = selected ? !projects || (grants.data && !allowed(selected)) || (project && env && !name) || !!(scope.setId && collections.data && !set) : !!env || !!scope.setId
+  const ready = selected ? !!project && (!(env || scope.setId) || !!name) : defaults && !env && !scope.setId
   useProjectAddress(route?.syncAddress ? selected : undefined, ready ? project : undefined,
     !!missing || !!detail.error || !!grants.error)
   const label = project ? project.name + (name ? ' / ' + name : ' / 项目默认') : '空间默认'
@@ -47,9 +49,12 @@ export default function SettingScopePicker({ client, account, route, children }:
           onChange={projectId => change({ projectId, environment: '' })} />
       </div>
       {project && <div className={s.field}>选择环境
-        <Select aria-label="配置环境" value={missing ? undefined : env} onChange={environment => change({ projectId: selected, environment })}
+        <Select aria-label="配置环境" value={missing ? undefined : scope.setId ? 'set:' + scope.setId : env} onChange={key => change(
+            key.startsWith('set:') ? { projectId: selected, environment: '', setId: key.slice(4) } : { projectId: selected, environment: key })}
           options={[{ value: '', label: '项目默认' },
-          ...detail.data!.environments.map(v => ({ value: v.id, label: v.name }))]} />
+          ...detail.data!.environments.map(v => ({ value: v.id, label: v.name })),
+          ...(collections.data?.items ?? []).filter(v => !v.archived || v.id === scope.setId).map(v =>
+            ({ value: 'set:' + v.id, label: '集合 · ' + v.name + (v.archived ? '（已归档）' : ''), disabled: v.archived }))]} />
       </div>}
     </div>}
     {projects && (query.keyword || (list.data?.total ?? 0) > query.limit || query.offset > 0) &&
@@ -58,7 +63,7 @@ export default function SettingScopePicker({ client, account, route, children }:
         <Pagination simple hideOnSinglePage total={list.data?.total ?? 0} current={query.offset / query.limit + 1}
           pageSize={query.limit} onChange={n => search({ ...query, offset: (n - 1) * query.limit })} />
       </div>}
-    {(list.error || grants.error || detail.error) && <LoadState state="error" retry={() => { list.reload(); void grants.reload(); detail.reload() }} />}
+    {(list.error || grants.error || detail.error || collections.error) && <LoadState state="error" retry={() => { list.reload(); void grants.reload(); detail.reload(); collections.reload() }} />}
     {missing && <div className={s.note}>此项目或环境已不可用或未授予配置读取权限。
       <Button onClick={() => change({ projectId: '', environment: '' })}>{defaults ? '转到空间默认' : '重新选择项目'}</Button></div>}
     {!missing && !selected && !defaults && <div className={s.note}>请选择项目。仅显示获准读取的项目及环境配置。</div>}

@@ -34,6 +34,9 @@ func TestSpaceStopIsDurableAndFencesOnlyOriginalLease(t *testing.T) {
 		return j
 	}
 	settle, lost, old := lease(), lease(), lease()
+	if _, err := b.Submit(ctx, trace, spec); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := b.Submit(ctx, trace, Spec{"platform", "device", Query, Normal}); err != nil {
 		t.Fatal(err)
 	}
@@ -123,6 +126,7 @@ func TestSpaceStopIsDurableAndFencesOnlyOriginalLease(t *testing.T) {
 		t.Fatal(err)
 	}
 	count(t, b, "effects", 4)
+	count(t, b, "jobs WHERE state='failed' AND attempts=0 AND stopped=1", 1)
 	count(t, b, "jobs WHERE state='review'", 2)
 	count(t, b, "jobs WHERE state='verify'", 1)
 	count(t, b, "outbox WHERE state='review'", 1)

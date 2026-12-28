@@ -10,12 +10,16 @@ type DeliverySettings struct {
 }
 
 type DeliverySource struct {
-	Name       string `json:"name"`
-	URL        string `json:"url"`
-	Username   string `json:"username"`
-	Repository string `json:"repository"`
-	ID         int64  `json:"id"`
-	Managed    bool   `json:"managed"`
+	Address     string `json:"address,omitempty"`
+	ProjectID   string `json:"projectId,omitempty"`
+	Algorithm   string `json:"algorithm,omitempty"`
+	Fingerprint string `json:"fingerprint,omitempty"`
+	Name        string `json:"name"`
+	URL         string `json:"url"`
+	Username    string `json:"username"`
+	Repository  string `json:"repository"`
+	ID          int64  `json:"id"`
+	Managed     bool   `json:"managed"`
 }
 
 type DeliveryHost struct {
@@ -31,10 +35,15 @@ type DeliveryHost struct {
 }
 
 type DeliverySourceInput struct {
-	Name     string `json:"name"`
-	URL      string `json:"url"`
-	Username string `json:"username,omitempty"`
-	ID       int64  `json:"id,omitempty"`
+	Address     string `json:"address,omitempty"`
+	ProjectID   string `json:"projectId,omitempty"`
+	Algorithm   string `json:"algorithm,omitempty"`
+	Fingerprint string `json:"fingerprint,omitempty"`
+	Observation string `json:"observation,omitempty"`
+	Name        string `json:"name"`
+	URL         string `json:"url"`
+	Username    string `json:"username,omitempty"`
+	ID          int64  `json:"id,omitempty"`
 }
 
 type DeliveryHostInput struct {
@@ -46,7 +55,9 @@ type DeliveryHostInput struct {
 	Probe  string `json:"probe,omitempty"`
 }
 
-type DeliverySettingsQuery struct{}
+type DeliverySettingsQuery struct {
+	ProjectID string `json:"projectId,omitempty"`
+}
 
 type DeliverySettingsChange struct {
 	Revision int64                `json:"revision"`
