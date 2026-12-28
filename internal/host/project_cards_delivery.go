@@ -13,6 +13,12 @@ import (
 
 // Delivery mounts after projects. Resolve the port when a request arrives.
 func attachProjectCards(s *projects.Service, ports *featurePorts) {
+	s.MatchServices = func(ctx context.Context, tx *sql.Tx, a access.Subject, terms map[string]string, abnormal bool) (map[string]api.ProjectServiceMatch, error) {
+		if ports == nil || ports.delivery == nil {
+			return nil, nil
+		}
+		return ports.delivery.MatchServices(ctx, tx, a, terms, abnormal)
+	}
 	s.ServerReleases = func(ctx context.Context, tx *sql.Tx, a access.Subject, items []api.ServerProject) error {
 		if ports == nil || ports.delivery == nil {
 			return nil

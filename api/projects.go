@@ -13,8 +13,14 @@ type Project struct {
 // Card is requested only by the workspace collection. A missing optional
 // provider reveals neither the existence nor the size of its resources.
 type ProjectCard struct {
+	Match        *ProjectServiceMatch `json:"match,omitempty"`
 	Environments int                  `json:"environments"`
 	Delivery     *ProjectDeliveryCard `json:"delivery,omitempty"`
+}
+type ProjectServiceMatch struct {
+	Service string `json:"service"`
+	Name    string `json:"name"`
+	Issue   string `json:"issue,omitempty"`
 }
 type ProjectDeliveryCard struct {
 	Repositories int    `json:"repositories"`

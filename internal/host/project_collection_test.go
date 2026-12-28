@@ -78,6 +78,23 @@ func TestProjectCollection(t *testing.T) {
 	}
 }
 
+func TestProjectCollectionServicePagination(t *testing.T) {
+	h := newProjectLab(t)
+	one := h.workspace(t, "alpha")
+	two := h.workspace(t, "beta")
+	h.workspace(t, "gamma")
+	h.service.MatchServices = func(_ context.Context, _ *sql.Tx, _ access.Subject, terms map[string]string, abnormal bool) (map[string]api.ProjectServiceMatch, error) {
+		if terms[one.ProjectID] != "site" || terms[two.ProjectID] != "site" || abnormal {
+			t.Fatal(terms)
+		}
+		return map[string]api.ProjectServiceMatch{one.ProjectID: {Service: "alpha"}, two.ProjectID: {Service: "beta"}}, nil
+	}
+	page, err := h.service.Search(h.ctx, api.ProjectQuery{Cards: true, Keyword: "SiTe", Offset: 1, Limit: 1})
+	if err != nil || page.Total != 2 || len(page.Items) != 1 || page.Items[0].ID != two.ProjectID || page.Items[0].Card.Match.Service != "beta" {
+		t.Fatal(page, err)
+	}
+}
+
 func TestProjectCollectionParallelCreation(t *testing.T) {
 	h := newProjectLab(t)
 	change := api.ProjectChange{Action: "create", Name: "并发创建", DistinctName: true}

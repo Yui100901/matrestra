@@ -83,6 +83,8 @@ func serviceReleaseConsole(t *testing.T, tag string) {
 	g := graphService(t, h.roleLab)
 	g.CheckProject = h.service.CheckGraphProject
 	g.CheckServiceStart = h.svc.CheckServiceStart
+	h.service.MatchServices = h.svc.MatchServices
+	h.service.DeliveryCards = h.svc.ProjectCards
 	h.svc.Graph = g
 	if err := g.Install(graphs.Provider{Spec: domain.Shell(), Handler: releaseBuild{buildStep{h.svc}, profile}}, graphs.Provider{Spec: domain.Deploy(), Handler: deployStep{h.svc}}); err != nil {
 		t.Fatal(err)

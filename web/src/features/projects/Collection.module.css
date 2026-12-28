@@ -65,7 +65,7 @@
 .open::after { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: 12px; }
 .open:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
 .open:focus-visible { outline: 0; }
-.top > :global(.ant-btn), .meta button, .activity a { position: relative; z-index: 2; }
+.top > :global(.ant-btn), .meta button, .activity a, .description a { position: relative; z-index: 2; }
 .meta, .description, .activity { color: var(--muted); min-width: 0; font-size: 14px; }
 .metrics { font-size: 14px; gap: 8px 16px; }
 .metrics > span { display: inline-flex; align-items: center; gap: 6px; }

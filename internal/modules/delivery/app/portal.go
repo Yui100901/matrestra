@@ -80,8 +80,7 @@ func (s *Service) Portal(ctx context.Context, q api.PortalQuery) (api.PortalPage
 				continue
 			}
 			if term != "" {
-				has := func(s string) bool { return strings.Contains(strings.ToLower(s), term) }
-				if !has(name) && !has(v.Name) && !has(v.Service) && !slices.ContainsFunc(profile.Tags, has) && !slices.ContainsFunc(profile.Addresses, func(a api.ProjectServiceAddress) bool { return has(a.Name) || has(a.URL) }) {
+				if !strings.Contains(strings.ToLower(name), term) && !serviceHit(term, v.Service, v.Name, profile) {
 					continue
 				}
 			}

@@ -3594,6 +3594,11 @@ export interface UnitApply {
   command: UnitCommand;
   token: string;
 }
+export interface ProjectServiceMatch {
+  service: string;
+  name: string;
+  issue?: string;
+}
 export interface ProjectDeliveryCard {
   repositories: number;
   latestKind?: string;
@@ -3601,6 +3606,7 @@ export interface ProjectDeliveryCard {
   latestAt?: number;
 }
 export interface ProjectCard {
+  match?: ProjectServiceMatch | null;
   environments: number;
   delivery?: ProjectDeliveryCard | null;
 }
