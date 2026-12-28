@@ -76,22 +76,30 @@ func validMetrics(v api.SSHMetricsSettings) bool {
 	return true
 }
 
+func (s *Service) metricAccess(ctx context.Context, tx *sql.Tx, a access.Subject, id string) (api.NodeDetail, api.SSHBinding, error) {
+	n, b, err := s.load(ctx, tx, a, id, "ssh.collect")
+	if err != nil {
+		return n, b, err
+	}
+	if b.State != "trusted" || b.Trusted != b.Observed || b.Trusted.Fingerprint == "" {
+		return n, b, access.ErrConflict
+	}
+	versions, err := s.Vault.ConnectionVersions(ctx, tx, a.Space, b.CredentialID)
+	if err != nil {
+		return n, b, err
+	}
+	if versions[b.CredentialID] != b.Version {
+		return n, b, access.ErrConflict
+	}
+	return n, b, nil
+}
+
 func (s *Service) Metrics(ctx context.Context, in api.NodeRef) (api.SSHMetrics, error) {
 	var out api.SSHMetrics
 	err := s.Run(ctx, "ssh.metrics", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		n, b, err := s.load(ctx, tx, a, in.ID, "ssh.collect")
+		n, b, err := s.metricAccess(ctx, tx, a, in.ID)
 		if err != nil {
 			return err
-		}
-		if b.State != "trusted" || b.Trusted != b.Observed || b.Trusted.Fingerprint == "" {
-			return access.ErrConflict
-		}
-		versions, err := s.Vault.ConnectionVersions(ctx, tx, a.Space, b.CredentialID)
-		if err != nil {
-			return err
-		}
-		if versions[b.CredentialID] != b.Version {
-			return access.ErrConflict
 		}
 		policy, err := metricSettings(ctx, tx, a.Space, b.SSHRef)
 		if err != nil {
@@ -115,6 +123,10 @@ func (s *Service) Metrics(ctx context.Context, in api.NodeRef) (api.SSHMetrics, 
 		out.Inspections, err = readInspections(ctx, tx, a.Space, in.ID)
 		if err != nil {
 			return err
+		}
+		out.Inspections.CanInspect = out.CanCollect && s.Background(ctx, tx, a, "ssh.use", nodes.Scope(n.Node)) == nil
+		if !out.Inspections.CanInspect {
+			out.Inspections.Incidents = nil
 		}
 		out.Points, err = metricPoints(ctx, tx, a.Space, in.ID, 0, pointLimit)
 		if err != nil {
@@ -278,10 +290,14 @@ func (s *Service) recordMetric(ctx context.Context, tx *sql.Tx, task attempt, ou
 		return err
 	}
 	v := policy.Config
-	if _, err := tx.ExecContext(ctx, "INSERT INTO ssh_metric_samples(space_id,node_id,revision,sample) VALUES(?,?,?,?)", space, id, v.Revision, raw); err != nil {
+	details, err := json.Marshal(historyDetails(sample, task.resources))
+	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM ssh_metric_samples WHERE seq IN (SELECT seq FROM ssh_metric_samples WHERE space_id=? AND node_id=? ORDER BY seq DESC LIMIT -1 OFFSET ?)`, space, id, pointLimit); err != nil {
+	if _, err := tx.ExecContext(ctx, "INSERT INTO ssh_metric_samples(space_id,node_id,revision,sample,observed_at,resources) VALUES(?,?,?,?,?,?)", space, id, v.Revision, raw, p.At, details); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM ssh_metric_samples WHERE seq IN (SELECT seq FROM ssh_metric_samples WHERE space_id=? AND node_id=? ORDER BY seq DESC LIMIT -1 OFFSET ?)`, space, id, historyLimit); err != nil {
 		return err
 	}
 	if !v.Enabled || sample == nil || muted {

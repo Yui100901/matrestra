@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Alert, Button, InputNumber, Modal, Progress, Select, Switch, Tag } from 'antd'
-import type { Server, SSHMetrics, SSHMetricsSettings, SSHMetricPoint } from '../../api/generated'
+import type { Server, SSHMetrics, SSHMetricsSettings, SSHHistoryPoint } from '../../api/generated'
 import { type Client, reason } from '../../api/client'
 import { useNavigation, PageLink } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
+import { useQuery } from '../../patterns/useQuery'
 import { Panel } from '../../ui'
 import { bytes } from './ServerInfo'
 import Inspections from './Inspections'
+import IncidentSnapshots from './IncidentSnapshots'
 import DirectoryOwnership, { CapacityChange, type Sources } from './DirectoryOwnership'
 import s from '../../patterns/Fields.module.css'
 import css from './ServerMonitoring.module.css'
@@ -15,49 +17,75 @@ type Props = Sources & { client: Client; servers: Server[]; initial: string[] }
 type Metric = 'cpu' | 'memory' | 'disk'
 type Snapshot = { id: string; data?: SSHMetrics; error?: string }
 const keys: Metric[] = ['cpu', 'memory', 'disk']
-const labels = { cpu: 'CPU', memory: '内存', disk: '最高磁盘占用' }
+type Trend = Metric | 'rx' | 'tx'
+const labels = { cpu: 'CPU', memory: '内存', disk: '最高磁盘占用', rx: '接收速率', tx: '发送速率' }
 const when = (ms?: number) => ms ? new Date(ms).toLocaleString() : '尚无记录'
 const percent = (n?: number | null) => n == null ? '未知' : n.toFixed(1) + '%'
 const status: Record<string, string> = { maintenance: '维护期间采样', ready: '采样有效', partial: '部分读数缺失', running: '正在采集', timeout: '采集超时',
   interrupted: '采集已中断', unsupported: '不支持当前系统', authentication_failed: '认证失败', unreachable: '无法连接' }
 
-function Chart({ points, metric, settings }: { points: SSHMetricPoint[]; metric: Metric; settings: SSHMetricsSettings }) {
+function Chart({ points, metric, settings, mount }: { points: SSHHistoryPoint[]; metric: Trend; settings: SSHMetricsSettings; mount?: string }) {
   const [index, set] = useState<number>()
   const first = points.at(0)?.at ?? 0
   const last = points.at(-1)?.at ?? 0
-  const threshold = settings[metric]
-  const selected = index === undefined ? points.at(-1) : points[index]
-  const x = (p: SSHMetricPoint) => first === last ? 150 : 4 + 292 * (p.at - first) / (last - first)
-  const y = (n: number) => 103 - n
-  let path = ''
-  for (const [i, point] of points.entries()) {
-    const value = point.usage?.[metric]
-    const previous = points[i - 1]
-    const split = previous?.usage?.[metric] == null || point.at - previous.at > settings.intervalSeconds * 2000
-    if (value != null) path += (split ? 'M' : 'L') + x(point) + ',' + y(value) + ' '
-  }
+  const network = metric === 'rx' || metric === 'tx'
+  const label = metric === 'disk' && mount ? '挂载点占用' : labels[metric]
+  const threshold = !network && settings.enabled ? settings[metric] : undefined
+  const selectedIndex = Math.min(index ?? points.length - 1, points.length - 1)
+  const selected = points[selectedIndex]
+  const format = (n?: number | null) => n == null ? '未知' : network ? bytes(n) + '/s' : percent(n)
+  const graph = useMemo(() => {
+    const values = points.map(p => metric === 'rx' || metric === 'tx' ? p[metric] : p.usage?.[metric])
+    const valid = values.filter((v): v is number => v != null)
+    const max = network ? Math.max(1, ...valid) : 100
+    const x = (p: SSHHistoryPoint) => first === last ? 150 : 4 + 292 * (p.at - first) / (last - first)
+    const y = (n: number) => 103 - n * 100 / max
+    const split = (i: number) => values[i - 1] == null || values[i] == null ||
+      points[i]!.at - points[i - 1]!.at > settings.intervalSeconds * 2000 ||
+      metric === 'disk' && !!mount && !points[i]!.continuous
+    let path = ''
+    const dots = []
+    for (const [i, point] of points.entries()) {
+      const value = values[i]
+      if (value == null) continue
+      path += (split(i) ? 'M' : 'L') + x(point).toFixed(2) + ',' + y(value).toFixed(2) + ' '
+      if (points.length <= 288 || split(i) && split(i + 1)) {
+        dots.push(<circle key={i} cx={x(point)} cy={y(value)} r={1.3}
+          fill={threshold && value > threshold.high ? 'var(--danger)' : 'var(--accent)'} />)
+      }
+    }
+    return { path, dots, values, x, y, valid }
+  }, [first, last, metric, mount, network, points, settings.intervalSeconds, threshold])
+  const value = graph.values[selectedIndex]
   return <div className={css.chart}>
-    <div className={s.actions}><strong className={s.grow}>{labels[metric]}</strong><strong>{percent(selected?.usage?.[metric])}</strong></div>
-    <svg aria-label={labels[metric] + '使用率历史'} role="img" viewBox="0 0 300 106"
+    <div className={s.actions}><strong className={s.grow}>{label}</strong><strong>{format(value)}</strong></div>
+    <svg aria-label={metric === 'disk' && mount ? '挂载点使用率历史' : label + (network ? '历史' : '使用率历史')} role="img" viewBox="0 0 300 106"
+      tabIndex={points.length ? 0 : -1} onKeyDown={e => {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault()
+          set(Math.min(points.length - 1, Math.max(0, selectedIndex + (e.key === 'ArrowLeft' ? -1 : 1))))
+        }
+      }} onBlur={() => set(undefined)}
       onPointerMove={e => {
         const box = e.currentTarget.getBoundingClientRect()
         const px = (e.clientX - box.left) / box.width * 300
         let nearest = 0, best = Infinity
-        points.forEach((p, i) => { const delta = Math.abs(x(p) - px); if (delta < best) { nearest = i; best = delta } })
+        points.forEach((p, i) => { const delta = Math.abs(graph.x(p) - px); if (delta < best) { nearest = i; best = delta } })
         set(nearest)
       }} onPointerLeave={() => set(undefined)}>
-      {[0, 25, 50, 75, 100].map(n => <path key={n} d={'M0,' + y(n) + 'h300'} stroke="var(--line)" />)}
-      {settings.enabled && <path d={'M0,' + y(threshold.high) + 'h300'} stroke="var(--danger)" strokeDasharray="5 4" />}
-      <path d={path} fill="none" stroke="var(--accent)" strokeWidth="2" />
-      {points.map((p, i) => {
-        const v = p.usage?.[metric]
-        return v == null ? null : <circle key={i} cx={x(p)} cy={y(v)} r={selected === p ? 3 : 1.3}
-          fill={settings.enabled && v > threshold.high ? 'var(--danger)' : 'var(--accent)'} />
-      })}
+      {[0, 25, 50, 75, 100].map(n => <path key={n} d={'M0,' + (103 - n) + 'h300'} stroke="var(--line)" />)}
+      {threshold && <path d={'M0,' + graph.y(threshold.high) + 'h300'} stroke="var(--danger)" strokeDasharray="5 4" />}
+      <path d={graph.path} fill="none" stroke="var(--accent)" strokeWidth="2" />
+      {graph.dots}
+      {selected && value != null && <circle cx={graph.x(selected)} cy={graph.y(value)} r={3}
+        fill={threshold && value > threshold.high ? 'var(--danger)' : 'var(--accent)'} />}
     </svg>
     <div className={s.muted}>{selected ? when(selected.at) + ' · ' + (status[selected.status] ?? '采集失败') : '等待第一次采集'}</div>
+    <div className={s.muted}>{graph.valid.length ? graph.valid.length + ' 个有效样本 · ' +
+      format(Math.min(...graph.valid)) + ' 至 ' + format(Math.max(...graph.valid)) : '时段内暂无有效读数'}</div>
     {metric === 'disk' && selected?.mount && <div className={s.code}>{selected.mount}</div>}
-    {settings.enabled && <small>高于 {threshold.high}% 告警 · 低于 {threshold.low}% 恢复</small>}
+    {metric === 'disk' && selected?.disk && <div>已用 {bytes(selected.disk.usedBytes)} · 可用 {bytes(selected.disk.availableBytes)}</div>}
+    {threshold && <small>{mount && metric === 'disk' && '最高磁盘占用规则 · '}高于 {threshold.high}% 告警 · 低于 {threshold.low}% 恢复</small>}
   </div>
 }
 
@@ -94,9 +122,16 @@ function Editor({ client, data, name, close, refresh }: { client: Client; data: 
 function Detail({ client, server, data, refresh, sources }: { sources: Sources; client: Client; server: Server; data: SSHMetrics; refresh: () => void }) {
   const [edit, open] = useState(false)
   const [range, change] = useState(0)
+  const [mount, selectMount] = useState('')
+  const [network, selectNetwork] = useState('')
   const { busy, run, error } = useAction()
   const v = data.settings, last = data.collection, sample = data.sample
-  const series = range ? data.points.filter(p => p.at >= Date.now() - range * 3600000) : data.points
+  const history = useQuery(client, 'sshHistory', { target: v.target, hours: range, mount, interface: network },
+    true, String(data.points.at(-1)?.at))
+  const detail = history.data
+  const series = detail?.points ?? (!range && !mount && !network ? data.points : [])
+  const disks = [...new Set([mount, ...detail?.mounts ?? []])].filter(Boolean)
+  const interfaces = [...new Set([network, ...detail?.interfaces ?? []])].filter(Boolean)
   const stale = !!last?.expiresAt && Date.now() >= last.expiresAt
   const active = data.events.filter(e => !e.closedAt)
   return <>
@@ -120,9 +155,35 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
           <Select aria-label="趋势时间范围" value={range} onChange={change} options={[
             { value: 0, label: '最近 288 次' }, { value: 1, label: '最近 1 小时' }, { value: 6, label: '最近 6 小时' }, { value: 24, label: '最近 24 小时' },
           ]} />
-          <span className={s.muted}>{series.length} 条 · {series.length ? when(series[0]?.at) + ' 至 ' + when(series.at(-1)?.at) : '暂无数据'} · 缺失读数断开显示</span>
+          <span className={s.muted}>{!detail && !history.error ? '正在读取历史…' : series.length ?
+            series.length + ' 条 · ' + when(series[0]?.at) + ' 至 ' + when(series.at(-1)?.at) : '暂无数据'} · 缺失读数断开显示</span>
         </div>
-        <div className={s.fields}>{keys.map(metric => <Chart key={metric} metric={metric} points={series} settings={v} />)}</div>
+        {history.error && <Alert type="warning" title={history.error} action={<Button onClick={history.reload}>重读历史</Button>} />}
+        {detail?.limitReached && <Alert type="info" title="已达到 3200 条留存上限，较早的记录可能已被覆盖。" />}
+        {detail?.partial && <span className={s.muted}>部分网卡或挂载点读数缺失，历史中每次最多保留 64 个网卡和 64 个挂载点。</span>}
+        <div className={s.fields}>
+          <div className={s.field}>磁盘挂载点
+            <Select aria-label="磁盘挂载点" value={mount} onChange={selectMount} showSearch={{ optionFilterProp: 'label' }}
+              options={[{ value: '', label: '每次占用最高的挂载点' }, ...disks.map(value => ({ value, label: value }))]} />
+          </div>
+          {!!interfaces.length && <div className={s.field}>网络接口
+            <Select aria-label="网络接口" value={network} onChange={selectNetwork}
+              options={[{ value: '', label: '自动选择' + (detail?.interface && !network ? ' · ' + detail.interface : '') },
+                ...interfaces.map(value => ({ value, label: value }))]} />
+          </div>}
+        </div>
+        {detail?.swapTotal != null && detail.swapFree != null && <span className={s.muted}>
+          交换空间 · 已用 {bytes(detail.swapTotal - detail.swapFree)} / 总量 {bytes(detail.swapTotal)}
+        </span>}
+        <div className={s.fields}>{keys.map(metric => <Chart key={metric} metric={metric} points={series} settings={v} mount={mount} />)}</div>
+        {!!detail?.interface && <>
+          <span className={s.muted}>{detail.interface} · {detail.rxBytes != null && detail.txBytes != null ?
+            '累计接收 ' + detail.rxBytes + ' B · 累计发送 ' + detail.txBytes + ' B' : '最近采样缺少此网卡读数'}</span>
+          <div className={s.fields}>
+            <Chart metric="rx" points={series} settings={v} />
+            <Chart metric="tx" points={series} settings={v} />
+          </div>
+        </>}
       </div>
     </Panel>
     <Panel title={'异常事件 · ' + active.length + ' 项未恢复'}>
@@ -136,6 +197,7 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
         <Tag color={!e.closedAt ? 'red' : e.recovered == null ? 'default' : 'green'}>{!e.closedAt ? '告警中' : e.recovered == null ? '已结束' : '已恢复'}</Tag>
       </div>)}
     </Panel>
+    <IncidentSnapshots key={v.target.revision} client={client} data={data} refresh={refresh} />
     <Panel title={'挂载容量 · ' + (sample?.disks.length ?? 0) + ' 个挂载点'}>
       {!sample?.disks.length && <span className={s.muted}>尚未读到挂载点。</span>}
       {sample?.disks.map((d, i) => {
@@ -144,7 +206,7 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
           <div className={s.grow}>
             <strong>{d.mount}</strong> · 可用 {bytes(d.availableBytes)}
             <div className={s.muted}>已用 {bytes(d.usedBytes)} · 总量 {bytes(d.totalBytes)}</div>
-            <CapacityChange data={data} disk={d} />
+            <CapacityChange data={data} disk={d} points={mount === d.mount ? detail?.points : undefined} />
             <Progress percent={Math.round((ratio ?? 0) * 10) / 10} format={() => percent(ratio)}
               status={v.enabled && ratio != null && ratio > v.disk.high ? 'exception' : 'normal'} />
           </div>
@@ -225,9 +287,10 @@ export default function ServerMonitoring({ client, servers, initial, ...sources 
       })}
     </Panel>}
     {!!rows?.length && initial.length === selected.length && rows.every(v => v.data) &&
-      <Inspections client={client} key={key} refresh={refresh} rows={rows.map(v => ({ id: v.id, name: name(v.id), data: v.data! }))} />}
+      <Inspections client={client} key={key} refresh={refresh} referenceId={base?.settings.target.nodeId}
+        rows={rows.map(v => ({ id: v.id, name: name(v.id), data: v.data! }))} />}
     {current?.error && <Alert type="warning" title="无法读取服务器监控" description={current.error}
       action={<PageLink to="servers" params={{ server: current.id, tab: 'ssh' }} label="核对 SSH 接入" />} />}
-    {chosen && current?.data && <Detail sources={sources} key={chosen.id} client={client} server={chosen} data={current.data} refresh={refresh} />}
+    {chosen && current?.data && <Detail sources={sources} key={chosen.id + '.' + current.data.settings.target.revision} client={client} server={chosen} data={current.data} refresh={refresh} />}
   </div>
 }

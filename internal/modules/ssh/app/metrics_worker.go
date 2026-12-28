@@ -134,7 +134,7 @@ func (s *Service) collectScheduled(ctx context.Context, j work.Job) (work.Comman
 	}
 	var sample *api.SSHServerSample
 	if task.trace.Cause != "" {
-		sample, out.Status, err = s.sample(ctx, task)
+		sample, out.Status, err = s.sample(ctx, &task)
 		if err != nil {
 			if metricBlocked(err) {
 				return stop, nil

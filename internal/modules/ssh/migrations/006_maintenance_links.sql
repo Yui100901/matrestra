@@ -1,0 +1,1 @@
+ALTER TABLE ssh_inspections ADD COLUMN silence BLOB NOT NULL DEFAULT X'';

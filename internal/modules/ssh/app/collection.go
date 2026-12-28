@@ -53,10 +53,11 @@ func (s *Service) readSample(ctx context.Context, tx *sql.Tx, a access.Subject, 
 }
 
 type attempt struct {
-	actor  access.Subject
-	target contract.Target
-	trace  work.Trace
-	job    *work.Job
+	resources metrics.Resources
+	actor     access.Subject
+	target    contract.Target
+	trace     work.Trace
+	job       *work.Job
 }
 
 func (s *Service) beginSample(ctx context.Context, tx *sql.Tx, a access.Subject, in api.SSHRef, task *attempt, out *api.SSHCollection) error {
@@ -102,7 +103,7 @@ func (s *Service) Collect(ctx context.Context, in api.SSHRef) (api.SSHCollection
 		return out, nil
 	}
 
-	sample, status, err := s.sample(ctx, task)
+	sample, status, err := s.sample(ctx, &task)
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
 	defer cancel()
 	if err == nil {
@@ -120,7 +121,7 @@ func (s *Service) Collect(ctx context.Context, in api.SSHRef) (api.SSHCollection
 	return *s.summary(out), nil
 }
 
-func (s *Service) sample(ctx context.Context, task attempt) (*api.SSHServerSample, string, error) {
+func (s *Service) sample(ctx context.Context, task *attempt) (*api.SSHServerSample, string, error) {
 	ctx, cancel := context.WithTimeout(ctx, collectionTimeout)
 	defer cancel()
 	var data *api.SSHServerSample
@@ -144,7 +145,7 @@ func (s *Service) sample(ctx context.Context, task attempt) (*api.SSHServerSampl
 		return nil
 	}
 	_, err := s.connect(ctx, task.actor, task.target, "ssh.collect", guard, func(client *ssh.Client) error {
-		data, status = metrics.Read(client)
+		data, status = metrics.Read(client, &task.resources)
 		return nil
 	})
 	deadline, _ := ctx.Deadline()

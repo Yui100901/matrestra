@@ -18,6 +18,8 @@ func attachCollectors(ctx context.Context, s *services.Service, init startup) er
 	if err != nil {
 		return err
 	}
+	remote.MaintenanceTarget = s.MaintenanceTarget
+	s.ServerMuted = remote.ServiceMuted
 	s.Optional["ssh"] = services.Collector{Revision: remote.MonitorRevision, Collect: func(ctx context.Context, a access.Subject, v api.ServiceAddress, guard func(context.Context, *sql.Tx) error) api.ServiceObservation {
 		o := api.ServiceObservation{Stage: "ssh", Quality: "bad", Certificate: "none"}
 		err := remote.Monitor(ctx, a, v.Target, v.SourceRevision, guard)

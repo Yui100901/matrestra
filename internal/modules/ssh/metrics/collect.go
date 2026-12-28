@@ -17,6 +17,16 @@ const program = `# matrestra-linux-info-v1
 export LC_ALL=C
 if [ "$(uname -s)" != Linux ]; then printf 'unsupported\n'; exit 0; fi
 printf 'linux\n'
+network() {
+  awk -v phase="$1" 'NR==FNR {t=$1; next} FNR>2 && FNR<=67 && $1 ~ /:$/ {
+    sub(/:$/, "", $1); printf "net_%s %s %s %s %s\n", phase, t, $1, $2, $10
+  }' /proc/uptime /proc/net/dev
+}
+network before
+awk 'NR==1 { print "boot", $1; exit }' /proc/sys/kernel/random/boot_id
+awk 'NR<=256 && length($5)<=512 && $6 ~ /^rw(,|$)/ {
+  print "mount_id", $1, $3, $5
+}' /proc/self/mountinfo
 awk 'NR==1 && $1=="cpu" {print "before", $0} /^cpu[0-9]+ /{n++} END{if(n) print "cpus", n}' /proc/stat
 printf 'kernel %s\n' "$(uname -r)"
 printf 'arch %s\n' "$(uname -m)"
@@ -24,8 +34,11 @@ awk '/^PRETTY_NAME=/ {sub(/^PRETTY_NAME=/,""); print "system", $0; exit}' /etc/o
 awk '/^(model name|Hardware|cpu model)[[:space:]]*:/ {sub(/^[^:]*:[[:space:]]*/,""); print "model", $0; exit}' /proc/cpuinfo
 awk 'NR==1 {print "uptime", $1}' /proc/uptime
 awk 'NR==1 {print "load", $1, $2, $3}' /proc/loadavg
-awk '/^Mem(Total|Available):/ && $3=="kB" {print $1, $2}' /proc/meminfo
-if sleep 1; then awk 'NR==1 && $1=="cpu" {print "after", $0; exit}' /proc/stat; fi
+awk '/^(Mem(Total|Available)|Swap(Total|Free)):/ && $3=="kB" {print $1, $2}' /proc/meminfo
+if sleep 1; then
+  awk 'NR==1 && $1=="cpu" {print "after", $0; exit}' /proc/stat
+  network after
+fi
 printf 'mounts\n'
 df -Pk || printf 'disk_error\n'
 `
@@ -49,7 +62,7 @@ func (w *bounded) Write(p []byte) (int, error) {
 	return n, nil
 }
 
-func Read(c *ssh.Client) (*api.SSHServerSample, string) {
+func Read(c *ssh.Client, detail *Resources) (*api.SSHServerSample, string) {
 	s, err := c.NewSession()
 	if err != nil {
 		return nil, "session_denied"
@@ -67,5 +80,10 @@ func Read(c *ssh.Client) (*api.SSHServerSample, string) {
 	if out.full {
 		return nil, "too_large"
 	}
-	return parse(out.buf.String())
+	raw := out.buf.String()
+	sample, status := parse(raw)
+	if sample != nil {
+		*detail = resources(raw)
+	}
+	return sample, status
 }
