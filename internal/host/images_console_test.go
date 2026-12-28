@@ -23,14 +23,18 @@ import (
 // The normal API, storage, authorization and worker are live. Only the
 // external Docker connection is substituted.
 func TestContainerImageConsole(t *testing.T) {
-	testImageConsole(t, false)
+	testImageConsole(t, "tests/container-images.mjs")
 }
 
 func TestImageArchiveBundleDesktop(t *testing.T) {
-	testImageConsole(t, true)
+	testImageConsole(t, "tests/container-bundles.mjs")
 }
 
-func testImageConsole(t *testing.T, bundle bool) {
+func TestImageBuildOriginsDesktop(t *testing.T) {
+	testImageConsole(t, "tests/container-image-history.mjs")
+}
+
+func testImageConsole(t *testing.T, script string) {
 	t.Helper()
 	tag := os.Getenv("MATRESTRA_TEST_CONTAINER_WEB")
 	if tag == "" {
@@ -48,10 +52,18 @@ func testImageConsole(t *testing.T, bundle bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	name, script := "fixture.tar", "tests/container-images.mjs"
-	if bundle {
+	name, expectedImports := "fixture.tar", 1
+	if script == "tests/container-bundles.mjs" {
 		file = archiveFixture(t)
-		name, script = "fixture.tar.gz", "tests/container-bundles.mjs"
+		name = "fixture.tar.gz"
+	}
+	if script == "tests/container-image-history.mjs" {
+		expectedImports = 0
+		h.executable(t, []byte("verified original"))
+		run := h.runContainers(t, containerNode(h.source, "build", literalInput("artifact", h.file.ID)))
+		if run.Run.Status != "success" {
+			t.Fatal("fixture build", run.Run.Status)
+		}
 	}
 	src := filepath.Join(t.TempDir(), name)
 	if err = os.WriteFile(src, file, 0600); err != nil {
@@ -98,7 +110,7 @@ func testImageConsole(t *testing.T, bundle bool) {
 	if err != nil {
 		t.Fatalf("console %s: %v\n%s", tag, err, data)
 	}
-	if h.runtime.imports != 1 || h.runtime.deployments != 0 {
+	if h.runtime.imports != expectedImports || h.runtime.deployments != 0 {
 		t.Fatalf("imports=%d deployments=%d", h.runtime.imports, h.runtime.deployments)
 	}
 }

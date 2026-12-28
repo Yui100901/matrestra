@@ -4,6 +4,7 @@ import { ArrowLeftOutlined, DatabaseOutlined, ReloadOutlined, SearchOutlined } f
 import type { Client } from '../../api/client'
 import type { ContainerHost, ContainerImage, ContainerInventory, ContainerItem, ContainerPage } from '../../api/generated'
 import Resources, { Retention } from './Resources'
+import ImageHistory from './ImageHistory'
 import { PageLink } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { LoadState, Panel } from '../../ui'
@@ -40,6 +41,7 @@ function Detail({ client, host, page, open, prepare, registry, item, containers 
     <div className={css.detail}>
       <div className={s.actions}><strong className={s.grow}>{item.tags[0] || '无标签镜像'}</strong>
         <Tag color={containers.length ? 'success' : undefined}>{usage(containers)}</Tag>
+        <ImageHistory client={client} host={host} image={item} canImage={page.canImage} />
       </div>
       <div className={s.muted}>{item.platform} · {size(item.size)} · 创建时间 {created(item)}</div>
       <Code label="镜像 ID" value={item.id} />

@@ -9,6 +9,7 @@ import { LoadState, Panel } from '../../ui'
 import { Code, kind, Summary } from './Common'
 import { ImageTools } from './ImageTools'
 import { BundleDownload } from './ArchiveBundle'
+import ImageHistory from './ImageHistory'
 import ImageAction, { type ImagePlan } from './ImageAction'
 import RuntimeList from './RuntimeList'
 import DockerReport, {Retention} from './Resources'
@@ -111,6 +112,7 @@ function Resources({client, connection:v, open}:Scope & {open:(id:string)=>void}
             <Code label="镜像 ID" value={image.id} />
             {image.digests.map(d => <Code label="仓库摘要" key={d} value={d} />)}
           </div>
+          <ImageHistory client={client} host={data.host} image={image} />
           {v.canImage && <div className={s.actions}>
             <Retention client={client} host={data.host} open={open} item={image}/>
             <Button type="primary" onClick={() => prepare({kind:'create',image,host:data.host,canControl:v.canControl})}>创建容器</Button>
