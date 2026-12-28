@@ -143,7 +143,7 @@ export default function Roles(props: Context) {
               })}
                 {draft.mode === 'update' && <div>修改角色时，原权限也会复核。请由具备相应委派资格的管理员处理。</div>}
               </div>} />}
-            <PermissionTree key={draft?.mode ?? role?.id} data={data} selected={active}
+            <PermissionTree key={draft?.mode ?? role?.id} data={data} selected={active} readOnly={!draft}
               edit={draft && draft.mode !== 'copy' ? permissions => edit({ ...draft, permissions }) : undefined} />
             {draft && <div className={s.controls}>
               <Button type="primary" aria-busy={action.busy} disabled={action.busy || action.checking || !draft.name.trim()}

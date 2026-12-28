@@ -5,6 +5,8 @@ import Segments from '../../patterns/Segments'
 import CopyValue from '../../patterns/CopyValue'
 import { shortID } from '../../patterns/identifier'
 import a from './Audit.module.css'
+import { initial, restoredAudit, useAuditRefresh } from './auditFilters'
+import { listOwner } from './accessObjects'
 import { actionWords, batchWords } from '../../patterns/businessWords'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import NextStep from '../../patterns/NextStep'
@@ -56,7 +58,6 @@ for (const [tool, label] of Object.entries({ run_execution_flow: '运行纯计�
 
 const receipt = /^[a-zA-Z0-9_.:-]{1,128}$/
 const matched: Record<string, string> = { action: '操作命中', subject: '主体命中', target: '目标命中', cause: '关联号命中' }
-const initial = { category: 'people', query: '', field: '', start: '', end: '', outcome: '' }
 const time = (v: number) => new Date(v).toLocaleString('zh-CN', { hour12: false })
 const tracePath = (cause: string) => '/console/audit?' + new URLSearchParams({ cause })
 
@@ -80,7 +81,7 @@ function CopyTrace({ cause }: { cause: string }) {
   </>
 }
 
-export default function Audit({ client }: Context) {
+export default function Audit({ client, account }: Context) {
   const { params, memory, navigate, replaceQuery } = useNavigation()
   const input = useRef<InputRef>(null)
   const causes = params.getAll('cause')
@@ -91,7 +92,10 @@ export default function Audit({ client }: Context) {
   // has to resolve through the current space's authorized business records.
   const badLink = causes.length + targets.length > 1 ||
     [...causes, ...targets].some(id => !receipt.test(id))
-  const saved = memory.filters
+  const exact = badLink || cause !== undefined || target !== undefined
+  const owner = listOwner(account, false)
+  const saved = !exact && memory.filters?.filter === owner ? memory.filters : undefined
+  const [restored] = useState(() => exact || saved ? undefined : restoredAudit(owner))
   const [filter, set] = useState(() => {
     if (badLink) return initial
     if (saved?.audit) {
@@ -99,9 +103,10 @@ export default function Audit({ client }: Context) {
       return { category, field, start, end, outcome, query: saved.keyword }
     }
     return cause ? { ...initial, category: '', field: 'cause', query: cause } :
-      target ? { ...initial, category: '', field: 'target', query: target } : initial
+      target ? { ...initial, category: '', field: 'target', query: target } : restored?.filter ?? initial
   })
-  const [more, expand] = useState(saved?.audit?.expanded ?? false)
+  const [more, expand] = useState(saved?.audit?.expanded ?? restored?.expanded ?? false)
+  useAuditRefresh(exact ? '' : owner, filter, more)
   const [pages, jump] = useState<string[]>(() => saved?.audit?.pages ?? [])
   const [term, debounce] = useState(filter.query)
   function change(patch: Partial<typeof initial>) {
@@ -130,7 +135,7 @@ export default function Audit({ client }: Context) {
   // Only an exact, server-confirmed business receipt may leave this visit.
   // The title of an action might have been translated to another query.
   const shortcut = !field && !alias && data?.hasTrace && receipt.test(word)
-  useListPosition(memory, !!data, { keyword: filter.query, audit: { category, field, start, end, outcome, pages, expanded: more } })
+  useListPosition(memory, !!data, { filter: owner, keyword: filter.query, audit: { category, field, start, end, outcome, pages, expanded: more } })
   return <div className={s.stack}>
     <PageHeader title="空间审计" description="默认查看人员操作，切换到全部可检索所有留存记录。时间按本地时区，每页最多 100 条。"
       actions={<Button onClick={() => { jump([]); reload() }}>刷新记录</Button>} />
@@ -145,7 +150,7 @@ export default function Audit({ client }: Context) {
       </div>
       <div className={a.filters} data-expanded={more}>
         <label className={s.field}>查找记录<Input ref={input} aria-label="查找记录" value={filter.query} allowClear maxLength={160}
-          placeholder={field === 'cause' ? '粘贴完整的群控号或操作号' : '群控、登录、设备名或业务关联号'} onChange={e => change({ query: e.target.value })} /></label>
+          placeholder={field === 'cause' ? '粘贴完整的群控号或操作号' : '群控、可见登录名、设备名或关联号'} onChange={e => change({ query: e.target.value })} /></label>
         <div className={a.more}>
           <Button type="link" aria-expanded={more} onClick={() => expand(!more)}>
             {more ? '收起筛选' : '更多筛选'}{!more && (field || outcome || start || end) && ' · 已生效'}

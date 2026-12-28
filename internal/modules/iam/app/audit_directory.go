@@ -67,22 +67,28 @@ func (s *Service) auditContext(ctx context.Context, tx *sql.Tx, a identity, f *w
 		directory[id] = node.DisplayName
 	}
 	directory[a.member.ID] = a.member.DisplayName
+	handles := map[string]string{a.member.ID: a.member.Handle}
 	err = s.authorize(ctx, tx, a, "iam.members")
 	if err != nil && !errors.Is(err, ErrDenied) {
 		return nil, err
 	}
 	members := err == nil
 	if members || f.Category == "people" {
-		rows, err := tx.QueryContext(ctx, `SELECT m.id,p.kind,CASE WHEN ? AND m.enabled=1 AND p.enabled=1 THEN m.display_name ELSE '' END
- FROM memberships m JOIN principals p ON m.principal_id=p.id WHERE m.space_id=?`, members, a.space.ID)
+		rows, err := tx.QueryContext(ctx, `SELECT m.id,p.kind,
+ CASE WHEN ? AND m.enabled=1 AND p.enabled=1 THEN m.display_name ELSE '' END,
+ CASE WHEN ? AND m.enabled=1 AND p.enabled=1 AND p.kind='person' THEN m.handle ELSE '' END
+ FROM memberships m JOIN principals p ON m.principal_id=p.id WHERE m.space_id=?`, members, members, a.space.ID)
 		if err != nil {
 			return nil, err
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var id, kind, name string
-			if err := rows.Scan(&id, &kind, &name); err != nil {
+			var id, kind, name, handle string
+			if err := rows.Scan(&id, &kind, &name, &handle); err != nil {
 				return nil, err
+			}
+			if handle != "" {
+				handles[id] = handle
 			}
 			if name != "" {
 				directory[id] = name
@@ -100,7 +106,7 @@ func (s *Service) auditContext(ctx context.Context, tx *sql.Tx, a identity, f *w
 	}
 	q := strings.ToLower(f.Query)
 	for id, name := range directory {
-		if strings.Contains(strings.ToLower(name), q) {
+		if strings.Contains(strings.ToLower(name), q) || strings.Contains(strings.ToLower(handles[id]), q) {
 			f.Subjects = append(f.Subjects, id)
 		}
 	}
