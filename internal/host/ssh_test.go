@@ -14,6 +14,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"golang.org/x/crypto/ssh"
 
@@ -209,6 +210,10 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 		if err != nil || item.ProbeStatus != status || (item.ProbedAt > 0) != (status != "") {
 			t.Fatal("last explicit probe", item.ProbeStatus, item.ProbedAt, err)
 		}
+		if status == "" && len(item.Probes) != 0 || status != "" && (len(item.Probes) != 1 ||
+			item.Probes[0].At != item.ProbedAt || item.Probes[0].Status != status) {
+			t.Fatal("probe log crossed binding revisions", item.Probes)
+		}
 		rows, err := r.svc.Statuses(reader)
 		if err != nil || len(rows) != 1 || rows[0].NodeID != r.binding.NodeID || rows[0].State != item.Binding.State ||
 			rows[0].ProbeStatus != status || rows[0].ProbedAt != item.ProbedAt {
@@ -301,11 +306,11 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 	old := r.binding
 	r.changeSecret(t, api.VaultChange{Action: "rotate"}, next)
 	if d, err := r.svc.Detail(r.actor, api.NodeRef{ID: old.NodeID}); err != nil || !d.StaleCredential ||
-		d.ProbeStatus != "" || d.ProbedAt != 0 || d.ReferenceReady {
+		d.ProbeStatus != "" || d.ProbedAt != 0 || d.ReferenceReady || len(d.Probes) != 0 {
 		t.Fatal("kept verification after rotation", err)
 	}
 	if rows, err := r.svc.Statuses(reader); err != nil || len(rows) != 1 || rows[0].ProbeStatus != "" ||
-		rows[0].ProbedAt != 0 || rows[0].State != "credential_expired" {
+		rows[0].ProbedAt != 0 || rows[0].State != "credential_expired" || rows[0].ProbeRevision != 0 || rows[0].Login != "" {
 		t.Fatal("list kept verification after rotation", err)
 	}
 	if _, err := r.svc.Probe(r.actor, old.SSHRef); !errors.Is(err, access.ErrDenied) {
@@ -394,6 +399,80 @@ func TestHostSSHAdmissionAndRotation(t *testing.T) {
 	}
 	if _, err := r.svc.Probe(r.actor, seen.Binding.SSHRef); !errors.Is(err, access.ErrConflict) || attempts.Load() != 4 || channels.Load() != 1 {
 		t.Fatal("authenticated before verifying the new pin", err)
+	}
+}
+
+func TestHostSSHProbeHistory(t *testing.T) {
+	addr, password, pin := systemHost(t, historyFixture("6.8"))
+	r := setupSSHFeatures(t, addr, "operator", password, nil, "ssh.collect")
+	_, viewer, _ := r.operator(t, "viewer", "nodes.read", "ssh.read")
+	r.observe(t, pin)
+	if rows, err := r.svc.Statuses(r.actor); err != nil || len(rows) != 1 || rows[0].ProbeRevision != 0 {
+		t.Fatal("probe of untrusted host offered", err)
+	}
+	r.applySSH(t, api.SSHChange{Action: "trust", Identity: r.binding.Observed})
+	rows, err := r.svc.Statuses(r.actor)
+	if err != nil || len(rows) != 1 || rows[0].ProbeRevision != r.binding.Revision ||
+		rows[0].Login != "operator" || rows[0].Address != addr {
+		t.Fatal("incorrect list target", err)
+	}
+	if rows, err := r.svc.Statuses(viewer); err != nil || len(rows) != 1 || rows[0].ProbeRevision != 0 {
+		t.Fatal("read-only account offered probe", err)
+	}
+	if _, err := r.svc.Probe(viewer, r.binding.SSHRef); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("read-only probe", err)
+	}
+	for range 21 {
+		r.probe(t, "connected")
+	}
+	d, err := r.svc.Detail(viewer, api.NodeRef{ID: r.binding.NodeID})
+	if err != nil || len(d.Probes) != 20 || d.Probes[0].At != d.ProbedAt {
+		t.Fatal("wrong probe window", err, len(d.Probes))
+	}
+	for i, record := range d.Probes {
+		if record.Status != "connected" || record.At <= 0 || i > 0 && record.At > d.Probes[i-1].At {
+			t.Fatal("probe ordering", i, record)
+		}
+	}
+	raw, err := json.Marshal(rows)
+	if err != nil || bytes.Contains(raw, []byte(password)) || bytes.Contains(raw, []byte(pin)) ||
+		bytes.Contains(raw, []byte(r.credential.ID)) {
+		t.Fatal("exposed credential or host key in summary", err)
+	}
+	ref := api.NodeRef{ID: r.binding.NodeID}
+	r.now = r.now.Add(time.Minute)
+	c, err := r.svc.Collect(r.actor, r.binding.SSHRef)
+	if err != nil || c.Status != "partial" {
+		t.Fatal("collection", err)
+	}
+	r.now = r.now.Add(time.Minute)
+	r.probe(t, "connected")
+	d, err = r.svc.Detail(r.actor, ref)
+	if err != nil || len(d.Probes) != 20 || d.Probes[0].SampledAt != c.SampledAt || d.Probes[0].At <= c.SampledAt ||
+		d.Probes[0].Usage == nil || d.Probes[0].Usage.Disk == nil || *d.Probes[0].Usage.Disk != 60 ||
+		d.Probes[1].SampledAt != 0 || d.Probes[1].Usage != nil {
+		t.Fatal("test did not match the last prior sample", err, d.Probes)
+	}
+	d, err = r.svc.Detail(viewer, ref)
+	if err != nil || len(d.Probes) == 0 || d.Probes[0].Usage != nil || d.Probes[0].SampledAt != 0 {
+		t.Fatal("collection shown to a read-only member", err)
+	}
+	r.now = r.now.Add(4 * time.Minute)
+	r.probe(t, "connected")
+	d, err = r.svc.Detail(r.actor, ref)
+	if err != nil || len(d.Probes) < 2 || d.Probes[0].Usage != nil || d.Probes[1].SampledAt != c.SampledAt {
+		t.Fatal("matched stale sample", err)
+	}
+	// Retiring the historical measurement must also retire its association.
+	err = r.svc.Run(r.actor, "ssh.history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		_, err := tx.ExecContext(ctx, "DELETE FROM ssh_metric_samples WHERE space_id=? AND node_id=?", a.Space, ref.ID)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d, err = r.svc.Detail(r.actor, ref); err != nil || len(d.Probes) < 2 || d.Probes[1].Usage != nil || d.Probes[1].SampledAt != 0 {
+		t.Fatal("test log retained deleted resource history", err)
 	}
 }
 

@@ -23,6 +23,9 @@ func (s *Service) Freeze(ctx context.Context, g api.NodeGroup) (api.FrozenGroup,
 		if err != nil {
 			return err
 		}
+		if g.Description == nil {
+			g.Description = current.Description
+		}
 		if !sameGroup(current, canonical(g)) || len(current.Members) == 0 {
 			return access.ErrConflict
 		}

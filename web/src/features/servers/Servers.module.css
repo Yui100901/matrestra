@@ -64,6 +64,25 @@
 .info { color: #566981; line-height: 1.6; white-space: pre-wrap; }
 .nav { display: flex; gap: 6px; flex-wrap: wrap; }
 .nav button { min-height: 36px; }
+.checks { max-height: 52vh; overflow: auto; overflow-wrap: anywhere; }
+.list { max-width: 100%; min-width: 0; overflow: auto; border: 1px solid #dce4ec; border-radius: 10px; }
+.list table { width: 100%; min-width: 820px; table-layout: fixed; border-spacing: 0; text-align: left; }
+.list th, .list td { padding: 10px 12px; vertical-align: middle; overflow-wrap: anywhere; }
+.list th { font-weight: 600; background: #f3f7f9; color: #465e77; }
+.list td { border-top: 1px solid #e4eaf0; }
+.list tbody tr:hover { background: #f7fbfd; }
+.list tr[data-selected=true] { background: #eefbf8; }
+.list .name { font-size: 15px; line-height: 1.4; }
+.list .title { align-items: center; flex-wrap: nowrap; }
+.list .actions { gap: 5px; }
+.list .actions :is(a,button) { font-size: 13px; height: 29px; padding-inline: 8px; }
+.list .info { display: block; font-size: 13px; margin-top: 3px; }
+.list .endpoint { font-size: 13px; }
+.list .usage { gap: 6px; font-variant-numeric: tabular-nums; }
+.list .usage b { font-size: 13px; }
+.list .usage progress { height: 4px; }
+.switch { display: flex; gap: 4px; margin-inline-start: auto; }
+.card .member { max-width: 100%; height: auto; white-space: normal; overflow-wrap: anywhere; }
 @media (max-width: 570px) {
   .toolbar > * { flex: 1 1 100%; width: 100%; }
   .toolbar > button { flex: 0 1 auto; width: auto; }

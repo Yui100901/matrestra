@@ -80,7 +80,8 @@
       "002_groups.sql",
       "003_imports.sql",
       "004_servers.sql",
-      "005_space_drain.sql"
+      "005_space_drain.sql",
+      "006_group_description.sql"
     ],
     "page": {
       "title": "节点与类型",
@@ -110,7 +111,8 @@
       "008_mount_alerts.sql",
       "009_group_inspections.sql",
       "010_metric_interface.sql",
-      "011_monitor_policy.sql"
+      "011_monitor_policy.sql",
+      "012_probe_history.sql"
     ],
     "page": {
       "title": "SSH 接入",
