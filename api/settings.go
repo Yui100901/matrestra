@@ -1,8 +1,9 @@
 package api
 
-// SettingScope is an ordered hierarchy. Both fields empty means the
-// current space. An environment always belongs to exactly one project.
+// With no project selected this is the current space. Environments and
+// named sets are separate, mutually exclusive children of a project.
 type SettingScope struct {
+	SetID       string `json:"setId,omitempty"`
 	ProjectID   string `json:"projectId"`
 	Environment string `json:"environment"`
 }
@@ -22,8 +23,9 @@ type Setting struct {
 	At     int64       `json:"at"`
 }
 type SettingsPage struct {
-	Values   []Setting `json:"values"`
-	Editable bool      `json:"editable"`
+	Set      *VariableSet `json:"set,omitempty"`
+	Values   []Setting    `json:"values"`
+	Editable bool         `json:"editable"`
 }
 type SettingChange struct {
 	SettingScope
@@ -65,14 +67,15 @@ type SettingPins struct {
 	Items []SettingPin `json:"items"`
 }
 type SettingImpact struct {
-	Fallback   *Setting     `json:"fallback,omitempty"`
-	Before     *Setting     `json:"before,omitempty"`
-	Value      string       `json:"value"`
-	Version    int64        `json:"version"`
-	Inheriting []string     `json:"inheriting"`
-	More       bool         `json:"more"`
-	Users      []SettingUse `json:"users"`
-	Stamp      string       `json:"stamp"`
+	SetRevision int64        `json:"setRevision,omitempty"`
+	Fallback    *Setting     `json:"fallback,omitempty"`
+	Before      *Setting     `json:"before,omitempty"`
+	Value       string       `json:"value"`
+	Version     int64        `json:"version"`
+	Inheriting  []string     `json:"inheriting"`
+	More        bool         `json:"more"`
+	Users       []SettingUse `json:"users"`
+	Stamp       string       `json:"stamp"`
 }
 type SettingReview struct {
 	Change SettingChange `json:"change"`
