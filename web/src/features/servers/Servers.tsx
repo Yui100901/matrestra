@@ -1,4 +1,4 @@
-import { Suspense, useLayoutEffect, useState } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { features } from '@features'
 import { Alert, Button, Checkbox, Input, Select } from 'antd'
 import { CloseOutlined, PlusOutlined, ReloadOutlined, SearchOutlined } from '@ant-design/icons'
@@ -10,7 +10,7 @@ import { useListPosition } from '../../patterns/visits'
 import { LoadState, PageHeader } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { has } from '../inventory/labels'
-import ServerCard, { addresses, type Sort } from './ServerCard'
+import ServerCard, { addresses, sortValue, type Sort } from './ServerCard'
 import ServerDetail from './ServerDetail'
 import ServerEditor from './ServerEditor'
 import GroupFilter from '../inventory/GroupFilter'
@@ -59,18 +59,26 @@ export default function Servers(context: Context) {
   const [picked, select] = useState<string[]>(() => memory.filters?.serverSelection ?? [])
   const [notice, notify] = useState('')
   const [term, search] = useState(memory.filters?.keyword ?? '')
+  const [tags, filterTags] = useState(() => memory.filters?.conditions?.filter(v => v.field === 'tag').map(v => v.value) ?? [])
   const list = catalog.data ?? []
+  const tagChoices = [...new Set(list.flatMap(v => v.profile.tags))].sort()
   const status = new Map(ssh.data?.map(v => [v.nodeId, v]))
   const serverId = params.getAll('server').length === 1 ? params.get('server') : ''
   const target = list.find(v => v.id === serverId)
   const detail = params.has('server')
   const inGroups = seeGroups && params.get('view') === 'groups'
+  const reloadStatus = ssh.reload
+  useEffect(() => {
+    if (!Monitoring || detail || compare || inGroups) return
+    const timer = window.setInterval(() => { if (!document.hidden) void reloadStatus() }, 30000)
+    return () => window.clearInterval(timer)
+  }, [Monitoring, detail, compare, inGroups, reloadStatus])
   const initial = params.getAll('nodes').length === 1 ? params.get('nodes')!.split(',').filter(Boolean).slice(0, 32) : []
   const groupId = params.get('group')
   const group = groups.find(g => g.id === groupId)
   const access = params.get('access') ?? ''
   const sort = params.get('sort') as Sort || 'name'
-  const metric = sort === 'cpu' || sort === 'memory' || sort === 'disk' ? sort : undefined
+  const metric = Monitoring && ['cpu', 'memory', 'disk', 'rootDisk', 'rx', 'tx'].includes(sort) ? sort : undefined
   const lookup = new Map<string, typeof groups>()
   for (const g of groups) for (const m of g.members) {
     const placed = lookup.get(m.id) ?? []
@@ -83,14 +91,16 @@ export default function Servers(context: Context) {
   const keyword = term.trim().toLocaleLowerCase()
   const ungrouped = groupId === 'none' && seeGroups && !!teams.data
   const matches = list.filter(v => (!groupId || (ungrouped ? !lookup.has(v.id) : lookup.get(v.id)?.some(g => g.id === groupId))) &&
+    tags.every(tag => v.profile.tags.includes(tag)) &&
     (!access || keyOf(statusOf(v)) === access) &&
     [v.name, v.id, addresses(v), v.profile.description, ...v.profile.tags].join(' ').toLocaleLowerCase().includes(keyword))
-  if (metric) matches.sort((a, b) => (statusOf(b)?.usage?.[metric] ?? -1) - (statusOf(a)?.usage?.[metric] ?? -1))
-  useListPosition(memory, !detail && !compare && !!catalog.data, { keyword: term, serverSelection: picked })
+  if (metric) matches.sort((a, b) => sortValue(statusOf(b), metric) - sortValue(statusOf(a), metric))
+  useListPosition(memory, !detail && !compare && !!catalog.data, { keyword: term, serverSelection: picked,
+    conditions: tags.map(value => ({ field: 'tag', value })) })
   const checked = new Set(picked)
   const canGroup = editGroups && picked.every(id => manageable.has(id))
   const allOn = !!matches.length && matches.every(v => checked.has(v.id))
-  const filtered = !!keyword || !!groupId || !!access
+  const filtered = !!keyword || !!groupId || !!access || !!tags.length
   const blocked = !!picked.find(id => !list.some(s => s.id === id))
   const overLimit = picked.length > 32
   function refresh() {
@@ -101,6 +111,7 @@ export default function Servers(context: Context) {
   }
   function clearFilters() {
     search('')
+    filterTags([])
     replaceQuery(q => { q.delete('group'); q.delete('access'); q.delete('sort') })
   }
   function close() {
@@ -110,7 +121,7 @@ export default function Servers(context: Context) {
   const relation = { client, manageable, groups, servers: list, manage: editGroups }
   const pending = read && !catalog.data && !catalog.error
   const failure = catalog.error || teams.error || ssh.error || capabilities.error
-  const onlyGroup = !!group && !access && !keyword
+  const onlyGroup = !!group && !access && !keyword && !tags.length
   return <div className={s.stack}>
     {failure && <Alert type="warning" title={failure} action={<Button onClick={refresh}>重试</Button>} />}
     {notice && <Alert type="success" title={notice} closable={{ onClose: () => notify('') }} />}
@@ -153,17 +164,22 @@ export default function Servers(context: Context) {
             {seeGroups && teams.data && <GroupFilter className={css.filter} label="筛选服务器分组"
               count={list.length} ungrouped={list.filter(v => !lookup.has(v.id)).length}
               groups={groups} selected={groupId} change={v => filter('group', v)} />}
+            {(!!tagChoices.length || !!tags.length) && <Select className={css.filter} aria-label="筛选服务器标签" mode="multiple"
+              allowClear maxTagCount="responsive" placeholder="同时包含标签" value={tags} onChange={filterTags}
+              options={tagChoices.map(value => ({ value, label: value }))} />}
             {seeSSH && <>
               <Select className={css.filter} aria-label="按 SSH 状态筛选" allowClear placeholder="全部接入状态" value={access || undefined}
                 onChange={v => filter('access', v)} options={[
                   { value:'connected', label:'上次测试通过' }, { value:'trusted', label:'已核验未测试' },
                   { value:'pending', label:'待接入' }, { value:'issue', label:'需检查' },
                 ]} />
-              <Select className={css.filter} aria-label="按资源占用排序" value={metric ?? 'name'}
+              {Monitoring && <Select className={css.filter} aria-label="按资源占用排序" value={metric ?? 'name'}
                 onChange={v => filter('sort', v === 'name' ? '' : v)} options={[
                   { value:'name', label:'按名称排序' }, { value:'cpu', label:'CPU 占用最高' },
                   { value:'memory', label:'内存占用最高' }, { value:'disk', label:'磁盘占用最高' },
-                ]} />
+                  { value:'rootDisk', label:'根盘占用最高' }, { value:'rx', label:'接收速率最高' },
+                  { value:'tx', label:'发送速率最高' },
+                ]} />}
             </>}
             {filtered && <Button type="text" onClick={clearFilters}>清空筛选</Button>}
           </div>

@@ -132,7 +132,11 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
   const [edit, open] = useState(false)
   const [range, change] = useState(0)
   const [mount, selectMount] = useState('')
-  const [network, selectNetwork] = useState('')
+  const [draft, selectNetwork] = useState<{ name: string; revision: number }>()
+  const saveInterface = useAction()
+  const preferred = data.preferred?.name ?? ''
+  const revision = data.preferred?.revision ?? 0
+  const network = draft?.name ?? preferred
   const { busy, run, error } = useAction()
   const v = data.settings, last = data.collection, sample = data.sample
   const history = useQuery(client, 'sshHistory', { target: v.target, hours: range, mount, interface: network },
@@ -140,7 +144,7 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
   const detail = history.data
   const series = detail?.points ?? (!range && !mount && !network ? data.points : [])
   const disks = [...new Set([mount, ...detail?.mounts ?? []])].filter(Boolean)
-  const interfaces = [...new Set([network, ...detail?.interfaces ?? []])].filter(Boolean)
+  const interfaces = [...new Set([network, preferred, ...detail?.interfaces ?? []])].filter(Boolean)
   const stale = !!last?.expiresAt && Date.now() >= last.expiresAt
   const active = data.events.filter(e => !e.closedAt)
   const alerts = new Map(data.mountAlerts?.map(a => [a.mount, a]))
@@ -177,9 +181,19 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
               options={[{ value: '', label: '每次占用最高的挂载点' }, ...disks.map(value => ({ value, label: value }))]} />
           </div>
           {!!interfaces.length && <div className={s.field}>网络接口
-            <Select aria-label="网络接口" value={network} onChange={selectNetwork}
+            <Select aria-label="网络接口" value={network} disabled={saveInterface.busy}
+              onChange={name => { selectNetwork(name === preferred ? undefined : { name, revision }); saveInterface.clear() }}
               options={[{ value: '', label: '自动选择' + (detail?.interface && !network ? ' · ' + detail.interface : '') },
                 ...interfaces.map(value => ({ value, label: value }))]} />
+            {data.canManage && draft && network !== preferred && <Button size="small" loading={saveInterface.busy}
+              disabled={draft.revision !== revision || !!network && !detail?.rxBytes}
+              onClick={() => void saveInterface.run(async () => {
+                await client.call('sshMetricInterface', { target: v.target, name: network, revision: draft.revision })
+                refresh()
+              })}>{network ? '设为首选网卡' : '恢复自动选择'}</Button>}
+            {preferred && <span className={s.muted}>首选网卡 · {preferred}</span>}
+            {draft && draft.revision !== revision && network !== preferred && <span className={s.problem}>首选网卡已更改，请重新选择。</span>}
+            {saveInterface.error && <span className={s.problem}>{saveInterface.error}</span>}
           </div>}
         </div>
         {detail?.swapTotal != null && detail.swapFree != null && <span className={s.muted}>

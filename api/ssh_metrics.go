@@ -5,6 +5,17 @@ type SSHMetricLimit struct {
 	Low  int `json:"low"`
 }
 
+type SSHMetricInterface struct {
+	Name     string `json:"name"`
+	Revision int64  `json:"revision"`
+}
+
+type SSHMetricInterfaceChange struct {
+	Target   SSHRef `json:"target"`
+	Name     string `json:"name"`
+	Revision int64  `json:"revision"`
+}
+
 // The binding revision and monitor revision are independent. An old
 // schedule must never follow a newly configured SSH endpoint.
 type SSHMetricsSettings struct {
@@ -46,14 +57,15 @@ type SSHMountAlert struct {
 }
 
 type SSHMetrics struct {
-	MountAlerts []SSHMountAlert    `json:"mountAlerts,omitempty"`
-	Inspections SSHInspections     `json:"inspections"`
-	Settings    SSHMetricsSettings `json:"settings"`
-	NextAt      int64              `json:"nextAt,omitempty"`
-	CanManage   bool               `json:"canManage"`
-	CanCollect  bool               `json:"canCollect"`
-	Collection  *SSHCollection     `json:"collection,omitempty"`
-	Sample      *SSHServerSample   `json:"sample,omitempty"`
-	Points      []SSHMetricPoint   `json:"points"`
-	Events      []SSHMetricEvent   `json:"events"`
+	Preferred   *SSHMetricInterface `json:"preferred,omitempty"`
+	MountAlerts []SSHMountAlert     `json:"mountAlerts,omitempty"`
+	Inspections SSHInspections      `json:"inspections"`
+	Settings    SSHMetricsSettings  `json:"settings"`
+	NextAt      int64               `json:"nextAt,omitempty"`
+	CanManage   bool                `json:"canManage"`
+	CanCollect  bool                `json:"canCollect"`
+	Collection  *SSHCollection      `json:"collection,omitempty"`
+	Sample      *SSHServerSample    `json:"sample,omitempty"`
+	Points      []SSHMetricPoint    `json:"points"`
+	Events      []SSHMetricEvent    `json:"events"`
 }

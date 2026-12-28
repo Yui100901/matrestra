@@ -80,6 +80,10 @@ SwapTotal: 0
 cgroup cgroup2fs
 docker 5:28.4.0-1
 compose 2.40.1
+net_before 40 eth0 1024 1024
+net_after 41 eth0 2048 4096
+net_before 40 ens1 1024 1024
+net_after 41 ens1 5120 3072
 after cpu 40 2 10 115 15 6 8 4 9 1
 boot 9d629f29-86e1-4d66-a42c-ed730a1e8546
 mount_id 21 8:1 /srv/build\040area

@@ -5,7 +5,22 @@ import s from '../../patterns/Fields.module.css'
 import css from './Servers.module.css'
 
 const readings = { cpu: 'CPU', memory: '内存', disk: '磁盘' }
-export type Sort = 'name' | keyof typeof readings
+export type Sort = 'name' | keyof typeof readings | 'rootDisk' | 'rx' | 'tx'
+export function sortValue(status: SSHStatus | undefined, sort: Sort) {
+  if (!status || sort === 'name') return -1
+  return (sort === 'rx' || sort === 'tx' || sort === 'rootDisk' ? status[sort] : status.usage?.[sort]) ?? -1
+}
+function speed(n?: number | null) {
+  if (n == null) return '未知'
+  const units = ['B/s', 'KiB/s', 'MiB/s', 'GiB/s', 'TiB/s']
+  let i = 0
+  while (n >= 1024 && i < units.length - 1) { i++; n /= 1024 }
+  return n.toLocaleString('zh-CN', { maximumFractionDigits: 1 }) + ' ' + units[i]
+}
+const monitor: Record<string, string> = {
+  manual: '仅手动采集', paused: '采集已暂停', waiting: '等待采样', running: '正在采集',
+  failed: '采集失败', stale: '采样已过期', partial: '部分读数缺失', ready: '定时采集正常',
+}
 export function Usage({ usage }: { usage: ServerUsage }) {
   return <div className={css.usage}>{(Object.keys(readings) as (keyof typeof readings)[]).map(k => {
     const value = usage[k]
@@ -54,9 +69,17 @@ export default function ServerCard({ server, status, groups, selectable, selecte
     </div>}
     {server.profile.description && <span className={css.info}>{server.profile.description}</span>}
     {status?.usage && <Usage usage={status.usage} />}
+    {(status?.rootDisk != null || status?.interface) && <div className={css.actions}>
+      {status.rootDisk != null && <span>根盘 {status.rootDisk.toFixed(1)}%</span>}
+      {status.interface && <span>{status.interface} ↓ {speed(status.rx)} ↑ {speed(status.tx)}</span>}
+    </div>}
+    {status?.monitor && <div className={css.actions}>
+      <Tag color={['paused', 'failed', 'stale'].includes(status.monitor) ? 'orange' : 'default'}>{monitor[status.monitor]}</Tag>
+      <PageLink to="servers" params={{ server: server.id, tab: 'metrics' }} label="查看趋势" />
+    </div>}
     {(status?.collection?.sampledAt || status?.probedAt) ? <span className={s.muted}>
       {status.collection?.sampledAt ? '资源采样' : '连接测试'} · {new Date(status.collection?.sampledAt || status.probedAt!).toLocaleString()}
-      {!!status.collection?.expiresAt && status.collection.expiresAt < Date.now() && ' · 已过期'}
+      {(!status.monitor || status.monitor === 'manual') && !!status.collection?.expiresAt && status.collection.expiresAt < Date.now() && ' · 已过期'}
     </span> : null}
     <footer className={css.actions}>
       <Button type="primary" onClick={open}>查看详情</Button>

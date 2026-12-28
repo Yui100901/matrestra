@@ -153,7 +153,8 @@ func (s *Service) persist(ctx context.Context, tx *sql.Tx, a access.Subject, act
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO ssh_bindings(space_id,node_id,revision,binding) VALUES(?,?,?,?)
  ON CONFLICT(space_id,node_id) DO UPDATE SET revision=excluded.revision,binding=excluded.binding,
- probe_status='',probed_at=0,collection_id='',collection_status='',attempted_at=0,sampled_at=0,sample=NULL
+ probe_status='',probed_at=0,collection_id='',collection_status='',attempted_at=0,sampled_at=0,sample=NULL,
+ metric_interface='',metric_interface_revision=0
  WHERE ssh_bindings.revision=excluded.revision-1`, a.Space, b.NodeID, b.Revision, raw)
 	if err != nil {
 		return err

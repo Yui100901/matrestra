@@ -114,12 +114,7 @@ func readHistory(ctx context.Context, tx *sql.Tx, space string, in api.SSHHistor
 		// Pick one interface from the newest sample containing counters.
 		// A missing interface is a gap, never a switch to another NIC.
 		if out.Interface == "" && len(r.Network) > 0 {
-			for _, name := range slices.Sorted(maps.Keys(r.Network)) {
-				out.Interface = name
-				if name != "lo" {
-					break
-				}
-			}
+			out.Interface = preferredInterface(r.Network, "")
 		}
 		for name := range r.Network {
 			if len(interfaces) < 256 {

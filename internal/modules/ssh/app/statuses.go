@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/Yui100901/matrestra/api"
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
@@ -51,18 +52,20 @@ func (s *Service) Statuses(ctx context.Context) ([]api.SSHStatus, error) {
 		if err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT node_id,binding,probe_status,probed_at,collection_status,attempted_at,sampled_at,sample
- FROM ssh_bindings WHERE space_id=?`, a.Space)
+		rows, err := tx.QueryContext(ctx, `SELECT b.node_id,b.binding,b.probe_status,b.probed_at,b.collection_status,b.attempted_at,b.sampled_at,b.sample,
+ b.metric_interface,p.config,coalesce(p.next_at,0),
+ (SELECT m.resources FROM ssh_metric_samples m WHERE m.space_id=b.space_id AND m.node_id=b.node_id AND m.observed_at=b.sampled_at ORDER BY m.seq DESC LIMIT 1)
+ FROM ssh_bindings b LEFT JOIN ssh_metric_policies p ON p.space_id=b.space_id AND p.node_id=b.node_id WHERE b.space_id=?`, a.Space)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var id, status string
-			var data, sample []byte
-			var at int64
+			var id, status, selected string
+			var data, sample, config, extra []byte
+			var at, next int64
 			var c api.SSHCollection
-			if err := rows.Scan(&id, &data, &status, &at, &c.Status, &c.AttemptedAt, &c.SampledAt, &sample); err != nil {
+			if err := rows.Scan(&id, &data, &status, &at, &c.Status, &c.AttemptedAt, &c.SampledAt, &sample, &selected, &config, &next, &extra); err != nil {
 				return err
 			}
 			i, ok := index[id]
@@ -85,14 +88,35 @@ func (s *Service) Statuses(ctx context.Context) ([]api.SSHStatus, error) {
 				continue
 			}
 			out[i].State, out[i].ProbeStatus, out[i].ProbedAt = b.State, status, at
-			if show[id] && b.State == "trusted" {
+			if show[id] && b.State == "trusted" && b.Trusted == b.Observed && b.Trusted.Fingerprint != "" {
 				out[i].Collection = s.summary(c)
+				var policy api.SSHMetricsSettings
+				if len(config) != 0 && (json.Unmarshal(config, &policy) != nil || policy.Target != b.SSHRef) {
+					continue
+				}
+				out[i].Monitor = monitorStatus(policy, next, out[i].Collection, s.Bus.Now().UnixMilli())
 				if c.SampledAt != 0 {
 					var v api.SSHServerSample
 					if err := json.Unmarshal(sample, &v); err != nil {
 						return err
 					}
 					out[i].Usage = usage(v)
+					for _, disk := range v.Disks {
+						if disk.Mount == "/" && disk.TotalBytes > 0 && disk.UsedBytes >= 0 && disk.UsedBytes <= disk.TotalBytes {
+							n := float64(disk.UsedBytes) * 100 / float64(disk.TotalBytes)
+							out[i].RootDisk = &n
+							break
+						}
+					}
+					var r resources
+					if len(extra) != 0 {
+						if err = json.Unmarshal(extra, &r); err != nil {
+							return err
+						}
+					}
+					out[i].Interface = preferredInterface(r.Network, selected)
+					net := r.Network[out[i].Interface]
+					out[i].RX, out[i].TX = net.RX, net.TX
 				}
 			}
 		}
@@ -102,6 +126,27 @@ func (s *Service) Statuses(ctx context.Context) ([]api.SSHStatus, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+func monitorStatus(policy api.SSHMetricsSettings, next int64, c *api.SSHCollection, now int64) string {
+	switch {
+	case !policy.Enabled:
+		return "manual"
+	case next <= 0:
+		return "paused"
+	case c == nil:
+		return "waiting"
+	case c.Status == "running":
+		return "running"
+	case c.Status != "ready" && c.Status != "partial":
+		return "failed"
+	case c.SampledAt == 0:
+		return "waiting"
+	case c.SampledAt+2*int64(policy.IntervalSeconds)*time.Second.Milliseconds() < now:
+		return "stale"
+	default:
+		return c.Status
+	}
 }
 
 // Disk reports the busiest mount. Exclude pseudo filesystems without a

@@ -7,6 +7,7 @@ import { withConnectedServer } from './connected-server.mjs'
 const browser = await launch()
 try {
   await withConnectedServer(browser, 'ssh', async ({ admin, page, host, user, url, call, target, change, config }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
     const id = target.nodeId
     const metrics = () => call('ssh/metrics', { id })
     const history = (input = {}, status) => call('ssh/metrics/history', { target, hours: 24, ...input }, status)
@@ -59,6 +60,17 @@ try {
     assert.equal(latest.points.length, 2)
     await button(page, '刷新数据').click()
     await page.getByText(/连续 1 次高于 20%/).waitFor()
+    await choose(page, '网络接口', 'eth0')
+    await button(page, '设为首选网卡').click()
+    await text(page, '首选网卡 · eth0').waitFor()
+    const [summary] = await call('ssh/statuses')
+    assert.equal(summary.interface, 'eth0')
+    assert.equal(summary.rx, 1024)
+    assert.equal(summary.tx, 3072)
+    await call('ssh/metrics/interface', { target, revision: 0, name: 'ens1' }, 409)
+    const unchanged = await metrics()
+    assert.equal(unchanged.settings.revision, latest.settings.revision)
+    assert.equal(unchanged.events[0].closedAt, undefined)
     await noOverflow(page)
     await host.control('full-disks')
     await call('ssh/collect', target)
@@ -178,9 +190,21 @@ try {
     assert.equal(cpu.closedAt > 0, true)
     assert.equal(cpu.recovered, undefined)
     assert.equal(cpu.limit.high, 20)
-    const extra = await call('nodes/save', { change: { action: 'create', typeId: 'builtin.server', version: 1,
+    const [original] = await call('nodes/servers')
+    await call('nodes/servers/save', { change: { action: 'profile', id, revision: original.revision },
+      profile: { ...original.profile, tags: ['同区', '主用'] } })
+    const extra = await call('nodes/servers/save', { profile: { tags: ['同区', '备用'], revision: 0, description: '' },
+      change: { action: 'create', typeId: 'builtin.server', version: 1,
       name: '备用验证机', endpoints: [{ label: '本地端点', host: '127.0.0.1', port: 22222, transport: 'ssh', capabilities: [] }] } })
     await page.goto(url + '/console/servers')
+    await page.getByText(/eth0 ↓ 1 KiB\/s ↑ 3 KiB\/s/).waitFor()
+    await choose(page, '按资源占用排序', '发送速率最高')
+    await choose(page, '筛选服务器标签', '同区')
+    assert.equal(await page.locator('[data-list-row]').count(), 2)
+    await choose(page, '筛选服务器标签', '备用')
+    await page.keyboard.press('Escape')
+    assert.equal(await page.locator('[data-list-row]').count(), 1)
+    await noOverflow(page)
     await check(page, '选择 备用验证机').check()
     await button(page.locator('[data-list-row]').filter({ hasText: '备用验证机' }), '查看详情').click()
     await page.getByRole('button', { name: /全部服务器$/ }).click()
@@ -207,6 +231,7 @@ try {
     assert.equal(reset.events.length, 0)
     assert.equal(reset.canCollect, false)
     assert.equal(reset.settings.enabled, false)
+    assert.equal(reset.preferred, undefined)
     await call('ssh/metrics/settings', latest.settings, 409)
     assert.equal((await host.control()).collections, 8)
     assert.ok(right.id)

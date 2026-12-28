@@ -118,8 +118,12 @@ func (s *Service) Metrics(ctx context.Context, in api.NodeRef) (api.SSHMetrics, 
 		out.Settings, out.NextAt = policy.Config, policy.Next
 		out.CanManage = s.Background(ctx, tx, a, "ssh.manage", nodes.Scope(n.Node)) == nil
 		var probe string
-		if err := tx.QueryRowContext(ctx, "SELECT probe_status FROM ssh_bindings WHERE space_id=? AND node_id=? AND revision=?", a.Space, in.ID, b.Revision).Scan(&probe); err != nil {
+		var preferred api.SSHMetricInterface
+		if err := tx.QueryRowContext(ctx, "SELECT probe_status,metric_interface,metric_interface_revision FROM ssh_bindings WHERE space_id=? AND node_id=? AND revision=?", a.Space, in.ID, b.Revision).Scan(&probe, &preferred.Name, &preferred.Revision); err != nil {
 			return err
+		}
+		if preferred.Revision > 0 {
+			out.Preferred = &preferred
 		}
 		if probe == "connected" {
 			_, err = s.reference(ctx, tx, a, b)
@@ -289,6 +293,9 @@ func (s *Service) recordMetric(ctx context.Context, tx *sql.Tx, task attempt, ou
 		return err
 	}
 	p := api.SSHMetricPoint{At: s.Bus.Now().UnixMilli(), Status: out.Status}
+	if sample != nil && out.SampledAt > 0 {
+		p.At = out.SampledAt
+	}
 	muted, err := s.scheduleInspection(ctx, tx, task, p.At, out, sample)
 	if err != nil {
 		return err
