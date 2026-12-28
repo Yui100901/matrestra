@@ -18,6 +18,7 @@ import { useQuery } from '../../patterns/useQuery'
 import { useDraft } from '../../patterns/useDraft'
 import EditorModal from '../../patterns/EditorModal'
 import { Versions } from '../engine/GraphOverview'
+import { useRestoration } from '../engine/RestoreVersion'
 import { chainList, initialFilter } from './ProjectChainList'
 import { projectScope } from '../projects/projectSections'
 import type { Context } from '../account/Workspace'
@@ -352,7 +353,7 @@ export default function ProjectChains(props: Props) {
   const grants = useRead(client, 'capabilities', account.permissions.includes('engine.create'))
   const create = !!grants.data?.objects.some(o => o.module === 'projects' && o.id === project.id && o.actions.includes('projects.manage'))
   const list = useRead(client, 'graphList', read)
-  const [modal, show] = useState<{ id: string; tab: string }>()
+  const [modal, show] = useState<{ id: string; tab: string; version?: number }>()
   const [firstRelease, preflight] = useState('')
   const firstRequested = params.getAll('recipe').includes('FIRST_RELEASE')
   const invalidFirst = firstRequested && (!canReadArtifacts || params.getAll('recipe').length !== 1 ||
@@ -371,6 +372,7 @@ export default function ProjectChains(props: Props) {
   const linked = new Map(links.data?.map(v => [v.graphId, v]))
   const id = modal?.id ?? chain
   const query = useQuery(client, 'graphDetail', { id, version: 0 }, !!id && read)
+  const flow = useRestoration(() => { query.reload(); void list.reload() })
   const record = query.data
   const all = list.data?.filter(v => v.projectId === project.id)
   const visible = serviceTarget ? links.data && all?.filter(v => linked.has(v.id)) : all
@@ -543,14 +545,15 @@ export default function ProjectChains(props: Props) {
         {newForm && (ready && catalog.data && (repos.data || repos.error) ?
           <NewChain {...props} scope={scope} steps={catalog.data} defaultParallel={runtime.data?.effective.parallel ?? 1} hasRepository={!!repository?.set.items.length}
             services={page?.services ?? []} targetId={targetId || serviceTarget} profileId={profileId} saved={open} cancel={() => open('')} /> : <LoadState state="loading" />)}
-        {modal?.tab === 'compare' && <EditorModal title="草稿与发布版本" width={850} onCancel={() => show(undefined)}
-          footer={<div className={s.actions}><Button onClick={() => show(undefined)}>关闭比较</Button>
-            {record && <Button type="primary" onClick={() => open(record.id)}>打开当前草稿</Button>}</div>}>
-          {record ? <Versions context={props} graph={{ ...record, draft: { nodes: record.draft.nodes ?? [], edges: record.draft.edges ?? [] } }} initial={0} /> :
+        {modal?.tab === 'compare' && <EditorModal title="草稿与发布版本" width={850} confirmLoading={flow.busy} onCancel={() => show(undefined)}
+          footer={<div className={s.actions}><Button disabled={flow.busy} onClick={() => show(undefined)}>关闭比较</Button>
+            {record && <Button type="primary" disabled={flow.busy} onClick={() => open(record.id)}>打开当前草稿</Button>}</div>}>
+          {record ? <Versions context={props} graph={{ ...record, draft: { nodes: record.draft.nodes ?? [], edges: record.draft.edges ?? [] } }}
+            initial={0} baseline={modal.version} flow={flow} /> :
             <LoadState state="loading" />}
         </EditorModal>}
         {modal?.tab !== 'compare' && (modal || pinned || history && chain) && (record ? <Runs context={props} base={record} tab={modal?.tab ?? 'runs'}
-          close={closeHistory} /> : <LoadState state="loading" />)}
+          compareVersion={modal && (version => show({ id: record.id, tab: 'compare', version }))} close={closeHistory} /> : <LoadState state="loading" />)}
       </>}
     </div>
     {request && <Suspense fallback={<LoadState state="loading" />}>

@@ -279,6 +279,7 @@ var Endpoints = []Endpoint{
 	{"graphList", "GET", "/api/v1/engine", []GraphSummary{}, nil},
 	{"graphDetail", "POST", "/api/v1/engine/detail", GraphRecord{}, GraphRef{}},
 	{"graphSave", "POST", "/api/v1/engine/save", GraphSummary{}, SaveGraph{}},
+	{"graphRestore", "POST", "/api/v1/engine/restore", GraphSummary{}, RestoreGraph{}},
 	{"graphTemplateEntries", "POST", "/api/v1/engine/templates/entries", []GraphTemplateEntry{}, GraphTemplateQuery{}},
 	{"graphTemplatePreview", "POST", "/api/v1/engine/templates/preview", GraphTemplatePreview{}, GraphTemplatePlan{}},
 	{"graphTemplateAppend", "POST", "/api/v1/engine/templates/append", GraphSummary{}, GraphTemplateApply{}},

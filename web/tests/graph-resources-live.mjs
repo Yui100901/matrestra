@@ -1,5 +1,7 @@
 // Invoked by TestReleaseConsole/graph_resources on a loopback fixture.
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { addition, delay } from '../src/features/engine/model.ts'
 import { launch } from './runtime.mjs'
 import { acknowledge, api, box, button, field, noOverflow, settledMenu } from './live.mjs'
 
@@ -14,7 +16,7 @@ try {
   page.on('pageerror', e => errors.push(e.name))
   page.on('request', r => {
     const path = new URL(r.url()).pathname
-    if (/\/(?:engine\/(?:save|publish|start)|delivery\/(?:services\/apply|repositories\/(?:apply|lock)))$/.test(path))
+    if (/\/(?:engine\/(?:save|publish|start|restore)|delivery\/(?:services\/apply|repositories\/(?:apply|lock)))$/.test(path))
       writes.push(path.split('/').at(-1))
   })
 
@@ -105,6 +107,49 @@ try {
   await noOverflow(page)
   assert.deepEqual(errors, [])
   console.log('inline repository + service: preserved chain, grants, canvas, and entry link')
+
+  // Prepare two harmless local versions. Direct fixture calls are separate
+  // from page requests, so any unexpected publish or start is detectable.
+  const engine = (op, data) => api(page, url, 'engine/' + op, data)
+  async function publish(draft, name, base) {
+    draft.nodes[0].sources = ['MANUAL']
+    const { id, revision } = await engine('save', { name, draft, ...base })
+    const { plan } = await engine('preview', { name, draft, id, revision })
+    await engine('publish', { id, revision, digest: plan.digest })
+    return { id, revision }
+  }
+  const initial = await publish(addition(), '历史链', { id: '', revision: 0, projectId: project, requestId: randomUUID() })
+  const live = await publish(delay(), '当前链', initial)
+  const release = await engine('version', { id: live.id, version: 1 })
+  writes.length = 0
+  await page.goto(link)
+  await button(page, '版本历史').click()
+  await button(page, '比较与恢复 v1').click()
+  await button(page, '恢复 v1 到草稿').click()
+  await page.getByText(/不会发布、运行或更改触发规则/).waitFor()
+  await button(page, '取消恢复').click()
+  assert.deepEqual(writes, [])
+  await engine('save', { ...live, name: '其他编辑者', draft: delay() })
+  await button(page, '恢复 v1 到草稿').click()
+  await page.getByText(/权限已变化，请刷新后重新比较/).waitFor()
+  assert.ok(await button(page, '确认恢复到草稿').isDisabled())
+  await button(page, '刷新并重新比较').click()
+  await button(page, '恢复 v1 到草稿').click()
+  await page.getByText(/当前草稿修订 3/).waitFor()
+  const result = await submit('确认恢复到草稿', '/engine/restore')
+  assert.equal(result.revision, 4)
+  await page.getByText(/已将 v1 恢复到草稿修订 4/).waitFor()
+  await button(page, '打开当前草稿').click()
+  await button(page, '节点 plus').waitFor()
+  assert.equal(await field(page, '执行图名称').inputValue(), '其他编辑者')
+  const restored = await engine('detail', { id: live.id, version: 0 })
+  assert.equal(restored.latest, 2)
+  assert.equal(restored.replaced.revision, 3)
+  assert.deepEqual(restored.draft, release.plan.draft)
+  assert.deepEqual(writes, ['restore'])
+  await noOverflow(page)
+  assert.deepEqual(errors, [])
+  console.log('published version restore: explicit comparison and recheck, no new publication or run')
 } finally {
   await browser.close()
 }

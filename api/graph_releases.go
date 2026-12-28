@@ -43,8 +43,9 @@ type ReplacedDraft struct {
 	Draft       GraphDraft `json:"draft"`
 }
 type GraphRecord struct {
-	Replaced *ReplacedDraft `json:"replaced,omitempty"`
-	Actions  []string       `json:"actions"`
+	CanRestore bool           `json:"canRestore,omitempty"`
+	Replaced   *ReplacedDraft `json:"replaced,omitempty"`
+	Actions    []string       `json:"actions"`
 	GraphSummary
 	Draft    GraphDraft     `json:"draft"`
 	Versions []GraphVersion `json:"versions"`
@@ -62,4 +63,14 @@ type PublishedGraph struct {
 	Release   GraphVersion `json:"release"`
 	Plan      GraphPlan    `json:"plan"`
 	Available bool         `json:"available"`
+}
+
+// RestoreGraph references exactly one immutable version of this same graph.
+// Neither a plan nor a client-provided draft is accepted for restoration.
+type RestoreGraph struct {
+	GraphRef
+	ProjectID string `json:"projectId,omitempty"`
+	Revision  int64  `json:"revision"`
+	Latest    int64  `json:"latest"`
+	Digest    string `json:"digest"`
 }

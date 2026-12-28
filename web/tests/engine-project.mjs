@@ -14,6 +14,23 @@ import { deliveryPanel, projectScope } from '../src/features/projects/projectSec
 import { chainList, initialFilter } from '../src/features/delivery/ProjectChainList.ts'
 import { registeredLock, registeredTarget } from '../src/features/delivery/chainResources.ts'
 import { entryResource } from '../src/features/engine/resourceBinding.ts'
+import { restoreRequest, sameDraft } from '../src/features/engine/versionRestore.ts'
+
+test('restore confirmation pins the original graph, release digest, latest publication and current revision', () => {
+  const source = { available: true, release: { version: 1, digest: 'v1' }, plan: { draft: addition(), digest: 'v1' } }
+  const graph = { id: 'g', projectId: 'p', revision: 8, latest: 4, actions: ['engine.edit'], canRestore: true,
+    versions: [source.release], draft: delay() }
+  assert.deepEqual(restoreRequest(graph, source, graph), {
+    id: 'g', projectId: 'p', revision: 8, latest: 4, version: 1, digest: 'v1',
+  })
+  assert.equal(restoreRequest(graph, source), undefined)
+  assert.equal(restoreRequest(graph, { ...source, available: false }, graph), undefined)
+  for (const patch of [{ id: 'g2' }, { projectId: 'q' }, { revision: 9 }, { latest: 5 }, { canRestore: false },
+    { actions: ['engine.read'] }, { draft: addition() }, { versions: [{ version: 1, digest: 'other' }] }])
+    assert.equal(restoreRequest(graph, source, { ...graph, ...patch }), undefined)
+  assert.equal(sameDraft(graph.draft, { ...graph.draft, nodes: graph.draft.nodes.toReversed() }), true)
+  assert.equal(sameDraft(graph.draft, { ...graph.draft, edges: graph.draft.edges.toReversed() }), false)
+})
 
 test('inline registration pins the returned first target only while its grant and revision still match', () => {
   const machine = { projectId: 'p', environment: 'qa', reference: 'link', target: 'node', targetRevision: 3,

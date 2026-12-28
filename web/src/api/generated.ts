@@ -3820,6 +3820,7 @@ export interface GraphVersion {
   name: string;
 }
 export interface GraphRecord {
+  canRestore?: boolean;
   replaced?: ReplacedDraft | null;
   actions: Array<string>;
   projectId?: string;
@@ -3839,6 +3840,14 @@ export interface SaveGraph {
   name: string;
   revision: number;
   draft: GraphDraft;
+}
+export interface RestoreGraph {
+  id: string;
+  version: number;
+  projectId?: string;
+  revision: number;
+  latest: number;
+  digest: string;
 }
 export interface GraphTemplateOption {
   value: string;
@@ -6427,6 +6436,7 @@ export interface Requests {
   graphList: undefined;
   graphDetail: GraphRef;
   graphSave: SaveGraph;
+  graphRestore: RestoreGraph;
   graphTemplateEntries: GraphTemplateQuery;
   graphTemplatePreview: GraphTemplatePlan;
   graphTemplateAppend: GraphTemplateApply;
@@ -6885,6 +6895,7 @@ export interface Responses {
   graphList: Array<GraphSummary>;
   graphDetail: GraphRecord;
   graphSave: GraphSummary;
+  graphRestore: GraphSummary;
   graphTemplateEntries: Array<GraphTemplateEntry>;
   graphTemplatePreview: GraphTemplatePreview;
   graphTemplateAppend: GraphSummary;
@@ -7343,6 +7354,7 @@ export const endpoints = {
   graphList: { method: "GET", path: "/api/v1/engine" }, // Array<GraphSummary>
   graphDetail: { method: "POST", path: "/api/v1/engine/detail" }, // GraphRecord
   graphSave: { method: "POST", path: "/api/v1/engine/save" }, // GraphSummary
+  graphRestore: { method: "POST", path: "/api/v1/engine/restore" }, // GraphSummary
   graphTemplateEntries: { method: "POST", path: "/api/v1/engine/templates/entries" }, // Array<GraphTemplateEntry>
   graphTemplatePreview: { method: "POST", path: "/api/v1/engine/templates/preview" }, // GraphTemplatePreview
   graphTemplateAppend: { method: "POST", path: "/api/v1/engine/templates/append" }, // GraphSummary
