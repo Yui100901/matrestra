@@ -29,8 +29,11 @@ try {
       ready: true, canControl: true, canImage: true, engine: host.engine, user: 'ci', platform: host.platform, target }
     const item = { standalone: true, id: 'a'.repeat(64), name: 'original', image: 'sha256:' + 'e'.repeat(64),
       state: 'running', health: '', restartCount: 0, exitCode: 0, startedAt: 1, finishedAt: 0, ports: [], mounts: [], environment: 0, arguments: 1 }
-    const stopped = { ...item, id: 'b'.repeat(64), name: 'stopped', state: 'exited' }
-    const protectedItem = { ...stopped, id: 'c'.repeat(64), name: 'managed', standalone: undefined }
+    const shared = { type: 'volume', name: 'shared-store', destination: '/data', access: 'ro' }
+    item.mounts = [shared, { ...shared, destination: '/cache', access: 'rw' }]
+    const stopped = { ...item, id: 'b'.repeat(64), name: 'stopped', state: 'exited',
+      mounts: [shared, { ...shared, destination: '/mirror' }, { type: 'bind', destination: '/etc/sample', access: 'ro' }] }
+    const protectedItem = { ...stopped, id: 'c'.repeat(64), name: 'managed', standalone: undefined, mounts: [shared] }
     let current, mode = 'ok'
     await page.route(/\/api\/v1\/containers(?:\/.*)?$/, async route => {
       const path = new URL(route.request().url()).pathname.slice('/api/v1/containers'.length)
@@ -78,7 +81,14 @@ try {
           assert.ok(await button(dialog, '预览操作').isDisabled())
         }
         await input.fill('renamed')
-      } else await dialog.getByText(/可写层将永久丢失/).waitFor()
+      } else {
+        await dialog.getByText(/可写层将永久丢失/).waitFor()
+        const mounts = dialog.getByRole('region', { name: '挂载与外部依赖' })
+        await text(mounts, '当前清单 · 1 个命名卷').waitFor()
+        await text(mounts, '另有 2 个容器挂载，已知可写 1 个').waitFor()
+        await mounts.getByText(/另有 1 处挂载无法按卷名核对/).waitFor()
+        assert.equal(await text(mounts, 'shared-store').count(), 1)
+      }
       await button(dialog, '预览操作').click()
       await dialog.waitFor({ state: 'hidden' })
       const confirm = await settledDialog(page)
@@ -94,6 +104,8 @@ try {
       await button(page, '返回服务器清单').click()
     }
     await run('original', '重命名容器', 0)
+    await field(page, '查找容器').fill('stopped')
+    assert.equal(await button(page, '更多操作 · original').count(), 0)
     await run('stopped', '删除已停止容器', 1)
     assert.deepEqual(applied, ['rename', 'remove_container'])
     for (const failure of ['stale', 'denied']) {

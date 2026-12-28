@@ -82,7 +82,7 @@ export default function RuntimeList({ client, hosts, inventory, control, canImag
         <Config client={client} item={v} hosts={hosts} inventory={inventory} />
         <ContainerLogLink host={host} name={v.name} />
         {control && <ContainerControls item={v} busy={busy} prepare={prepare}/>}
-        {control && canImage && <Standalone client={client} host={host} item={v} review={review} />}
+        {control && canImage && <Standalone client={client} inventory={inventory} item={v} review={review} />}
         {capture && <Button disabled={busy} onClick={() => capture(v)}>预览打包</Button>}
       </div>
       <details key={current} className={c.details} open={!!current}>
