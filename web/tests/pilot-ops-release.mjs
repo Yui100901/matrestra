@@ -107,6 +107,12 @@ export async function sameServerRelease(browser, fixture) {
           await click('保存')
           const tab = (name) =>
             page.getByRole('navigation', { name: '项目分区' }).getByRole('link', { name, exact: true }).click()
+          await tab('项目配置')
+          await click('编辑执行设置')
+          await fill('构建工作目录', '~/mx-ci/work')
+          await fill('默认构建超时', '450')
+          await click('保存设置')
+          await text(page, '~/mx-ci/work').waitFor()
           await tab('仓库')
           const project = new URL(page.url()).searchParams.get('project')
           await click('配置仓库')
@@ -147,10 +153,11 @@ export async function sameServerRelease(browser, fixture) {
           await page.getByRole('link', { name: '创建部署链', exact: true }).click()
           await fill('执行链名称', '从仓库发布静态站点')
           await page.getByRole('button', { name: /新建构建配置$/ }).click()
+          assert.equal(await field(page, '构建超时').inputValue(), '450')
           await click('填入静态站点示例')
           await fill(
             '构建脚本',
-            'set -eu\nmkdir -p dist\ncp "$MATRESTRA_REPO_APP_DIR/www/index.html" dist/index.html',
+            'set -eu\ncase "$MATRESTRA_WORKSPACE" in */mx-ci/work/"$MATRESTRA_PROJECT_ID"/"$MATRESTRA_RUN_ID"-*/work) ;; *) exit 35 ;; esac\nmkdir -p dist\ncp "$MATRESTRA_REPO_APP_DIR/www/index.html" dist/index.html',
           )
           await click('保存并绑定')
           await click('创建并编辑执行链')
