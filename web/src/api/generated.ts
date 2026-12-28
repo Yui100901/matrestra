@@ -1086,6 +1086,75 @@ export interface ServiceVersionTarget {
   targetId: string;
   revision: number;
 }
+export interface VersionCounts {
+  match: number;
+  different: number;
+  empty: number;
+  unknown: number;
+  unreachable: number;
+  stale: number;
+}
+export interface VersionObservation {
+  checkedAt: number;
+  actual: DeployBaseline;
+}
+export interface VersionReportRow {
+  targetId: string;
+  serverId: string;
+  revision: number;
+  state: string;
+  file: ServiceVersionResult;
+  previous?: VersionObservation | null;
+}
+export interface ServiceVersionReport {
+  projectId: string;
+  service: string;
+  environment: string;
+  id: string;
+  startedAt: number;
+  finishedAt: number;
+  counts: VersionCounts;
+  mixed: boolean;
+  rows: Array<VersionReportRow>;
+  canRemove: boolean;
+}
+export interface VersionSelection {
+  targetId: string;
+  serverId: string;
+  revision: number;
+}
+export interface ServiceVersionBatch {
+  projectId: string;
+  service: string;
+  environment: string;
+  targets: Array<VersionSelection>;
+}
+export interface VersionReportSummary {
+  projectId: string;
+  service: string;
+  environment: string;
+  id: string;
+  startedAt: number;
+  finishedAt: number;
+  counts: VersionCounts;
+  mixed: boolean;
+}
+export interface VersionReportPage {
+  items: Array<VersionReportSummary>;
+  more: boolean;
+}
+export interface VersionReportQuery {
+  projectId: string;
+  service: string;
+  environment: string;
+  offset: number;
+}
+export interface VersionReportRef {
+  projectId: string;
+  service: string;
+  environment: string;
+  id: string;
+}
 export interface DeliverySourceInput {
   address?: string;
   projectId?: string;
@@ -6001,6 +6070,10 @@ export interface Requests {
   gitNetworksPreview: GitNetworkChange;
   gitNetworksApply: GitNetworkChange;
   serviceVersionCheck: ServiceVersionTarget;
+  serviceVersionCheckBatch: ServiceVersionBatch;
+  serviceVersionReports: VersionReportQuery;
+  serviceVersionReport: VersionReportRef;
+  serviceVersionReportRemove: VersionReportRef;
   deliverySettingsApply: DeliverySettingsChange;
   deliveryOverview: DeliveryOverviewQuery;
   deliveryCapacity: DeliveryCapacityQuery;
@@ -6445,6 +6518,10 @@ export interface Responses {
   gitNetworksPreview: GitNetworkImpact;
   gitNetworksApply: GitNetworks;
   serviceVersionCheck: ServiceVersionResult;
+  serviceVersionCheckBatch: ServiceVersionReport;
+  serviceVersionReports: VersionReportPage;
+  serviceVersionReport: ServiceVersionReport;
+  serviceVersionReportRemove: VersionReportRef;
   deliverySettingsApply: DeliverySettings;
   deliveryOverview: DeliveryOverview;
   deliveryCapacity: DeliveryCapacity;
@@ -6889,6 +6966,10 @@ export const endpoints = {
   gitNetworksPreview: { method: "POST", path: "/api/v1/delivery/settings/git/networks/preview" }, // GitNetworkImpact
   gitNetworksApply: { method: "POST", path: "/api/v1/delivery/settings/git/networks/apply" }, // GitNetworks
   serviceVersionCheck: { method: "POST", path: "/api/v1/delivery/services/version" }, // ServiceVersionResult
+  serviceVersionCheckBatch: { method: "POST", path: "/api/v1/delivery/services/versions/check" }, // ServiceVersionReport
+  serviceVersionReports: { method: "POST", path: "/api/v1/delivery/services/versions/reports" }, // VersionReportPage
+  serviceVersionReport: { method: "POST", path: "/api/v1/delivery/services/versions/report" }, // ServiceVersionReport
+  serviceVersionReportRemove: { method: "POST", path: "/api/v1/delivery/services/versions/remove" }, // VersionReportRef
   deliverySettingsApply: { method: "POST", path: "/api/v1/delivery/settings/apply" }, // DeliverySettings
   deliveryOverview: { method: "POST", path: "/api/v1/delivery/overview" }, // DeliveryOverview
   deliveryCapacity: { method: "POST", path: "/api/v1/delivery/capacity" }, // DeliveryCapacity
