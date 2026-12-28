@@ -6,6 +6,7 @@ import type { Client } from '../../api/client'
 import type { ContainerHost, ContainerInventory, ContainerItem } from '../../api/generated'
 import Recreate from './Recreate'
 import Config from './Config'
+import ConfigExport from './ConfigExport'
 import { useAction } from '../../patterns/useAction'
 import { Code, ContainerLogLink, kind, Mounts, runtimeIssue as affected, stamp, status, target } from './Common'
 import s from '../../patterns/Fields.module.css'
@@ -54,6 +55,7 @@ export default function RuntimeList({ client, hosts, inventory, control, canImag
       <div className={s.actions}>
         <Input className={s.grow} prefix={<SearchOutlined />} placeholder="容器名、镜像、编号或端口" aria-label="查找容器" allowClear
           value={query} onChange={e => search(e.target.value)} />
+        <ConfigExport key={JSON.stringify(host)} client={client} inventory={inventory} visible={visible} />
         <Select aria-label="容器状态" value={scope} onChange={filter} className={c.state}
           options={[{ label: '全部状态', value: 'all' }, { label: '需关注', value: 'attention' },
             ...[...new Set(['running', ...states])].map(v => ({ value: v, label: status[v] ?? v }))]} />

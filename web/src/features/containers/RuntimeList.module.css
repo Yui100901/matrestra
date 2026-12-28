@@ -14,4 +14,6 @@
 .details { min-width: 0; flex-basis: 100%; line-height: 1.85; }
 .details summary { color: var(--muted); cursor: pointer; }
 .state { width: min(160px, 100%); }
+.preview { max-height: 36vh; margin: 0; padding: 12px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
+  border-radius: 8px; background: var(--subtle); font: 13px/1.65 ui-monospace, monospace; }
 @media (max-width: 520px) { .row { padding: 10px; } .stats button { padding: 7px; } .state { width: 100%; } }
