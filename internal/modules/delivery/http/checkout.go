@@ -21,6 +21,8 @@ func checkout[I, O any](fn func(context.Context, I) (O, error)) http.HandlerFunc
 		out, err := fn(r.Context(), in)
 		var code string
 		switch {
+		case errors.Is(err, gitstore.ErrGitClient):
+			code = "source_git_client"
 		case errors.Is(err, gitstore.ErrSSHIdentity):
 			code = "source_host_key"
 		case errors.Is(err, gitstore.ErrSSHAuth):
