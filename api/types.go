@@ -155,6 +155,7 @@ var Endpoints = []Endpoint{
 	{"opsVersions", "POST", "/api/v1/ops/versions", OpsVersionPage{}, OpsRef{}},
 	{"opsSchedulePreview", "POST", "/api/v1/ops/schedule-preview", OpsOccurrences{}, OpsTiming{}},
 	{"opsList", "GET", "/api/v1/ops", OpsPage{}, nil},
+	{"opsTasks", "POST", "/api/v1/ops/tasks", TaskPage{}, TaskQuery{}},
 	{"opsTargetSave", "POST", "/api/v1/ops/targets/save", OpsSavedTarget{}, OpsSavedTarget{}},
 	{"opsHost", "POST", "/api/v1/ops/host", OpsHostPage{}, OpsHostQuery{}},
 	{"opsHostReview", "POST", "/api/v1/ops/host/review", Ticket{}, OpsHostCommand{}},

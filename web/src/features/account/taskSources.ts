@@ -6,6 +6,7 @@ export const sources = [
   { id: 'engine', query: 'graphTasks', label: '执行图', needs: ['engine.read'] },
   { id: 'delivery', query: 'deliveryTasks', label: '项目构建', needs: ['delivery.read', 'delivery.build', 'projects.read'] },
   { id: 'actions', query: 'actionTasks', label: '单台动作核对', needs: ['actions.read'] },
+  { id: 'ops', query: 'opsTasks', label: '运维任务', needs: ['ops.read', 'nodes.read'] },
 ] as const
 
 export const reviews = [

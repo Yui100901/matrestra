@@ -5871,6 +5871,7 @@ export interface Requests {
   opsVersions: OpsRef;
   opsSchedulePreview: OpsTiming;
   opsList: undefined;
+  opsTasks: TaskQuery;
   opsTargetSave: OpsSavedTarget;
   opsHost: OpsHostQuery;
   opsHostReview: OpsHostCommand;
@@ -6300,6 +6301,7 @@ export interface Responses {
   opsVersions: OpsVersionPage;
   opsSchedulePreview: OpsOccurrences;
   opsList: OpsPage;
+  opsTasks: TaskPage;
   opsTargetSave: OpsSavedTarget;
   opsHost: OpsHostPage;
   opsHostReview: Ticket;
@@ -6729,6 +6731,7 @@ export const endpoints = {
   opsVersions: { method: "POST", path: "/api/v1/ops/versions" }, // OpsVersionPage
   opsSchedulePreview: { method: "POST", path: "/api/v1/ops/schedule-preview" }, // OpsOccurrences
   opsList: { method: "GET", path: "/api/v1/ops" }, // OpsPage
+  opsTasks: { method: "POST", path: "/api/v1/ops/tasks" }, // TaskPage
   opsTargetSave: { method: "POST", path: "/api/v1/ops/targets/save" }, // OpsSavedTarget
   opsHost: { method: "POST", path: "/api/v1/ops/host" }, // OpsHostPage
   opsHostReview: { method: "POST", path: "/api/v1/ops/host/review" }, // Ticket
