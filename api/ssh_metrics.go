@@ -26,6 +26,7 @@ type SSHMetricPoint struct {
 }
 
 type SSHMetricEvent struct {
+	EndReason   string         `json:"endReason,omitempty"`
 	ID          string         `json:"id"`
 	Revision    int64          `json:"revision"`
 	Metric      string         `json:"metric"`
@@ -38,7 +39,14 @@ type SSHMetricEvent struct {
 	Recovered   *float64       `json:"recovered,omitempty"`
 }
 
+type SSHMountAlert struct {
+	Mount  string `json:"mount"`
+	Status string `json:"status"`
+	Count  int    `json:"count,omitempty"`
+}
+
 type SSHMetrics struct {
+	MountAlerts []SSHMountAlert    `json:"mountAlerts,omitempty"`
 	Inspections SSHInspections     `json:"inspections"`
 	Settings    SSHMetricsSettings `json:"settings"`
 	NextAt      int64              `json:"nextAt,omitempty"`

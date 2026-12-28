@@ -19,6 +19,13 @@ type Snapshot = { id: string; data?: SSHMetrics; error?: string }
 const keys: Metric[] = ['cpu', 'memory', 'disk']
 type Trend = Metric | 'rx' | 'tx'
 const labels = { cpu: 'CPU', memory: '内存', disk: '最高磁盘占用', rx: '接收速率', tx: '发送速率' }
+const mountStates: Record<string, string> = {
+  normal: '正常', pending: '连续超限', open: '告警中', recovering: '连续低于恢复值', unknown: '未判定',
+}
+const ended: Record<string, string> = {
+  mount_changed: '挂载身份变化，原告警结束', unmounted: '原挂载点已移除，告警结束',
+  identity_unknown: '旧记录缺少挂载标识，告警结束',
+}
 const when = (ms?: number) => ms ? new Date(ms).toLocaleString() : '尚无记录'
 const percent = (n?: number | null) => n == null ? '未知' : n.toFixed(1) + '%'
 const status: Record<string, string> = { maintenance: '维护期间采样', ready: '采样有效', partial: '部分读数缺失', running: '正在采集', timeout: '采集超时',
@@ -85,7 +92,7 @@ function Chart({ points, metric, settings, mount }: { points: SSHHistoryPoint[];
       format(Math.min(...graph.valid)) + ' 至 ' + format(Math.max(...graph.valid)) : '时段内暂无有效读数'}</div>
     {metric === 'disk' && selected?.mount && <div className={s.code}>{selected.mount}</div>}
     {metric === 'disk' && selected?.disk && <div>已用 {bytes(selected.disk.usedBytes)} · 可用 {bytes(selected.disk.availableBytes)}</div>}
-    {threshold && <small>{mount && metric === 'disk' && '最高磁盘占用规则 · '}高于 {threshold.high}% 告警 · 低于 {threshold.low}% 恢复</small>}
+    {threshold && <small>{metric === 'disk' && '各挂载点独立判定 · '}高于 {threshold.high}% 告警 · 低于 {threshold.low}% 恢复</small>}
   </div>
 }
 
@@ -110,9 +117,10 @@ function Editor({ client, data, name, close, refresh }: { client: Client; data: 
         {numberField('连续超限次数', v.consecutive, 1, 10, consecutive => edit({ ...v, consecutive }))}
       </div>
       {keys.map(k => <div className={s.fields} key={k}>
-        {numberField(labels[k] + '告警值（%）', v[k].high, 2, 99, high => edit({ ...v, [k]: { ...v[k], high } }))}
-        {numberField(labels[k] + '恢复值（%）', v[k].low, 1, 98, low => edit({ ...v, [k]: { ...v[k], low } }))}
+        {numberField((k === 'disk' ? '挂载点' : labels[k]) + '告警值（%）', v[k].high, 2, 99, high => edit({ ...v, [k]: { ...v[k], high } }))}
+        {numberField((k === 'disk' ? '挂载点' : labels[k]) + '恢复值（%）', v[k].low, 1, 98, low => edit({ ...v, [k]: { ...v[k], low } }))}
       </div>)}
+      <div className={s.muted}>每个可识别的可写挂载点分别累计，连续 {v.consecutive} 次超限才告警，连续 {v.consecutive} 次低于恢复值才恢复。</div>
       {invalid && <Alert type="warning" title={v.enabled && !data.canCollect ? '请先核对连接凭据并通过 SSH 连通测试。' : '恢复值必须低于告警值。'} />}
       <div className={s.note}>后台使用当前成员的授权和已核验连接采样。保存后重新累计持续次数，旧规则未恢复的告警将标记为策略结束。</div>
     </div>
@@ -134,6 +142,7 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
   const interfaces = [...new Set([network, ...detail?.interfaces ?? []])].filter(Boolean)
   const stale = !!last?.expiresAt && Date.now() >= last.expiresAt
   const active = data.events.filter(e => !e.closedAt)
+  const alerts = new Map(data.mountAlerts?.map(a => [a.mount, a]))
   return <>
     <Panel title="资源趋势" extra={<div className={s.actions}>
       {data.canManage && <Button onClick={() => open(true)}>监控设置</Button>}
@@ -190,21 +199,26 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
       {!data.events.length && <div className={s.muted}>{v.enabled ? '尚无超限事件。' : '开启定时采集后将按阈值记录事件。'}</div>}
       {data.events.map(e => <div key={e.id} className={s.row}>
         <div className={s.grow}>
-          <strong>{labels[e.metric as Metric] ?? e.metric} {e.mount}</strong> · 规则修订 {e.revision}
+          <strong>{e.metric === 'disk' ? '挂载点' : labels[e.metric as Metric] ?? e.metric} {e.mount}</strong> · 规则修订 {e.revision}
           <div>{when(e.openedAt)} · {percent(e.triggered)}，连续 {e.consecutive} 次高于 {e.limit.high}%</div>
-          {e.closedAt && <div>{when(e.closedAt)} · {e.recovered == null ? '策略已结束' : '恢复至 ' + percent(e.recovered) + '，低于 ' + e.limit.low + '%'}</div>}
+          {e.closedAt && <div>{when(e.closedAt)} · {e.recovered == null ? ended[e.endReason ?? ''] ?? '策略已结束' : '恢复至 ' + percent(e.recovered) + '，低于 ' + e.limit.low + '%'}</div>}
         </div>
         <Tag color={!e.closedAt ? 'red' : e.recovered == null ? 'default' : 'green'}>{!e.closedAt ? '告警中' : e.recovered == null ? '已结束' : '已恢复'}</Tag>
       </div>)}
     </Panel>
     <IncidentSnapshots key={v.target.revision} client={client} data={data} refresh={refresh} />
     <Panel title={'挂载容量 · ' + (sample?.disks.length ?? 0) + ' 个挂载点'}>
+      {v.enabled && <div className={s.muted}>每个挂载点独立告警和恢复。采集不完整、维护期间、样本过期或无法识别可写挂载点时暂停判定。</div>}
       {!sample?.disks.length && <span className={s.muted}>尚未读到挂载点。</span>}
       {sample?.disks.map((d, i) => {
         const ratio = d.totalBytes ? 100 * d.usedBytes / d.totalBytes : undefined
+        const a = stale ? undefined : alerts.get(d.mount)
         return <div key={i} className={s.row}>
           <div className={s.grow}>
             <strong>{d.mount}</strong> · 可用 {bytes(d.availableBytes)}
+            {v.enabled && <Tag color={a?.status === 'open' ? 'red' : a?.status === 'normal' ? 'green' : a?.count ? 'orange' : 'default'}>
+              {mountStates[a?.status ?? 'unknown'] ?? '未判定'}{a?.count ? ' ' + a.count + '/' + v.consecutive : ''}
+            </Tag>}
             <div className={s.muted}>已用 {bytes(d.usedBytes)} · 总量 {bytes(d.totalBytes)}</div>
             <CapacityChange data={data} disk={d} points={mount === d.mount ? detail?.points : undefined} />
             <Progress percent={Math.round((ratio ?? 0) * 10) / 10} format={() => percent(ratio)}

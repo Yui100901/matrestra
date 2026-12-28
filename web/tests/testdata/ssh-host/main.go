@@ -77,12 +77,20 @@ load 0 2.35 3.2
 MemTotal: 16777216
 MemAvailable: 4194304
 after cpu 40 2 10 115 15 6 8 4 9 1
+boot 9d629f29-86e1-4d66-a42c-ed730a1e8546
+mount_id 21 8:1 /srv/build\040area
+mount_id 22 8:2 /run
 mounts
 Filesystem 1024-blocks Used Available Capacity Mounted on
 /dev/large 8589934592 4294967296 4294967296 50% /srv/build area
 tmpfs 1024 0 1024 0% /run
 `
 		switch mode {
+		case "full-disks", "recover-data":
+			body = strings.Replace(body, "1024 0 1024 0%", "1024 960 64 94%", 1)
+			if mode == "full-disks" {
+				body = strings.Replace(body, "8589934592 4294967296 4294967296 50%", "8589934592 8053063680 536870912 94%", 1)
+			}
 		case "partial":
 			body = "linux\nkernel 6.5.2-fixture\nMemTotal: 16777216\nmounts\ndisk_error\n"
 		case "unsupported":
@@ -186,7 +194,7 @@ func main() {
 			f.deny.Store(false)
 			f.stall.Store(false)
 			f.mode.Store("")
-		case "partial", "timeout", "unsupported", "hold", "disconnect", "nonzero":
+		case "partial", "timeout", "unsupported", "hold", "disconnect", "nonzero", "full-disks", "recover-data":
 			f.mode.Store(in.Text())
 		case "state":
 		default:
