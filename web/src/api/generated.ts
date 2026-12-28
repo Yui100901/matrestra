@@ -142,6 +142,7 @@ export interface ComposeRelease {
   services: Array<ComposeStatus>;
 }
 export interface DockerfileReceipt {
+  arguments?: Array<string>;
   context: string;
   dockerfile: string;
   contextDigest: string;
@@ -723,14 +724,19 @@ export interface AssistantPlan {
   graphId: string;
   graphRevision: number;
 }
+export interface SettingRef {
+  id: string;
+  version: number;
+}
+export interface BuildArgument {
+  name: string;
+  setId: string;
+  setting: SettingRef;
+}
 export interface BuildProduct {
   name: string;
   kind: string;
   path: string;
-}
-export interface SettingRef {
-  id: string;
-  version: number;
 }
 export interface GraphPort {
   product?: BuildProduct | null;
@@ -761,6 +767,7 @@ export interface GraphInput {
   port?: string;
 }
 export interface GraphNode {
+  buildArgs?: Array<BuildArgument>;
   id: string;
   type: string;
   version: number;

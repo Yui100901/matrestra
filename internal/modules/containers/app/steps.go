@@ -21,6 +21,7 @@ type step struct {
 	artifact   api.Artifact
 	input      engine.Executable
 	directory  domain.BuildDirectory
+	buildArgs  map[string]string
 	data       []byte
 }
 

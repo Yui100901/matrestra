@@ -48,6 +48,7 @@ func BuildPaths(root, file string) bool {
 // ephemeral key never enters the operation record. Neither the manager's
 // working directory nor any remote workspace is used to resolve paths.
 type BuildContext struct {
+	Arguments                      map[string]string `json:"-"`
 	Dockerfile, FileDigest, Digest string
 	Bytes                          int64
 	Entries                        int
