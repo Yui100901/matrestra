@@ -22,6 +22,7 @@ const labels: Record<string, string> = {
   'container.start': '启动容器', 'container.stop': '停止容器', 'container.restart': '重启容器', 'container.deploy': '部署容器',
   'container.restore': '恢复容器', 'container.create': '创建容器', 'container.recreate': '重建容器', 'container.recover': '恢复旧容器',
   systemd: '系统服务', requested: '已请求，结果未知',
+  external: '外部作业', missed: '未按时回报', recovered: '已恢复',
 }
 const label = (value: string) => labels[value] ?? value
 
@@ -33,6 +34,9 @@ function Origin({ item: v }: { item: ServiceIncidentActivity }) {
     <PageLink to="servers" params={{ server: v.object.slice('server.'.length), tab: 'containers' }} label="查看主机容器" /> :
     <PageLink to="containers" params={{ project: v.object, operation: v.id }} label="查看容器操作" />
   const scope = { project: v.object, tab: 'delivery' }
+  if (v.source === 'external' && v.service) return <PageLink to="projects" params={{
+    ...scope, panel: 'services', focusService: v.service, externalJob: v.id.split('.')[0] ?? '',
+  }} label="查看作业回执" />
   if (v.source === 'build') return <PageLink to="delivery" params={{ ...scope, panel: 'builds', build: v.id }} label="查看构建任务" />
   if (v.source === 'deployment') return <PageLink to="delivery" params={{ ...scope, panel: 'deploy', deployment: v.id }} label="查看部署记录" />
   return null

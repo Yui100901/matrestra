@@ -14,6 +14,15 @@ import (
 // Resolve optional ports at request time. Services can be mounted before
 // delivery, and the independent monitor build does not import these modules.
 func (p *featurePorts) attachIncidentProjects(s *services.Incidents) {
+	s.Sources["external"] = services.IncidentSource{
+		Point: "delivery.artifacts",
+		Nearby: func(ctx context.Context, tx *sql.Tx, a access.Subject, location api.ServiceAddress, host bool, from, to int64) ([]api.ServiceIncidentActivity, error) {
+			if p == nil || p.delivery == nil {
+				return nil, nil
+			}
+			return p.delivery.ExternalChanges(ctx, tx, a, location, host, from, to)
+		},
+	}
 	s.Sources["containers"] = services.IncidentSource{
 		Point: "containers.read",
 		Lookup: func(ctx context.Context, tx *sql.Tx, a access.Subject, id string) (api.ServiceIncidentActivity, error) {

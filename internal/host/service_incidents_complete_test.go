@@ -202,3 +202,44 @@ func TestServiceIncidentContainerEvidence(t *testing.T) {
 	}
 	assertIncidentSource(t, rt, h.reviewer, source, id, access.ErrDenied)
 }
+
+func TestServiceIncidentExternalEvidence(t *testing.T) {
+	h := newTransfers(t, "test")
+	rt := h.runtime()
+	addr := api.ServiceAddress{Source: "https", Target: "https://status.example.test/health"}
+	_, err := h.svc.ApplyProjectService(h.actor, api.ProjectServiceChange{ProjectService: api.ProjectService{
+		ProjectID: h.target.ProjectID, Service: h.target.Service, Name: "门户", Addresses: []api.ProjectServiceAddress{{Name: "入口", URL: addr.Target}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := h.now.UnixMilli()
+	if err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO delivery_external_jobs
+ (id,space_id,project_id,service,name,cron,zone,grace,revision,enabled,actor,next_due,wake_at)
+ VALUES ('daily',?,?,?,'每日检查','0 0 * * *','UTC',30,1,1,x'7b7d',0,0)`, h.space, h.target.ProjectID, h.target.Service); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO delivery_external_cycles(job_id,due,deadline,state,abnormal_at,recovered_at) VALUES ('daily',?,?, 'recovered',?,?)`, at-120000, at-60000, at-60000, at)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p := featurePorts{delivery: h.svc}
+	cases := monitor.NewIncidents(rt)
+	p.attachIncidentProjects(cases)
+	source := cases.Sources["external"]
+	if source.Lookup != nil {
+		t.Fatal("receipt is not a linkable task")
+	}
+	if rows := incidentNearby(t, rt, h.actor, source, addr, false); len(rows) != 1 || rows[0].Relation != "address" || rows[0].Status != "recovered" || rows[0].Service != h.target.Service {
+		t.Fatal(rows)
+	}
+	if rows := incidentNearby(t, rt, h.admin, source, addr, false); len(rows) != 0 {
+		t.Fatal("project permission", rows)
+	}
+	addr.Target += "/unrelated"
+	if rows := incidentNearby(t, rt, h.actor, source, addr, false); len(rows) != 0 {
+		t.Fatal("partial URL", rows)
+	}
+}
