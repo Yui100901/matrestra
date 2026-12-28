@@ -1431,6 +1431,7 @@ export interface RepoPin {
   credentialVersion: number;
 }
 export interface Artifact {
+  environment?: string;
   id: string;
   projectId: string;
   buildId: string;
@@ -1492,6 +1493,7 @@ export interface DeployApply {
   token: string;
 }
 export interface ArtifactPage {
+  kept?: Array<string>;
   items: Array<Artifact>;
   canPrune: boolean;
   more: boolean;
@@ -1510,6 +1512,7 @@ export interface ArtifactCheck {
 }
 export interface ArtifactEntry {
   valid: boolean;
+  environment?: string;
   id: string;
   projectId: string;
   buildId: string;
@@ -1543,6 +1546,65 @@ export interface ArtifactReview {
 }
 export interface ArtifactApply {
   ref: ArtifactRef;
+  token: string;
+}
+export interface RetentionValues {
+  maxBuilds: number;
+  maxDays: number;
+}
+export interface ArtifactRetentionPolicy {
+  projectId: string;
+  service: string;
+  environment: string;
+  values: RetentionValues;
+  inherited: RetentionValues;
+  effective: RetentionValues;
+  stamp: string;
+  editable: boolean;
+}
+export interface ArtifactRetentionScope {
+  projectId: string;
+  service: string;
+  environment: string;
+}
+export interface ArtifactRetentionChange {
+  projectId: string;
+  service: string;
+  environment: string;
+  values: RetentionValues;
+  stamp: string;
+}
+export interface ArtifactKeep {
+  projectId: string;
+  id: string;
+  keep: boolean;
+}
+export interface ArtifactCandidate {
+  id: string;
+  product: string;
+  buildId: string;
+  digest: string;
+  bytes: number;
+  createdAt: number;
+  rank: number;
+  reason: string;
+}
+export interface ArtifactCleanupPage {
+  items: Array<ArtifactCandidate>;
+  protected: number;
+  more: boolean;
+  next: number;
+}
+export interface ArtifactCleanupItem {
+  id: string;
+  digest: string;
+}
+export interface ArtifactSelection {
+  projectId: string;
+  items: Array<ArtifactCleanupItem>;
+}
+export interface ArtifactCleanupApply {
+  selection: ArtifactSelection;
   token: string;
 }
 export interface BuildAliases {
@@ -5726,6 +5788,12 @@ export interface Requests {
   deliveryVerify: ArtifactRef;
   deliveryPruneReview: ArtifactReview;
   deliveryPrune: ArtifactApply;
+  artifactRetention: ArtifactRetentionScope;
+  artifactRetentionSave: ArtifactRetentionChange;
+  artifactKeep: ArtifactKeep;
+  artifactCleanup: ArtifactQuery;
+  artifactCleanupReview: ArtifactSelection;
+  artifactCleanupApply: ArtifactCleanupApply;
   deliveryBuilds: ProjectRef;
   deliveryBuildProducts: BuildProductQuery;
   deliveryTasks: TaskQuery;
@@ -6147,6 +6215,12 @@ export interface Responses {
   deliveryVerify: ArtifactEntry;
   deliveryPruneReview: Ticket;
   deliveryPrune: Done;
+  artifactRetention: ArtifactRetentionPolicy;
+  artifactRetentionSave: ArtifactRetentionPolicy;
+  artifactKeep: Done;
+  artifactCleanup: ArtifactCleanupPage;
+  artifactCleanupReview: Ticket;
+  artifactCleanupApply: Done;
   deliveryBuilds: BuildPage;
   deliveryBuildProducts: Array<BuildProductSet>;
   deliveryTasks: TaskPage;
@@ -6568,6 +6642,12 @@ export const endpoints = {
   deliveryVerify: { method: "POST", path: "/api/v1/delivery/artifacts/verify" }, // ArtifactEntry
   deliveryPruneReview: { method: "POST", path: "/api/v1/delivery/artifacts/review" }, // Ticket
   deliveryPrune: { method: "POST", path: "/api/v1/delivery/artifacts/prune" }, // Done
+  artifactRetention: { method: "POST", path: "/api/v1/delivery/artifacts/retention" }, // ArtifactRetentionPolicy
+  artifactRetentionSave: { method: "POST", path: "/api/v1/delivery/artifacts/retention/save" }, // ArtifactRetentionPolicy
+  artifactKeep: { method: "POST", path: "/api/v1/delivery/artifacts/keep" }, // Done
+  artifactCleanup: { method: "POST", path: "/api/v1/delivery/artifacts/cleanup" }, // ArtifactCleanupPage
+  artifactCleanupReview: { method: "POST", path: "/api/v1/delivery/artifacts/cleanup/review" }, // Ticket
+  artifactCleanupApply: { method: "POST", path: "/api/v1/delivery/artifacts/cleanup/apply" }, // Done
   deliveryBuilds: { method: "POST", path: "/api/v1/delivery/builds" }, // BuildPage
   deliveryBuildProducts: { method: "POST", path: "/api/v1/delivery/builds/products" }, // Array<BuildProductSet>
   deliveryTasks: { method: "POST", path: "/api/v1/delivery/tasks" }, // TaskPage

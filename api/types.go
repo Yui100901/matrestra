@@ -118,6 +118,12 @@ var Endpoints = []Endpoint{
 	{"deliveryVerify", "POST", "/api/v1/delivery/artifacts/verify", ArtifactEntry{}, ArtifactRef{}},
 	{"deliveryPruneReview", "POST", "/api/v1/delivery/artifacts/review", Ticket{}, ArtifactReview{}},
 	{"deliveryPrune", "POST", "/api/v1/delivery/artifacts/prune", Done{}, ArtifactApply{}},
+	{"artifactRetention", "POST", "/api/v1/delivery/artifacts/retention", ArtifactRetentionPolicy{}, ArtifactRetentionScope{}},
+	{"artifactRetentionSave", "POST", "/api/v1/delivery/artifacts/retention/save", ArtifactRetentionPolicy{}, ArtifactRetentionChange{}},
+	{"artifactKeep", "POST", "/api/v1/delivery/artifacts/keep", Done{}, ArtifactKeep{}},
+	{"artifactCleanup", "POST", "/api/v1/delivery/artifacts/cleanup", ArtifactCleanupPage{}, ArtifactQuery{}},
+	{"artifactCleanupReview", "POST", "/api/v1/delivery/artifacts/cleanup/review", Ticket{}, ArtifactSelection{}},
+	{"artifactCleanupApply", "POST", "/api/v1/delivery/artifacts/cleanup/apply", Done{}, ArtifactCleanupApply{}},
 
 	{"deliveryBuilds", "POST", "/api/v1/delivery/builds", BuildPage{}, ProjectRef{}},
 	{"deliveryBuildProducts", "POST", "/api/v1/delivery/builds/products", []BuildProductSet{}, BuildProductQuery{}},
