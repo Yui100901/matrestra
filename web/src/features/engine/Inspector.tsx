@@ -4,6 +4,7 @@ import type { GraphDraft, GraphNode, StepSpec } from '../../api/generated'
 import type { Context } from '../account/Workspace'
 import { profilePin } from './products'
 import { ProjectScope } from './ProjectScope'
+import DockerArguments from './DockerArgumentFields'
 import { Bindings, identifier, PinnedInputs, Ports } from './Ports'
 import { channels, named, remove, replace, specFor, title } from './model'
 import { duplicateNode } from './fragments'
@@ -61,6 +62,8 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
           {project?.renderVariables(n.parameters ?? [], { bind: parameters => change({ parameters }) })}
           <Ports label="入口参数" ports={n.parameters ?? []} set={parameters => change({ parameters })} entry={context} />
         </>}
+        {project && n.type === 'containers.dockerfile' && <DockerArguments client={context.client} project={project.id}
+          value={n.buildArgs} change={buildArgs => change({ buildArgs: buildArgs.length ? buildArgs : undefined })} />}
         {end && <Ports label="命名输出" ports={n.outputs ?? []} set={outputs => change({ outputs })} />}
         {signal && <div className={s.note}>{n.type === 'logs.window'
           ? '从统一日志复制设备日志源及修订。仅匹配脱敏文本和公开事件码。none 只统计，self 发给运行人，collector 仅发给已同意接收通知的采集人。'

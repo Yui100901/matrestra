@@ -99,6 +99,7 @@ function Facts({ item: v }: { item: ContainerOperation }) {
       <strong>Dockerfile 构建记录</strong>
       <Code label="目录产物" value={v.artifactId ?? ''} />
       <Code label="上下文目录" value={v.dockerfile.context} />
+      {!!v.dockerfile.arguments?.length && <Code label="构建参数" value={v.dockerfile.arguments.join('、')} />}
       <Code label="Dockerfile" value={v.dockerfile.dockerfile} />
       <Code label="文件摘要" value={v.dockerfile.fileDigest} />
       <Code label="上下文摘要" value={v.dockerfile.contextDigest} />

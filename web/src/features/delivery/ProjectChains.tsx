@@ -22,6 +22,8 @@ import { chainList, initialFilter } from './ProjectChainList'
 import { projectScope } from '../projects/projectSections'
 import type { Context } from '../account/Workspace'
 import { channels, delay, named, title } from '../engine/model'
+import DockerArguments from '../engine/DockerArgumentFields'
+import { argumentProblem } from '../engine/dockerArguments'
 import { defaultDockerfile, hostLabel, hostPin, imageFromArtifact, validBuildPaths, withImage } from '../engine/dockerSteps'
 import { actions as dockerActions, dockerEntry, dockerPreset, settings, type DockerAction } from '../engine/dockerPresets'
 import DockerPresetDialog, { DockerPresetFields, useComposeReader } from '../engine/DockerPresetFields'
@@ -104,6 +106,7 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
   const dockerfile = image && directoryRecipe && steps.some(s => s.type === 'containers.dockerfile' && s.version === 1)
   const fileSettings = dockerfile ? paths : undefined
   const badPaths = dockerfile && !validBuildPaths(paths)
+  const badArgs = dockerfile && !!argumentProblem(paths.buildArgs)
   const standalone = recipe === 'DEPLOY_IMAGE' || recipe === 'COMPOSE'
   const operation: DockerAction | undefined = standalone ? recipe === 'COMPOSE' ? 'compose' : 'deploy' : image ? after : undefined
   const reader = useComposeReader(operation === 'compose')
@@ -167,7 +170,7 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
   const needsBuild = build && !profileItem && !runtimeBuild
   const needsTarget = deploy && !destination && !runtimeDeploy
   const needsProduct = build && (deploy || image) && !selected
-  const allowed = (!needsRecord || !!recorded) && !bundleInvalid && !badPaths && !!label.trim() && available[recipe] && (!expanded || !!expanded.draft) && draft.nodes.length <= 256 && !busy
+  const allowed = (!needsRecord || !!recorded) && !bundleInvalid && !badPaths && !badArgs && !!label.trim() && available[recipe] && (!expanded || !!expanded.draft) && draft.nodes.length <= 256 && !busy
   function save(preflight: boolean) {
     if (!allowed) return
     void run(async () => {
@@ -195,6 +198,8 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
             onChange={e => setPaths({ ...paths, context: e.target.value })} /></label>
           <label className={s.field}>Dockerfile 相对路径<Input aria-label="Dockerfile 相对路径" disabled={busy} placeholder="相对上下文目录" value={paths.dockerfile}
             onChange={e => setPaths({ ...paths, dockerfile: e.target.value })} /></label>
+          <DockerArguments client={client} project={project.id} value={paths.buildArgs} disabled={busy}
+            change={buildArgs => setPaths({ ...paths, buildArgs })} />
         </>}
         {build && <div className={s.field}>构建配置<Select aria-label="执行链构建配置" value={profileItem ? profile : undefined}
           allowClear placeholder="可在画布中补充" disabled={busy} showSearch={{ optionFilterProp: 'label' }}

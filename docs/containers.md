@@ -313,9 +313,11 @@ volumes:
 
 例如目录原件内有 `release/ci/Containerfile` 和 `release/bin/app`，填写上下文 `release` 与文件路径 `ci/Containerfile`，文件中可用 `COPY bin/app /app`。路径使用正斜杠，禁止绝对路径、上级路径和链接。建议在前置步骤生成只包含构建必需内容的目录，先移除凭据和私密配置。上下文内的 `.dockerignore` 会生效。同目录有 `ci/Containerfile.dockerignore` 时优先使用这份规则。目录和文件摘要均须通过复验。发送前按流加密暂存过滤后的上下文，预留相应的临时磁盘空间。
 
-Dockerfile 是由项目提供的可执行构建指令，仅使用可信原件。除现有镜像、原件、自动化与服务器权限外，还需要项目的 `delivery.build` 权限。管理端只通过 SSH 连接选定引擎的套接字。引擎使用经典构建器，`RUN` 不联网，不自动传入项目变量、构建参数或私库凭据。预先准备依赖并确保基础镜像在引擎可用。需要固定基础镜像时，在 `FROM` 中使用不可变摘要。镜像推送和部署在后续节点单独配置。
+Dockerfile 是由项目提供的可执行构建指令，仅使用可信原件。除现有镜像、原件、自动化与服务器权限外，还需要项目的 `delivery.build` 权限。管理端只通过 SSH 连接选定引擎的套接字。引擎使用经典构建器，`RUN` 不联网，不自动传入项目变量和私库凭据。预先准备依赖并确保基础镜像在引擎可用。需要固定基础镜像时，在 `FROM` 中使用不可变摘要。镜像推送和部署在后续节点单独配置。
 
-从运行详情打开“Dockerfile 构建日志”可核对目录原件、相对路径、文件摘要、上下文摘要和最近 100 条阶段记录。保留指令名称和固定诊断，省略指令参数与命令输出。读取时重新核对原引擎和当前授权。引擎明确报错后可根据日志修复。提交后若未取得可信回执，请先在原引擎核对实际状态，平台不会自动重建。
+如需构建参数，在创建执行链或编辑 Dockerfile 节点时，添加 `ARG` 名称并选择本项目具名变量集内的普通变量。例如，Dockerfile 声明 `ARG RELEASE`，将 `RELEASE` 绑定到项目变量 `APP_VERSION`。保存时固定变量版本，变量集的后续修改不改变已发布的构建。运行人需要项目变量权限。引擎、镜像历史或标签可能保留参数值，切勿用来传密码、令牌或私钥。凭据引用、跨项目变量、环境级覆盖及预定义代理或构建器参数不可选。
+
+从运行详情打开“Dockerfile 构建日志”可核对目录原件、相对路径、参数名、文件摘要、上下文摘要和最近 100 条阶段记录。保留指令名称和固定诊断，省略指令参数与命令输出。读取时重新核对原引擎和当前授权。引擎明确报错后可根据日志修复。提交后若未取得可信回执，请先在原引擎核对实际状态，平台不会自动重建。
 
 隔离验收随 `.github/workflows/containers.yml` 的 `capture` 作业运行。在专用、可丢弃的 Linux CI 环境由非 root 测试账户使用 `MATRESTRA_TEST_DOCKER=isolated go test -count=1 -race -run '^TestContainerDockerfileIsolated$' ./internal/modules/containers/acceptance`。夹具通过受限 SSH 使用测试引擎，只构建随机内容的 `FROM scratch` 与 `COPY`。普通本地桌面验证在 web 目录构建 containers 包后执行 `node tests/engine-dockerfile.mjs`，不需要 Docker 引擎。
 
