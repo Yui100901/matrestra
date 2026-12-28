@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { Context } from '../account/Workspace'
 import type { Client } from '../../api/client'
-import type { Account, GraphPort, NodeDetail, NodeEndpoint, Project, Server, SSHDetail } from '../../api/generated'
+import type { Account, GraphPort, NodeDetail, NodeEndpoint, NodeGroup, Project, Server, SSHDetail } from '../../api/generated'
 
 export type SettingControl = {
   context: Context
@@ -34,9 +34,10 @@ export type Entry = {
   showOverview?: (account: Account) => boolean
   SettingPins?: ComponentType<SettingPinsProps>
   SettingBinding?: ComponentType<SettingControl>
-  ServerMonitoring?: ComponentType<{ client: Client; servers: Server[]; initial: string[]; ops?: boolean; delivery?: boolean; docker?: boolean }>
+  ServerMonitoring?: ComponentType<{ client: Client; servers: Server[]; groups?: NodeGroup[]; initial: string[]; ops?: boolean; delivery?: boolean; docker?: boolean }>
   ServerConfigFiles?: ComponentType<{ client: Client; server: Server }>
   ServerPanel?: ComponentType<{ client: Client; server: string }>
+  ModuleSettings?: ComponentType<{ client: Client }>
   ServerAccess?: ComponentType<Context & {
     node: NodeDetail; checking: boolean; section: string; changed: () => void; preferred?: string
     editEndpoint?: (value: NodeEndpoint) => void

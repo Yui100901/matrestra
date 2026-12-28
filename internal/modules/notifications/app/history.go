@@ -18,7 +18,7 @@ func (s *Service) History(ctx context.Context, q api.MailQuery) (api.MailPage, e
 	if q.All {
 		point = manage
 	}
-	err := s.Run(ctx, "notifications.history", point, func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "notifications.history", point, func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if q.Before < 0 {
 			return access.ErrInvalid
 		}

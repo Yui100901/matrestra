@@ -44,6 +44,13 @@ func load(ctx context.Context, tx *sql.Tx, space, id string) (operation, error) 
 }
 
 func (s *Service) save(ctx context.Context, tx *sql.Tx, a access.Subject, o *operation) error {
+	if err := storeOperation(ctx, tx, a, o); err != nil {
+		return err
+	}
+	return s.Audit(ctx, tx, a, "containers."+o.State, o.ID)
+}
+
+func storeOperation(ctx context.Context, tx *sql.Tx, a access.Subject, o *operation) error {
 	o.Revision++
 	raw, err := json.Marshal(o)
 	if err != nil {
@@ -62,10 +69,7 @@ func (s *Service) save(ctx context.Context, tx *sql.Tx, a access.Subject, o *ope
 			}
 		}
 	}
-	if err != nil {
-		return err
-	}
-	return s.Audit(ctx, tx, a, "containers."+o.State, o.ID)
+	return err
 }
 
 func reserve(ctx context.Context, tx *sql.Tx, o operation) error {

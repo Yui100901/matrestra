@@ -74,7 +74,7 @@ func (s *Service) VisibleGroups(ctx context.Context, tx *sql.Tx, a access.Subjec
 
 func (s *Service) Groups(ctx context.Context) ([]api.NodeGroup, error) {
 	var out []api.NodeGroup
-	err := s.Run(ctx, "nodes.groups.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "nodes.groups.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		var err error
 		out, err = s.VisibleGroups(ctx, tx, a)
 		return err

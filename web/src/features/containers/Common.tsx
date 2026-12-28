@@ -1,5 +1,6 @@
 import { Select, Tag, Typography } from 'antd'
-import type { ContainerHost, ContainerMount, ContainerOperation } from '../../api/generated'
+import type { ContainerHost, ContainerItem, ContainerMount, ContainerOperation } from '../../api/generated'
+import { PageLink } from '../../patterns/Navigation'
 import s from '../../patterns/Fields.module.css'
 
 export const target = ({ projectId, targetId, revision }: ContainerHost) => ({ projectId, targetId, revision })
@@ -7,6 +8,13 @@ export const reference = (host: ContainerHost) => host.targetId + '@' + host.rev
 export const stage = (host: ContainerHost) => !host.projectId ? '独立服务器' : host.stage === 'production' ? '生产' : '测试'
 export const stamp = (time: number) => new Date(time).toLocaleString()
 export const active = (item: ContainerOperation) => ['queued', 'running', 'inspecting'].includes(item.state)
+export const runtimeIssue = (v: ContainerItem) => v.health === 'unhealthy' || ['dead', 'restarting'].includes(v.state) ||
+  v.state === 'exited' && v.exitCode !== 0
+export function ContainerLogLink({ host, name, label = '查看日志' }: { host: ContainerHost; name: string; label?: string }) {
+  return <PageLink to="logs" label={label} params={host.targetId.startsWith('server.') ?
+    { server: host.targetId.slice('server.'.length), container: name } :
+    { project: host.projectId, target: host.targetId, container: name }} />
+}
 export const status: Record<string, string> = {
   running: '运行中', created: '已创建', exited: '已退出', paused: '已暂停', restarting: '重启中',
   healthy: '健康', unhealthy: '异常', starting: '启动中', dead: '已终止',

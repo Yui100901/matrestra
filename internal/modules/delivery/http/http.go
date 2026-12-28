@@ -9,6 +9,7 @@ import (
 )
 
 func Mount(r chi.Router, s *app.Service) {
+	mountExternalJobs(r, s)
 	r.Post(api.Path("protectionPage"), httpx.Post(s.ProtectionPage))
 	r.Post(api.Path("protectionSave"), httpx.Post(s.ProtectionSave))
 	r.Post(api.Path("protectionStart"), httpx.Post(s.ProtectionStart))
@@ -16,6 +17,11 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("deliveryRuntime"), httpx.Post(s.ExecutionSettings))
 	r.Post(api.Path("deliveryRuntimeApply"), httpx.Post(s.SaveExecutionSettings))
 	r.Post(api.Path("deliverySettings"), httpx.Post(s.Settings))
+	r.Post(api.Path("gitObserve"), checkout(s.ObserveGit))
+	r.Get(api.Path("gitNetworks"), httpx.Get(s.GitNetworks))
+	r.Post(api.Path("gitNetworksPreview"), httpx.Post(s.PreviewGitNetworks))
+	r.Post(api.Path("gitNetworksApply"), httpx.Post(s.ApplyGitNetworks))
+	r.Post(api.Path("gitConnect"), checkout(s.ConnectGit))
 	r.Post(api.Path("serviceVersionCheck"), httpx.Post(s.ServiceVersionCheck))
 	r.Post(api.Path("deliverySettingsApply"), httpx.Post(s.ApplySettings))
 	r.Post(api.Path("deliveryOverview"), httpx.Post(s.Overview))

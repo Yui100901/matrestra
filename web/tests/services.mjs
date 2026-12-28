@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { launch, withHost } from './runtime.mjs'
+import { collaborate, readIncident, reviewIncident } from './service-incidents.mjs'
 import { policyDraft } from '../src/features/services/policyDraft.ts'
 import { api, assign, bootstrap, box, button, check, choose, enable, field, identifier, member, noOverflow, opaqueDialog, settledDialog, settledMenu, text, verifyCopy } from './live.mjs'
 import { calendarDays, dateIn, moveDate, readCalendar, visibleDay } from '../src/features/account/week.ts'
@@ -70,7 +71,7 @@ try {
     await enable(admin, url, 'catalog', 'services')
     const editor = await member(admin, user, url, 'observer', '探测员')
     const reader = await member(admin, viewer, url, 'viewer', '值班员')
-    const grant = await assign(admin, url, editor.id, '维护服务', ['services.read', 'services.create', 'services.manage', 'services.probe'])
+    const grant = await assign(admin, url, editor.id, '维护服务', ['services.read', 'services.create', 'services.manage', 'services.probe', 'iam.members'])
     await assign(admin, url, editor.id, '浏览服务', ['services.read'])
     await assign(admin, url, reader.id, '只读状态', ['services.read'])
     // Space administrators can add and revoke private probe targets without a restart.
@@ -79,7 +80,7 @@ try {
     await api(admin, url, 'services/networks/apply', { revision: 0, networks: ['169.254.169.254'] }, 400)
     const operator = await browser.newPage()
     const actor = await member(admin, operator, url, 'networker', '监控管理员')
-    await assign(admin, url, actor.id, '管理监控', ['platform.modules', 'services.read'])
+    await assign(admin, url, actor.id, '管理监控', ['platform.modules', 'services.read', 'services.manage'])
     await operator.goto(url + '/console/services?networks=1')
     const networks = operator.getByRole('textbox', { name: '内网地址或网段' })
     await networks.fill('192.168.88.10/24')
@@ -185,11 +186,13 @@ try {
     await identifier(user, first.incidents[0].id).waitFor()
     await verifyCopy(user, '复制告警编号', first.incidents[0].id)
     await noOverflow(user)
+    await collaborate(user, first, actor)
     broken = false
     const recovered = await probe()
     assert.equal(recovered.incidents.length, 1)
     assert.equal(first.incidents[0].id, recovered.incidents[0].id)
     await text(user, '已恢复').waitFor()
+    await reviewIncident(user, recovered)
     const location = user.getByRole('group', { name: '监控位置 站点甲', exact: true })
     await location.getByRole('img', { name: /站点甲响应耗时趋势/ }).waitFor()
     const [single] = await Promise.all([
@@ -252,6 +255,7 @@ try {
     await button(viewer, '清空条件').click()
     await button(viewer, '服务详情').click()
     await text(viewer, '已恢复').waitFor()
+    await readIncident(viewer)
     await button(viewer, '返回服务监控').click()
     await field(viewer, '筛选服务').fill('不存在的负责人')
     await text(viewer, '当前条件没有匹配结果').waitFor()

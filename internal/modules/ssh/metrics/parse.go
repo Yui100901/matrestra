@@ -1,11 +1,14 @@
 package metrics
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 
 	"github.com/Yui100901/matrestra/api"
 )
+
+var installedVersion = regexp.MustCompile(`^[a-zA-Z0-9+_.:~-]{1,128}$`)
 
 func parse(raw string) (*api.SSHServerSample, string) {
 	lines := strings.Split(strings.TrimSpace(raw), "\n")
@@ -62,6 +65,17 @@ func parse(raw string) (*api.SSHServerSample, string) {
 		}
 	}
 	s.MemoryBytes, s.AvailableBytes = kib(values["MemTotal:"]), kib(values["MemAvailable:"])
+	s.SwapBytes = kib(values["SwapTotal:"])
+	switch values["cgroup"] {
+	case "cgroup2fs", "tmpfs", "cgroup":
+		s.Cgroup = values["cgroup"]
+	}
+	if installedVersion.MatchString(values["docker"]) {
+		s.Docker = values["docker"]
+	}
+	if installedVersion.MatchString(values["compose"]) {
+		s.Compose = values["compose"]
+	}
 	if s.MemoryBytes != nil && *s.MemoryBytes == 0 {
 		s.MemoryBytes = nil
 	}

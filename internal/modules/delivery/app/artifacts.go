@@ -76,7 +76,7 @@ func (s *Service) readOriginal(ctx context.Context, tx *sql.Tx, space string, re
 
 func (s *Service) Artifacts(ctx context.Context, in api.ArtifactQuery) (api.ArtifactPage, error) {
 	out := api.ArtifactPage{Items: []api.Artifact{}}
-	err := s.Run(ctx, "delivery.artifacts", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "delivery.artifacts", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if in.Offset < 0 || len(in.ID) > 128 || (in.ID != "" && in.Offset != 0) {
 			return access.ErrInvalid
 		}

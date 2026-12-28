@@ -130,7 +130,11 @@ func (s *Service) advance(ctx context.Context, tx *sql.Tx, space string, w watch
 }
 
 func (s *Service) sweep(ctx context.Context, tx *sql.Tx) error {
-	rows, err := tx.QueryContext(ctx, "SELECT space_id,payload FROM event_windows WHERE enabled=1 AND next_at BETWEEN 1 AND ? ORDER BY next_at,node_id,field LIMIT 32", s.Bus.Now().UnixMilli())
+	stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+	if maskErr != nil {
+		return maskErr
+	}
+	rows, err := tx.QueryContext(ctx, "SELECT space_id,payload FROM event_windows WHERE instr(?, '|'||space_id||'|')=0 AND (enabled=1 AND next_at BETWEEN 1 AND ?) ORDER BY next_at,node_id,field LIMIT 32", stopped, s.Bus.Now().UnixMilli())
 	if err != nil {
 		return err
 	}
@@ -173,7 +177,11 @@ func (s *Service) Register(w *work.Worker) {
 	w.Timers = append(w.Timers, work.Schedule{ID: "events.deadlines", Every: time.Second, Spec: work.Spec{Module: "events", Kind: "tick", Recovery: work.Retry},
 		Due: func(ctx context.Context, tx *sql.Tx, now time.Time) (bool, error) {
 			var due bool
-			err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM event_windows WHERE enabled=1 AND next_at BETWEEN 1 AND ?)", now.UnixMilli()).Scan(&due)
+			stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+			if maskErr != nil {
+				return false, maskErr
+			}
+			err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM event_windows WHERE instr(?, '|'||space_id||'|')=0 AND (enabled=1 AND next_at BETWEEN 1 AND ?))", stopped, now.UnixMilli()).Scan(&due)
 			return due, err
 		}})
 	w.Handlers[work.Route{Module: "events", Name: "tick"}] = func(context.Context, work.Job) (work.Command, error) { return s.sweep, nil }

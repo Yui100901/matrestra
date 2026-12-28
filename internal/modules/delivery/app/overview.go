@@ -20,7 +20,7 @@ func (s *Service) Overview(ctx context.Context, q api.DeliveryOverviewQuery) (ap
 		ProjectID: q.ProjectID, Builds: []api.DeliveryActivity{},
 		Deployments: []api.DeliveryActivity{},
 	}
-	err := s.Run(ctx, "delivery.overview", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "delivery.overview", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if _, err := s.authorize(ctx, tx, a, q.ProjectID, ""); err != nil {
 			return err
 		}

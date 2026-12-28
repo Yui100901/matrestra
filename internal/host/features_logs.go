@@ -15,6 +15,9 @@ import (
 
 func mountLogs(ctx context.Context, r chi.Router, rt access.Runtime, init startup) error {
 	s := &logs.Service{Runtime: rt, Providers: map[string]logs.Adapter{"service": logs.Stored(rt, "services", services.LogResource, services.Output)}}
+	if init.spaceHooks != nil {
+		init.spaceHooks(s.SpaceHooks())
+	}
 	if err := attachLogs(ctx, s, init); err != nil {
 		return err
 	}

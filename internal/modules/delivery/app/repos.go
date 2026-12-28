@@ -29,6 +29,7 @@ type Service struct {
 	access.Runtime
 	Vault          Vault
 	Origins        gitstore.Registry
+	GitSSH         *gitstore.SSHTransport
 	Project        func(context.Context, *sql.Tx, string, string) (api.Project, error)
 	ResolveSetting func(context.Context, *sql.Tx, access.Subject, api.SettingRef) (api.Setting, error)
 	Variables      func(context.Context, *sql.Tx, access.Subject, api.SettingScope) ([]api.Setting, error)
@@ -89,7 +90,7 @@ func (s *Service) Repositories(ctx context.Context, in api.ProjectRef) (api.Repo
 		if err != nil {
 			return err
 		}
-		registry, err := s.registry(ctx, tx, a.Space)
+		registry, err := s.registry(ctx, tx, a.Space, in.ID)
 		if err != nil {
 			return err
 		}
@@ -131,7 +132,7 @@ func (s *Service) resolve(ctx context.Context, tx *sql.Tx, a access.Subject, d a
 	if !domain.ValidSet(d) {
 		return f, access.ErrInvalid
 	}
-	registry, err := s.registry(ctx, tx, a.Space)
+	registry, err := s.registry(ctx, tx, a.Space, d.ProjectID)
 	if err != nil {
 		return f, err
 	}
@@ -200,7 +201,7 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, v a
 	}
 	// Reusing an alias after an administrator replaced its origin is a
 	// source change even if the submitted definitions only add a repository.
-	registry, err := s.registry(ctx, tx, a.Space)
+	registry, err := s.registry(ctx, tx, a.Space, v.ProjectID)
 	if err != nil {
 		return c, err
 	}
@@ -352,7 +353,7 @@ func (s *Service) BrowseRepository(ctx context.Context, in api.RepoBrowse) (api.
 			}
 		}
 		var err error
-		registry, err = s.registry(ctx, tx, f.Actor.Space)
+		registry, err = s.registry(ctx, tx, f.Actor.Space, f.Set.ProjectID)
 		return err
 	}
 	err := s.Run(ctx, "delivery.browse", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
@@ -412,7 +413,7 @@ func (s *Service) collect(ctx context.Context, f sourceContext, alias, override 
 			return err
 		}
 		var err error
-		registry, err = s.registry(ctx, tx, f.Actor.Space)
+		registry, err = s.registry(ctx, tx, f.Actor.Space, f.Set.ProjectID)
 		return err
 	}
 	// Disclose only the failing stage and only while the caller can

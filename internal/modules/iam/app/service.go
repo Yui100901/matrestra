@@ -45,6 +45,7 @@ type Service struct {
 	impactKey     []byte
 	catalog       catalog
 	objects       map[string]module.ObjectProvider
+	spaceHooks    []module.SpaceHooks
 	bus           *work.Bus
 	hashing       chan struct{}
 }
@@ -66,6 +67,9 @@ func New(b *work.Bus, bundles []module.Bundle) (*Service, error) {
 	}
 	s := &Service{impactKey: []byte(rand.Text()), bus: b, catalog: c, hashing: make(chan struct{}, 2), objects: map[string]module.ObjectProvider{}}
 	for i, b := range bundles {
+		if b.Space != nil {
+			s.spaceHooks = append(s.spaceHooks, *b.Space)
+		}
 		if b.Objects != nil {
 			provider := *b.Objects
 			if provider.Source != "" {
@@ -290,7 +294,7 @@ func (s *Service) reject(ctx context.Context, a identity, action string, reason 
 	if reason == nil {
 		return nil
 	}
-	if !errors.Is(reason, ErrSession) && !errors.Is(reason, ErrDenied) && !errors.Is(reason, ErrLastAdmin) && !errors.Is(reason, ErrConflict) && !errors.Is(reason, ErrClosed) {
+	if !errors.Is(reason, ErrSession) && !errors.Is(reason, ErrDenied) && !errors.Is(reason, ErrLastAdmin) && !errors.Is(reason, ErrConflict) && !errors.Is(reason, ErrClosed) && !errors.Is(reason, work.ErrUnavailable) {
 		return reason
 	}
 	if err := s.bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
@@ -304,7 +308,14 @@ func (s *Service) reject(ctx context.Context, a identity, action string, reason 
 type operation func(context.Context, *sql.Tx, identity) error
 
 func (s *Service) run(ctx context.Context, action, permission string, do operation) error {
-	return s.transact(ctx, action, permission, do, s.bus.DB.Write)
+	return s.transact(ctx, action, permission, func(ctx context.Context, tx *sql.Tx, a identity) error {
+		if !spaceControl(action) {
+			if err := s.bus.RequireSpace(ctx, tx, a.space.ID); err != nil {
+				return err
+			}
+		}
+		return do(ctx, tx, a)
+	}, s.bus.DB.Write)
 }
 
 func (s *Service) view(ctx context.Context, action, permission string, do operation) error {

@@ -93,6 +93,8 @@ type ContainerImage struct {
 }
 
 type ContainerVolume struct {
+	Managed   bool   `json:"managed,omitempty"`
+	Identity  string `json:"identity,omitempty"`
 	Protected bool   `json:"protected,omitempty"`
 	Name      string `json:"name"`
 	Driver    string `json:"driver"`
@@ -149,6 +151,7 @@ type ContainerRecreation struct {
 
 type ContainerOperation struct {
 	ContainerRef
+	BatchID       string               `json:"batchId,omitempty"`
 	Recreation    *ContainerRecreation `json:"recreation,omitempty"`
 	ArtifactID    string               `json:"artifactId,omitempty"`
 	Create        *ContainerCreate     `json:"create,omitempty"`
@@ -210,16 +213,18 @@ type ContainerCreate struct {
 }
 
 type ContainerPreview struct {
-	Create      *ContainerCreate `json:"create,omitempty"`
-	Image       string           `json:"image,omitempty"`
-	Tag         string           `json:"tag,omitempty"`
-	Manifest    string           `json:"manifest,omitempty"`
-	Target      ContainerTarget  `json:"target"`
-	Kind        string           `json:"kind"`
-	ContainerID string           `json:"containerId"`
-	PackageID   string           `json:"packageId"`
-	Name        string           `json:"name"`
-	Reason      string           `json:"reason"`
+	VolumeIdentity string           `json:"volumeIdentity,omitempty"`
+	BatchID        string           `json:"batchId,omitempty"`
+	Create         *ContainerCreate `json:"create,omitempty"`
+	Image          string           `json:"image,omitempty"`
+	Tag            string           `json:"tag,omitempty"`
+	Manifest       string           `json:"manifest,omitempty"`
+	Target         ContainerTarget  `json:"target"`
+	Kind           string           `json:"kind"`
+	ContainerID    string           `json:"containerId"`
+	PackageID      string           `json:"packageId"`
+	Name           string           `json:"name"`
+	Reason         string           `json:"reason"`
 }
 
 type ContainerDecision struct {

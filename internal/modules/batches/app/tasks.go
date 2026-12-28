@@ -41,7 +41,7 @@ func classify(v api.BatchSummary) (string, string) {
 // Do not progress a wave or settle a timeout while listing tasks.
 func (s *Service) Tasks(ctx context.Context, q api.TaskQuery) (api.TaskPage, error) {
 	var out api.TaskPage
-	err := s.Run(ctx, "batches.tasks", "batches.read", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "batches.tasks", "batches.read", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		allow, err := s.reader(ctx, tx)
 		if err != nil {
 			return err

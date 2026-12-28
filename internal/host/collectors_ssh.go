@@ -8,17 +8,22 @@ import (
 	"errors"
 
 	"github.com/Yui100901/matrestra/api"
+	ops "github.com/Yui100901/matrestra/internal/modules/ops/app"
 	services "github.com/Yui100901/matrestra/internal/modules/services/app"
 	"github.com/Yui100901/matrestra/internal/modules/ssh/transport"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
-func attachCollectors(ctx context.Context, s *services.Service, init startup) error {
+func attachCollectors(ctx context.Context, s *services.Service, cases *services.Incidents, init startup) error {
 	remote, err := sshService(ctx, s.Runtime, init.master)
 	if err != nil {
 		return err
 	}
 	remote.MaintenanceTarget = s.MaintenanceTarget
+	cases.Host = remote.MaintenanceRevision
+	cases.Sources["systemd"] = systemdIncidentSource(s.Runtime)
+	commands := &ops.Service{Runtime: s.Runtime}
+	cases.Sources["ops"] = services.IncidentSource{Point: "ops.read", Lookup: commands.IncidentActivity, Nearby: commands.IncidentChanges}
 	s.ServerMuted = remote.ServiceMuted
 	s.Optional["ssh"] = services.Collector{Revision: remote.MonitorRevision, Collect: func(ctx context.Context, a access.Subject, v api.ServiceAddress, guard func(context.Context, *sql.Tx) error) api.ServiceObservation {
 		o := api.ServiceObservation{Stage: "ssh", Quality: "bad", Certificate: "none"}

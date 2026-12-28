@@ -166,7 +166,24 @@ func (s *Service) progressDeploy(ctx context.Context, j work.Job, id string, t *
 		} else {
 			reply, callErr = s.exchange(ctx, d, action, content, guard)
 		}
-		err = s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		err = s.Bus.RecordResult(ctx, j, func(ctx context.Context, tx *sql.Tx, stopped bool) error {
+			if stopped {
+				// A stop between SSH and the local result may only settle the
+				// original phase. A staged artifact cannot proceed to activation.
+				live, err := loadDispatch(ctx, tx, j.Space, id)
+				if err != nil {
+					return err
+				}
+				if live.JobID != j.ID || live.Actor.Member != j.Subject || live.Actor.Principal != j.Actor ||
+					live.Phase != d.Phase || live.Status != "review" || live.Reason != "space_paused" {
+					return work.ErrLease
+				}
+				acceptReceipt(&d, reply, callErr)
+				if d.Status == "running" {
+					d.Status, d.Phase, d.Reason = "failed", "blocked", "space_paused"
+				}
+				return s.journal(ctx, tx, &d, d.Actor)
+			}
 			live, err := s.currentDispatch(ctx, tx, j, id)
 			if err != nil {
 				return err

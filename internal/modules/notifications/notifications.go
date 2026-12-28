@@ -1,4 +1,4 @@
-// Package notifications provides an opt-in mail transport.
+// Package notifications provides a personal inbox and opt-in mail transport.
 package notifications
 
 import (
@@ -17,4 +17,4 @@ var page []byte
 //go:embed migrations/*.sql
 var migrations embed.FS
 
-var Bundle = module.Bundle{Manifest: manifest, Page: page, Migrations: migrations, OnDisable: app.Suspend, BeforeResume: app.Suspend}
+var Bundle = module.Bundle{Space: &spaceHooks, Manifest: manifest, Page: page, Migrations: migrations, OnDisable: app.Suspend, BeforeResume: app.Suspend}

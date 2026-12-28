@@ -1,6 +1,7 @@
 package api
 
 type SSHInspectionTarget struct {
+	WindowID    string       `json:"windowId,omitempty"`
 	Services    []ServiceRef `json:"services,omitempty"`
 	Target      SSHRef       `json:"target"`
 	Revision    int64        `json:"revision"`
@@ -9,6 +10,9 @@ type SSHInspectionTarget struct {
 }
 
 type SSHInspectionRequest struct {
+	GroupID         string                `json:"groupId,omitempty"`
+	GroupRevision   int64                 `json:"groupRevision,omitempty"`
+	AllowOverlap    bool                  `json:"allowOverlap,omitempty"`
 	Fields          []string              `json:"fields,omitempty"`
 	ReferenceID     string                `json:"referenceId,omitempty"`
 	IntervalMinutes int                   `json:"intervalMinutes,omitempty"`
@@ -26,15 +30,55 @@ type SSHInspectionResult struct {
 }
 
 type SSHMaintenanceImpact struct {
-	Items []SSHMaintenanceMatch `json:"items"`
+	Delivery   []SSHMaintenanceWork  `json:"delivery,omitempty"`
+	Items      []SSHMaintenanceMatch `json:"items"`
+	OpsChecked bool                  `json:"opsChecked,omitempty"`
+	Tasks      []SSHMaintenanceTask  `json:"tasks,omitempty"`
+}
+
+type SSHMaintenanceEntry struct {
+	Target    SSHRef           `json:"target"`
+	Revision  int64            `json:"revision"`
+	CanManage bool             `json:"canManage"`
+	Windows   []SSHMaintenance `json:"windows"`
+}
+
+type SSHMaintenanceWork struct {
+	ServerID  string `json:"serverId"`
+	ProjectID string `json:"projectId"`
+	Project   string `json:"project"`
+	Service   string `json:"service"`
+	Kind      string `json:"kind"`
+	Role      string `json:"role"`
+	Status    string `json:"status"`
+	ID        string `json:"id,omitempty"`
+	At        int64  `json:"at,omitempty"`
+	WindowAt  int64  `json:"windowAt,omitempty"`
+}
+
+type SSHMaintenanceTask struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Servers  []string `json:"servers"`
+	Status   string   `json:"status"`
+	At       int64    `json:"at"`
+	WindowAt int64    `json:"windowAt,omitempty"`
+}
+
+type SSHMaintenanceAlternative struct {
+	Label     string `json:"label"`
+	Source    string `json:"source"`
+	Health    string `json:"health"`
+	CheckedAt int64  `json:"checkedAt,omitempty"`
 }
 
 type SSHMaintenanceMatch struct {
-	ServerID  string     `json:"serverId"`
-	Name      string     `json:"name"`
-	Address   string     `json:"address"`
-	Target    ServiceRef `json:"target"`
-	CanManage bool       `json:"canManage"`
+	Alternatives []SSHMaintenanceAlternative `json:"alternatives,omitempty"`
+	ServerID     string                      `json:"serverId"`
+	Name         string                      `json:"name"`
+	Address      string                      `json:"address"`
+	Target       ServiceRef                  `json:"target"`
+	CanManage    bool                        `json:"canManage"`
 }
 
 type SSHMaintenance struct {

@@ -81,6 +81,24 @@ func (s *Service) beginSample(ctx context.Context, tx *sql.Tx, a access.Subject,
 		*out = *c
 		return nil // Share the current attempt. Never open a second channel.
 	}
+	// Count under the same writer lock that admits this attempt. Expired
+	// leases do not reserve capacity after a crash. A suspended schedule does
+	// not grant or revoke the ability to collect manually.
+	policy, err := monitorPolicy(ctx, tx, a.Space)
+	if err != nil {
+		return err
+	}
+	if task.job != nil && !policy.Enabled {
+		return access.ErrLimit
+	}
+	var active int
+	if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM ssh_bindings
+ WHERE space_id=? AND collection_status='running' AND attempted_at>?`, a.Space, s.Bus.Now().Add(-collectionLease).UnixMilli()).Scan(&active); err != nil {
+		return err
+	}
+	if active >= policy.Concurrency {
+		return access.ErrLimit
+	}
 	task.actor, task.target, task.trace = a, t, a.Trace(in.NodeID)
 	out.Status, out.AttemptedAt = "running", s.Bus.Now().UnixMilli()
 	if _, err = tx.ExecContext(ctx, `UPDATE ssh_bindings SET collection_id=?,collection_status='running',attempted_at=?

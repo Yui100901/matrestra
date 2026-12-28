@@ -8,9 +8,11 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	events "github.com/Yui100901/matrestra/internal/modules/events/app"
+	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/app"
 	mail "github.com/Yui100901/matrestra/internal/modules/notifications/app"
 	services "github.com/Yui100901/matrestra/internal/modules/services/app"
 	monitor "github.com/Yui100901/matrestra/internal/modules/services/contract"
+	ssh "github.com/Yui100901/matrestra/internal/modules/ssh/app"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
@@ -18,6 +20,16 @@ func (p *featurePorts) shareEvents(s *events.Service)     { p.events = s }
 func (p *featurePorts) shareServices(s *services.Service) { p.services = s }
 
 func (p *featurePorts) attachNotifications(s *mail.Service) {
+	if vault, ok := s.Vault.(ssh.Vault); ok {
+		server := &ssh.Service{Runtime: s.Runtime, Resolve: nodes.Resolve, Vault: vault}
+		s.Servers = server.NotificationFeed
+	}
+	if p.ops != nil {
+		s.Operations = p.ops.NotificationFeed
+	}
+	if p.delivery != nil {
+		s.ExternalJobs = p.delivery.ExternalInbox
+	}
 	if p.events != nil {
 		s.Device = p.events.DeliveryStamp
 		local := p.events.Notify
@@ -32,6 +44,7 @@ func (p *featurePorts) attachNotifications(s *mail.Service) {
 		}
 	}
 	if p.services != nil {
+		s.Incidents = p.services.IncidentInbox
 		s.Monitoring = func(ctx context.Context, tx *sql.Tx, a access.Subject, id, _ string) (string, error) {
 			if err := s.Bus.Require(ctx, tx, "services"); err != nil {
 				return "", err

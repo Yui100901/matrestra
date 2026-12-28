@@ -14,6 +14,7 @@ import RuntimeLogs from './RuntimeLogs'
 import { ProjectLink } from './ProjectLink'
 import { machines } from './machines'
 import ServiceTarget from './ServiceTarget'
+import ExternalJobs from './ExternalJobs'
 import ServiceDiagnostics, { ProjectAccessLinks } from './ServiceDiagnostics'
 import ProjectServerPicker from './ProjectServerPicker'
 import s from '../../patterns/Fields.module.css'
@@ -142,10 +143,11 @@ export default function ProjectServices({ client, project, canCreateLogs, canCre
             {data.canConfigure && <Button onClick={() => bind(v.service)}>绑定服务器</Button>}
             <ServiceDiagnostics client={client} project={project} service={v} targets={targets} canCreate={canCreateChecks}
               canMonitor={links.some(link => link.id === 'services')} canDeploy={data.canDeploy} canExecute={data.canExecute} />
+            {!!v.revision && <ExternalJobs client={client} service={v} canManage={data.canConfigure} />}
             {protection && !!v.revision && <ProjectLink {...link} panel="protection" label="数据保护" extra={{ service:v.service }} />}
             {data.canConfigure && <Button onClick={() => { clear(); set(v) }}>{v.revision ? '编辑服务' : '补全登记'}</Button>}
             {data.canConfigure && !!v.revision && <Popconfirm title={'移除服务「' + v.name + '」？'}
-              description="只移除服务登记，执行图历史和远端文件保留。" okText="确认移除" cancelText="取消"
+              description="关联的外部作业将停用，回执凭据将撤销。执行图历史和远端文件保留。" okText="确认移除" cancelText="取消"
               onConfirm={() => remove(v)} disabled={!!all.length || busy}>
               <Button type="text" danger disabled={!!all.length || busy} title={all.length ? '请先解绑所有环境的实例' : undefined}>移除服务</Button>
             </Popconfirm>}
