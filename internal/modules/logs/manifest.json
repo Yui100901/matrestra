@@ -7,7 +7,7 @@
     "log_subscriptions"
   ],
   "tables": [
-    "log_sources"
+    "log_sources", "log_history", "log_positions"
   ],
   "permissions": [
     {"id":"logs.read","label":"查看脱敏日志","version":1,"risk":"normal","scope":"object","policy":"ordinary","duties":[],"requires":[]},

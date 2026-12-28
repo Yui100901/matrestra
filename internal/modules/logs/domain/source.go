@@ -17,6 +17,9 @@ var containerName = regexp.MustCompile(`^name:[a-zA-Z0-9][a-zA-Z0-9_.-]{1,119}$`
 var journal = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9_.@-]{0,100}\.service$`)
 
 func Valid(s api.LogSource) bool {
+	if s.RetentionDays < 0 || s.RetentionDays > 30 || s.RetentionDays > 0 && (!s.Follow || !s.Enabled || s.Kind != "journal" && s.Kind != "container") {
+		return false
+	}
 	if s.NotifyCollector && (!s.Enabled || s.Kind != "device") {
 		return false
 	}

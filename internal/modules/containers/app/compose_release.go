@@ -19,7 +19,7 @@ type composeClient interface {
 }
 
 type composeEnvironment interface {
-	ResolveComposeEnvironment(context.Context, *sql.Tx, access.Subject, api.ContainerTarget, api.GraphRef, []api.GraphPort) (map[string]string, string, error)
+	ResolveComposeEnvironment(context.Context, *sql.Tx, access.Subject, api.ContainerTarget, api.GraphRef, []api.GraphPort, []api.GraphEnvironmentSource) (map[string]string, string, error)
 }
 
 func currentStack(ctx context.Context, tx *sql.Tx, b binding, name string) (string, []engine.ComposeInstance, error) {
@@ -63,7 +63,7 @@ func (s *Service) stackPlan(ctx context.Context, tx *sql.Tx, t contract.Task, b 
 	if err != nil {
 		return none, "", "", err
 	}
-	env, revision, err := source.ResolveComposeEnvironment(ctx, tx, t.Actor, b.Host.ContainerTarget, b.Graph, t.Ports)
+	env, revision, err := source.ResolveComposeEnvironment(ctx, tx, t.Actor, b.Host.ContainerTarget, b.Graph, t.Ports, t.Environment)
 	if err != nil {
 		return none, "", "", err
 	}

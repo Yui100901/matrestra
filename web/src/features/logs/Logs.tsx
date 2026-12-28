@@ -19,6 +19,8 @@ import Targets from './Targets'
 import ContainerTarget, { validContainerID } from './ContainerTarget'
 import { RunSummary, validRunTarget } from './RunTarget'
 import Viewer from './Viewer'
+import History from './History'
+import LogRetention from '../../patterns/LogRetention'
 import s from '../../patterns/Fields.module.css'
 
 const picks: Record<string, string> = { file: '/var/log/app/main.log', journal: 'example.service', device: '日志事件键，例如 log', container: '完整容器 ID' }
@@ -39,7 +41,7 @@ export default function Logs({ account, client }: Context) {
   const list = useRead(client, 'logSources', true, String(revision))
   const { busy, run, error, clear } = useAction()
   const [draft, edit] = useState<LogSource>()
-  const [reading, watch] = useState<Pick<LogSummary, 'id' | 'revision'>>()
+  const [reading, watch] = useState<Pick<LogSummary, 'id' | 'revision'> & { history?: boolean }>()
   const { items, source, title, missing, preset } = scope(params, list.data?.items ?? [])
   const origin = useLogOrigin({ client, account }, list.data?.kinds.includes(preset?.kind ?? '') ? preset : undefined, revision)
   const pinned = !!origin && !!draft && !draft.id
@@ -51,6 +53,7 @@ export default function Logs({ account, client }: Context) {
   useEffect(() => {
     if (opened.current || !list.data) return
     opened.current = true
+    if (source?.available && source.retentionDays && params.get('open') === 'history') watch({ id: source.id, revision: source.revision, history: true })
     if (source?.available && params.get('open') === '1') watch({ id: source.id, revision: source.revision })
   }, [list.data, params, source])
   function view(item: LogSummary) {
@@ -66,11 +69,11 @@ export default function Logs({ account, client }: Context) {
   const [status, report] = useState('')
   useDraft(!!draft)
   function start(v: LogSource) {
-    const { id, revision, name, kind, target, selector, enabled, follow, projectId, deploymentId, deploymentRevision } = v
+    const { id, revision, name, kind, target, selector, enabled, follow, retentionDays, projectId, deploymentId, deploymentRevision } = v
     clear()
     watch(undefined)
     report('')
-    edit({ id, revision, name, kind, target, selector, enabled, follow, projectId, deploymentId, deploymentRevision })
+    edit({ id, revision, name, kind, target, selector, enabled, follow, retentionDays, projectId, deploymentId, deploymentRevision })
   }
   function createSource(kind = preset?.kind ?? 'service') {
     const v = { ...fresh(), kind }
@@ -167,12 +170,14 @@ export default function Logs({ account, client }: Context) {
         {draft.kind === 'file' && <div className={s.muted}>可读取 /var/log/ 下的普通文件，如 /var/log/nginx/access.log。</div>}
         {!review && !origin && draft.kind === 'task' && !invalidRun && <RunSummary account={account} client={client} target={draft.target} />}
         <div className={s.actions}>允许采集<Switch aria-label="允许采集" disabled={busy} checked={draft.enabled}
-          onChange={enabled => edit({ ...draft, enabled, notifyCollector: undefined, follow: enabled ? draft.follow : undefined })} /></div>
+          onChange={enabled => edit({ ...draft, enabled, notifyCollector: undefined, follow: enabled ? draft.follow : undefined, retentionDays: enabled ? draft.retentionDays : undefined })} /></div>
         {canFollow && <div className={s.actions}>
           <Checkbox disabled={!draft.enabled || busy} checked={!!draft.follow}
-            onChange={e => edit({ ...draft, follow: e.target.checked || undefined })}>后台自动采集</Checkbox>
+            onChange={e => edit({ ...draft, follow: e.target.checked || undefined, retentionDays: e.target.checked ? draft.retentionDays : undefined })}>后台自动采集</Checkbox>
           <span className={s.muted}>启用后即使未打开日志页，平台也会定期连接目标并读取日志。</span>
         </div>}
+        {canFollow && draft.enabled && draft.follow && <LogRetention value={draft.retentionDays} disabled={busy}
+          change={days => edit({ ...draft, retentionDays: days || undefined })} />}
         {draft.kind === 'device' && <>
           <div className={s.note}>采集位置填写设备已发布的事件键。事件须包含必填文本 level 和 message，可另传公开事件码 code。</div>
           <Checkbox disabled={!draft.enabled || busy} checked={!!draft.notifyCollector} onChange={e => edit({ ...draft, notifyCollector: e.target.checked })}>
@@ -196,7 +201,9 @@ export default function Logs({ account, client }: Context) {
           detail ? <div className={s.stack}>
             {viewing ? <DescriptionBar item={detail} /> : <SourceDetail item={detail} client={client} account={account} />}
             <div className={s.actions}>
-              {detail.available && !viewing && <Button type="primary" onClick={() => view(detail)}>查看日志</Button>}
+              {detail.available && (!viewing || reading?.history) && <Button type="primary" onClick={() => view(detail)}>查看日志</Button>}
+              {detail.available && !!detail.retentionDays && !(viewing && reading?.history) && <Button
+                onClick={() => watch({ id: detail.id, revision: detail.revision, history: true })}>历史日志</Button>}
               {detail.canManage && <Button onClick={() => start(detail)}>设置</Button>}
               {!source && !viewing && <Button onClick={stop}>返回来源列表</Button>}
             </div>
@@ -213,7 +220,9 @@ export default function Logs({ account, client }: Context) {
             <NextStep kind="readonly" message={origin ? '此目标暂无可见日志源。请联系有日志源登记权限的管理员。' :
               '请联系管理员分配日志读取范围，登记来源还需要日志源登记权限。'} />}
       </Panel>
-      {detail && viewing && <Viewer key={detail.id + '@' + detail.revision} client={client} source={detail}
+      {detail && viewing && reading?.history && !!detail.retentionDays &&
+        <History key={detail.id + '@' + detail.revision} client={client} source={detail} close={stop} />}
+      {detail && viewing && !reading?.history && <Viewer key={detail.id + '@' + detail.revision} client={client} source={detail}
         close={stop} reload={list.reload} />}
     </>}
     {review && <Sensitive client={client} title="确认日志来源"
@@ -221,6 +230,8 @@ export default function Logs({ account, client }: Context) {
       acknowledge={() => client.call('logReview', { source: review })}
       submit={token => save(review, token)} close={() => confirm(undefined)}>
       <div className={s.note}>{review.name} · {labels[review.kind]}<div className={s.code}>{review.target} {review.selector}</div></div>
+      {!!review.retentionDays && <div>加密留存脱敏日志 {review.retentionDays} 天</div>}
+      {previous && !!previous.retentionDays && <Alert type="warning" title="保存将清除这一来源旧修订的历史日志和读取位置。" />}
       {review.follow && <div>后台自动采集 · 关闭页面后仍会读取此来源。</div>}
       {review.kind === 'container' && named(review.selector) && <div>跟随同名容器，替换实例后将从新容器最近的记录开始读取。</div>}
       {review.enabled && <div>采集人　{account.member.displayName}（{account.member.handle}）</div>}
