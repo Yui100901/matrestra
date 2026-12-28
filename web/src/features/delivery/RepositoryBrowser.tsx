@@ -6,6 +6,7 @@ import type { RepoBrowse, RepoPage, RepoSpec } from '../../api/generated'
 import { useQuery } from '../../patterns/useQuery'
 import CopyableID from '../../patterns/CopyableID'
 import EditorModal from '../../patterns/EditorModal'
+import GitConnection, { gitFailures } from './GitConnection'
 import { LoadState } from '../../ui'
 import s from '../../patterns/Fields.module.css'
 
@@ -16,8 +17,7 @@ type Props = {
 }
 const labels: Record<string, string> = { branch: '分支', tag: '标签', sha: '提交' }
 const failures: Record<string, string> = {
-  authentication: '仓库鉴权失败，请核对私库用户名、凭据版本和只读权限。',
-  connection: '无法连接仓库，请核对地址、网络和仓库读取权限。',
+  ...gitFailures,
   reference: '已连接仓库，但没有找到指定引用。请选择现有分支或标签。',
   changed: '当前引用已经更新。为避免混用两个版本，请刷新再查看。',
   unavailable: '无法读取指定对象，文件可能已被删除或路径不再有效。',
@@ -28,6 +28,7 @@ export default function RepositoryBrowser(props: Props) {
   const [action, open] = useState('')
   if (!page.canCheckout) return null
   return <>
+    {!compact && !props.runtime && <GitConnection client={props.client} page={page} item={props.item} choose={v => props.use(v, '')} />}
     {page.canManage && <Button size="small" onClick={() => open('refs')}>{props.runtime ? '选择分支、标签或提交' : compact ? '选择分支或标签' : '测试连接与分支'}</Button>}
     {!compact && <>
       <Button size="small" onClick={() => open('tree')}>浏览文件</Button>

@@ -44,6 +44,12 @@ func (h Dialer) permits(ip netip.Addr) bool {
 var ErrDenied = errors.New("destination denied")
 
 func (h Dialer) DialContext(ctx context.Context, network, address string) (net.Conn, error) {
+	return h.DialPinned(ctx, network, address, netip.Addr{})
+}
+
+// DialPinned verifies every DNS answer as usual and, if supplied, connects
+// only to the previously approved address. Never redial the hostname.
+func (h Dialer) DialPinned(ctx context.Context, network, address string, pinned netip.Addr) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return nil, ErrDenied
@@ -59,10 +65,20 @@ func (h Dialer) DialContext(ctx context.Context, network, address string) (net.C
 	if len(ips) == 0 {
 		return nil, ErrDenied
 	}
+	found := !pinned.IsValid()
 	for _, ip := range ips {
 		if !h.permits(ip) {
 			return nil, ErrDenied
 		}
+		if pinned.IsValid() && ip.Unmap() == pinned.Unmap() {
+			found = true
+		}
+	}
+	if !found {
+		return nil, ErrDenied
+	}
+	if pinned.IsValid() {
+		ips = []netip.Addr{pinned.Unmap()}
 	}
 	var d net.Dialer
 	for _, ip := range ips {

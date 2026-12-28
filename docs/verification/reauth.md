@@ -637,6 +637,10 @@
 
 | 文件或函数 | 记号 | 用途及工单 |
 | --- | --- | --- |
+| internal/modules/delivery/app/git_networks.go#PreviewGitNetworks | Acknowledge | #504 预览本空间允许访问的 Git 内网范围与受影响仓库，不重输登录密码 |
+| internal/modules/delivery/app/git_networks.go#ApplyGitNetworks | ConsumeImpact | #504 核对授权、网段与来源修订后保存 |
+| internal/modules/delivery/app/git_setup.go#ObserveGit | Acknowledge | #504 仅读取 SSH 主机指纹与连接地址，确认前不授信、不发送仓库凭据 |
+| internal/modules/delivery/app/settings.go#changeSource | ConsumeImpact | #504 按已核对的主机身份、地址和项目范围登记来源 |
 | web/src/features/account/SpaceLifecycle.tsx | Sensitive spaceReview | #308 停止接收任务、归档或恢复空间前显示影响并重新验证身份 |
 | internal/modules/iam/app/space_lifecycle.go#SpaceReview | Confirm | #308 核对管理员身份、目标空间和排空状态，受保护空间不可停用 |
 | internal/modules/iam/app/space_lifecycle.go#SpaceApply | Consume | #308 限本次转换使用，过期或排空条件变化后重新检查 |

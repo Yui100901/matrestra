@@ -37,6 +37,7 @@ export type Entry = {
   ServerMonitoring?: ComponentType<{ client: Client; servers: Server[]; groups?: NodeGroup[]; initial: string[]; ops?: boolean; delivery?: boolean; docker?: boolean }>
   ServerConfigFiles?: ComponentType<{ client: Client; server: Server }>
   ServerPanel?: ComponentType<{ client: Client; server: string }>
+  ModuleSettings?: ComponentType<{ client: Client }>
   ServerAccess?: ComponentType<Context & {
     node: NodeDetail; checking: boolean; section: string; changed: () => void; preferred?: string
     editEndpoint?: (value: NodeEndpoint) => void

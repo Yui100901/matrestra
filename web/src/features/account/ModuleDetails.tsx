@@ -52,6 +52,7 @@ export default function ModuleDetails({ client, account, item, list, locate, tar
   const allowed = channel ? has('identity.read') && active('identity') :
     [...account.permissions, ...account.scoped].some(v => v.startsWith(item.id + '.'))
   const entries = allowed && enabled ? guide.entries.filter(visible) : []
+  const ModuleSettings = enabled && account.permissions.includes('platform.modules') && features.find(v => v.id === item.id)?.ModuleSettings
   const reverse = list.filter(m => m.requires.includes(item.id) && m.state !== 'disabled')
   const link = (id: string) => <Button size="small" key={id} onClick={() => locate(id)}>
     {describe(id).title} · {active(id) ? '已启用' : '未启用'}
@@ -89,6 +90,7 @@ export default function ModuleDetails({ client, account, item, list, locate, tar
       </div>
       {ExecutionSettings && <ExecutionSettings client={client} />}
       {item.id === 'platform' ? <HostOverview item={item} list={list} locate={locate} /> : <HostChecks item={item} target={target} read={read} />}
+      {ModuleSettings && <div className={s.actions}><ModuleSettings client={client} /></div>}
       {checks && <FeatureReadiness client={client} account={account} list={list} item={item} checks={checks} />}
       <div>
         <strong>本人可用范围</strong>
