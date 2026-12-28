@@ -12,6 +12,12 @@ import { acknowledge, api, assign, bootstrap, box, button, choose, enable, field
 
 // Only exact project, target and selector matches can open a runtime log.
 {
+  const retained = { id: 'source-1', retentionDays: 7 }
+  const history = query => scope(new URLSearchParams(query), [retained])
+  assert.equal(history('source=source-1&open=history').source, retained)
+  for (const query of ['source=source-1&open=history&open=1', 'open=history', 'node=server&open=history', 'source=missing&open=history']) {
+    assert.ok(history(query).missing)
+  }
   const journal = { kind: 'journal', target: 'server', selector: 'web@1.service' }
   const container = { kind: 'container', target: 'dest', selector: 'name:web', projectId: 'app' }
   const local = { kind: 'container', target: 'server.server', selector: 'name:web' }

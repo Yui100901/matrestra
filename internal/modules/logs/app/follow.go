@@ -23,6 +23,9 @@ func (s *Service) RunFollowers(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+			if s.history != nil {
+				_ = s.expireHistory(ctx)
+			}
 			s.followOnce(ctx, active)
 		}
 	}

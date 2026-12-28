@@ -111,7 +111,7 @@ func execute(r wire.Build, base string, mount func(string, []byte) (*os.File, er
 	}
 	cmd.Args = append(cmd.Args, path)
 	var log target.Capture
-	if !private {
+	if !private && !r.PrivateEnvironment {
 		cmd.Stdout = &log
 		cmd.Stderr = &log
 	}

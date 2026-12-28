@@ -70,6 +70,13 @@ try {
     await click('撤销')
     await button(page, '节点 delay_2').waitFor({ state: 'detached' })
     await page.setViewportSize({ width: 320, height: 860 })
+    // setViewportSize resolves before ResizeObserver and the editor's next
+    // layout commit. Measure the settled canvas, keeping the overflow check.
+    await page.waitForFunction(() => {
+      const main = document.querySelector('main')
+      return main && main.clientWidth > 0 && main.scrollWidth <= main.clientWidth + 1 &&
+        document.documentElement.scrollWidth <= innerWidth
+    }, undefined, { timeout: 3000 })
     await noOverflow(page)
     await click('发布预检')
     await click('确认发布')

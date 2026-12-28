@@ -244,7 +244,31 @@ func (s *Service) reap(ctx context.Context) {
 func (s *Service) pullSource(ctx context.Context, w *window, c Collection) (sampledAt int64, outcome string, err error) {
 	started := s.Bus.Now()
 	attempted := false
-	err = s.pool.pull(ctx, started, w, func(ctx context.Context, cur contract.Cursor) (contract.Batch, error) {
+	var previous position
+	var save func(context.Context, contract.Cursor, []api.LogLine) error
+	if c.Source.RetentionDays > 0 {
+		if s.history == nil || !c.Source.Follow {
+			return 0, "", access.ErrDenied
+		}
+		save = func(ctx context.Context, next contract.Cursor, clean []api.LogLine) error {
+			return s.archive(ctx, c, previous, next, clean)
+		}
+	}
+	err = s.pool.pull(ctx, started, w, save, func(ctx context.Context, cur contract.Cursor) (contract.Batch, error) {
+		if save != nil {
+			err := s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+				live, err := s.live(ctx, tx, c.Actor.Space, c.Source.ID)
+				if err != nil || c != live || s.collectible(ctx, tx, c) != nil {
+					return access.ErrDenied
+				}
+				previous, err = s.position(ctx, tx, c)
+				return err
+			})
+			if err != nil {
+				return contract.Batch{}, err
+			}
+			cur = previous.Cursor
+		}
 		attempted = true
 		return s.Providers[c.Source.Kind].Read(ctx, c, cur, func(ctx context.Context, tx *sql.Tx) error {
 			live, err := s.live(ctx, tx, c.Actor.Space, c.Source.ID)

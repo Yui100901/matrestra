@@ -38,7 +38,7 @@
 
 构建开始时，平台按构建服务器关联的项目和环境读取变量。同名变量优先使用环境值，再依次回退到项目值和当前空间的全局值。构建和部署可以使用不同服务器，两端分别取值。运行成员须有该项目的 `projects.settings` 读取权限，读取全局值还需 `projects.defaults`。仅有构建权限时不会注入这些变量。
 
-例如在项目中设置 `APP_PORT=8080`，在测试环境改为 `APP_PORT=18080`。测试机上的脚本直接使用 `./build.sh --port "$APP_PORT"` 就能读到 `18080`，无需另写导出语句。脚本主动打印的普通变量可能进入日志。密码和令牌走凭据引用，平台保留 `MATRESTRA_*`、`PATH` 等控制变量。
+例如在项目中设置 `APP_PORT=8080`，在测试环境改为 `APP_PORT=18080`。测试机上的脚本直接使用 `./build.sh --port "$APP_PORT"` 就能读到 `18080`，无需另写导出语句。脚本主动打印的普通变量可能进入日志。使用[开始节点的 Git 环境文件](project-execution-graph.md#从指定-git-提交加载环境文件)时，平台关闭本次构建的标准输出、标准错误和文本结果收集，文件与目录产物仍可正常产出。密码和令牌走凭据引用，平台保留 `MATRESTRA_*`、`PATH` 等控制变量。
 
 | 变量 | 值 |
 | --- | --- |
@@ -50,7 +50,7 @@
 | `MATRESTRA_PARAM_count` | 名为 count 的单值参数，大小写保留，缺省且无默认值时不注入 |
 | `MATRESTRA_MANIFEST` | 封印的只读 JSON 文件，含 parameters 与 repositories。保留类型、多选数组、带连字符的名称及空值。省略凭据 |
 | `MATRESTRA_SECRET_FILE` | 仅显式绑定授权凭据时提供的只读文件，仅在子进程内可用 |
-| `MATRESTRA_OUTPUT` | 供脚本写入单行非敏感结果的文件，禁止符号链接 |
+| `MATRESTRA_OUTPUT` | 供脚本写入单行非敏感结果的文件，禁止符号链接。使用 Git 环境文件时不会回传此结果 |
 
 ```sh
 cd "$MATRESTRA_REPO_APP_DIR"

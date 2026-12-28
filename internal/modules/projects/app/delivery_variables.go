@@ -37,3 +37,36 @@ func (s *Service) DeliveryVariables(ctx context.Context, tx *sql.Tx, a access.Su
 		return !runtimeenv.Valid(v.Name, v.Value)
 	}), nil
 }
+
+// DeliverySet contributes this exact named layer only. Project defaults
+// have already been resolved for the target and must not be reapplied.
+func (s *Service) DeliverySet(ctx context.Context, tx *sql.Tx, a access.Subject, project, id string, revision int64) ([]api.Setting, error) {
+	if project == "" || id == "" || revision <= 0 {
+		return nil, access.ErrInvalid
+	}
+	if err := s.Bus.Require(ctx, tx, "projects"); err != nil {
+		return nil, access.ErrDenied
+	}
+	scope := api.SettingScope{ProjectID: project, SetID: id}
+	if err := s.settingScope(ctx, tx, a, scope, false); err != nil {
+		return nil, err
+	}
+	set, err := lookupSet(ctx, tx, a.Space, project, id)
+	if err != nil {
+		return nil, err
+	}
+	if set.Archived || set.Revision != revision {
+		return nil, access.ErrConflict
+	}
+	all, err := s.effective(ctx, tx, a, scope, "")
+	if err != nil {
+		return nil, err
+	}
+	out := slices.DeleteFunc(all, func(v api.Setting) bool { return v.SetID != id || v.ProjectID != project })
+	for _, v := range out {
+		if !runtimeenv.Valid(v.Name, v.Value) {
+			return nil, access.ErrInvalid
+		}
+	}
+	return out, nil
+}

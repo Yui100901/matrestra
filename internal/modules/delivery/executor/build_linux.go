@@ -119,14 +119,18 @@ func Build(input io.Reader, output io.Writer) error {
 }
 
 func capture(base, root target.Dir, r wire.Build, archive *os.File, reply *wire.Reply) error {
-	value, err := base.ReadFile("value", 4097)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	// Private dotenv values may be printed or transformed by any command.
+	// Suppress both output channels but retain all declared artifact streams.
+	if !r.PrivateEnvironment {
+		value, err := base.ReadFile("value", 4097)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if !utf8.Valid(value) {
+			return target.ErrUnsafe
+		}
+		reply.Output = strings.TrimSuffix(string(value), "\n")
 	}
-	if !utf8.Valid(value) {
-		return target.ErrUnsafe
-	}
-	reply.Output = strings.TrimSuffix(string(value), "\n")
 	if archive == nil {
 		return nil
 	}
@@ -154,10 +158,10 @@ func capture(base, root target.Dir, r wire.Build, archive *os.File, reply *wire.
 			return err
 		}
 	}
-	if err = out.Flush(); err != nil {
+	if err := out.Flush(); err != nil {
 		return err
 	}
-	if _, err = archive.Seek(0, io.SeekStart); err != nil {
+	if _, err := archive.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
 	reply.FailedProduct = 0

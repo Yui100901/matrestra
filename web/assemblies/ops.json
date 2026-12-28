@@ -58,7 +58,8 @@
     "id": "logs",
     "migrations": [
       "001_logs.sql",
-      "002_collection.sql"
+      "002_collection.sql",
+      "003_history.sql"
     ],
     "page": {
       "title": "统一日志",

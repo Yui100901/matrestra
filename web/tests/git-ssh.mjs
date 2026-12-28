@@ -135,7 +135,7 @@ try {
         await noOverflow(page)
         console.log('Project SSH Git registration, host verification, vault references, pre-save test, branches, browsing and locking passed')
       } finally { await browser.close() }
-    }, undefined, 'delivery,gitsshfixture', { gitSources: {} })
+    }, undefined, 'delivery,gitsshfixture', { gitClient: true })
   } finally {
     child.stdin.end()
     await done

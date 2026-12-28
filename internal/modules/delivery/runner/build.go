@@ -37,6 +37,9 @@ type Reply = wire.Reply
 var errProduct = errors.New("invalid build product stream")
 
 func readReply(src io.Reader, request Request, reply *Reply, receive ProductReceiver) error {
+	if request.PrivateEnvironment {
+		defer func() { reply.Log, reply.Output = "", "" }()
+	}
 	// Only the status/log header is bounded. Product bodies follow it.
 	r := bufio.NewReaderSize(src, 256<<10)
 	header, err := r.ReadSlice('\n')

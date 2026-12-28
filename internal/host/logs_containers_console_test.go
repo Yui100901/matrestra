@@ -58,7 +58,7 @@ func runProjectLogConsole(t *testing.T, script string, controls bool) {
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
 	defer cancel()
 	h := newStagedContainerLab(t, "production", "test", services.Bundle, logs.Bundle)
-	h.bind(t, h.user, h.create(t, "collector", "logs.read", "logs.collect", "logs.manage", "logs.create"), domain.Whole)
+	h.bind(t, h.user, h.create(t, "collector", "logs.read", "logs.filter", "logs.collect", "logs.manage", "logs.create"), domain.Whole)
 	docker := new(containerLogFixture)
 	h.runtime.Engine = docker
 	var restart *restartFixture
@@ -67,6 +67,9 @@ func runProjectLogConsole(t *testing.T, script string, controls bool) {
 		restart, _ = enableRestartFixture(t, h)
 	}
 	ports := &featurePorts{logs: &stream.Service{Runtime: h.roleLab.runtime(), Providers: map[string]stream.Adapter{}}}
+	if err := ports.logs.EnableHistory(h.keyFor(t, stream.HistoryKeyPurpose)); err != nil {
+		t.Fatal(err)
+	}
 	ports.shareContainerLogs(h.service)
 	ports.deploymentLogs(ports.logs)
 	if controls {

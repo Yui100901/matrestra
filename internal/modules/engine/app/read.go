@@ -17,6 +17,7 @@ import (
 )
 
 type Service struct {
+	CheckEnvironmentSources func(context.Context, *sql.Tx, access.Subject, string, []api.GraphEnvironmentSource) error
 	access.Runtime
 	CheckArtifact  func(context.Context, *sql.Tx, access.Subject, api.ArtifactRef, string, *api.BuildProduct) error
 	CheckProject   func(context.Context, *sql.Tx, access.Subject, string, bool) error
