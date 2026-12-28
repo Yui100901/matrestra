@@ -12,6 +12,7 @@ import ImageAction, { type ImagePlan } from './ImageAction'
 import RuntimeList from './RuntimeList'
 import DockerReport, {Retention} from './Resources'
 import RecordView from './Record'
+import DockerFleet from './DockerFleet'
 import s from '../../patterns/Fields.module.css'
 
 type Props = { client: Client, server: string }
@@ -139,6 +140,7 @@ function Connected({client, connection:v, saved}:Scope & {saved:()=>void}) {
   return <div className={s.stack}>
     <Panel title="Docker 接入" extra={<Tag color={v.ready?'success':'default'}>{v.ready?'已配置':v.config.enabled?'需重新检测':'未启用'}</Tag>}>
       <div className={s.stack}>
+        <div className={s.actions}><DockerFleet client={client} server={server} /></div>
         {!v.user ? <Alert type="warning" title="请先完成 SSH 接入，核对主机指纹和凭据授权。"
           action={<PageLink to="servers" params={{server, tab:'ssh'}} label="设置 SSH" />} /> :
           <div className={s.actions}>SSH · {v.user}{v.user==='root' && <Tag color="warning">管理员权限</Tag>}
