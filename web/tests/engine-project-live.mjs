@@ -114,8 +114,13 @@ try {
     assert.equal(address.searchParams.get('project'), project.id)
     assert.equal(address.searchParams.get('panel'), 'hooks')
     await click('取消编辑')
-    for (const source of ['上游成功后运行', '由父图调用', '认证 API']) {
+    for (const source of ['按上游结果运行', '由父图调用', '认证 API']) {
       await click(source)
+      if (source === '按上游结果运行') {
+        await choose(page, '上游运行结果', '失败、部分失败或超时')
+        await choose(page, '上游运行结果', '任意结束（含主动取消）')
+        await page.getByText(/待核对、强制停用或授权失效不会触发/).waitFor()
+      }
       await click('取消编辑')
     }
     await click('计划运行')
