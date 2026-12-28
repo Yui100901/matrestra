@@ -103,6 +103,45 @@ func (h *deliveryLab) configure(t *testing.T, d api.RepoSet) api.RepoSet {
 	}
 	return v
 }
+func TestDeliveryRepositorySelectionUsesSourceRevision(t *testing.T) {
+	h := newDelivery(t)
+	id := h.set.ProjectID
+	locked, err := h.svc.Lock(h.actor, api.RepoRef{ProjectID: id, Revision: h.set.Revision})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(want int) {
+		t.Helper()
+		for _, k := range []string{"", locked.ID} {
+			list, err := h.svc.RepositoryHistory(h.actor, api.RepoHistoryQuery{ProjectID: id, ID: k, ForRun: true})
+			if err != nil || len(list.Items) != want || want == 1 && list.Items[0].ID != locked.ID {
+				t.Fatal("runnable set", k, want, list, err)
+			}
+		}
+	}
+	check(1)
+	p := h.changeProject(t, api.ProjectChange{Action: "environment", Name: "Lab", ProjectID: id, Revision: 1})
+	h.changeProject(t, api.ProjectChange{Action: "edit", Name: "Renamed", Description: "Station", ProjectID: id, Revision: p.Revision})
+	check(1)
+	_, other, _ := h.operator(t, "someone", "projects.read", "delivery.read", "delivery.checkout")
+	if list, err := h.svc.RepositoryHistory(other, api.RepoHistoryQuery{ProjectID: id, ForRun: true}); err != nil || len(list.Items) != 0 {
+		t.Fatal("other member", list, err)
+	}
+	next := h.set
+	next.Items[0].Directory = "renamed"
+	h.configure(t, next)
+	check(0)
+	if list, err := h.svc.RepositoryHistory(h.actor, api.RepoHistoryQuery{ProjectID: id}); err != nil || len(list.Items) != 1 {
+		t.Fatal("audit history", list, err)
+	}
+	if err := h.s.Withdraw(h.admin, withdraw(h.role)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.svc.RepositoryHistory(h.actor, api.RepoHistoryQuery{ProjectID: id, ForRun: true}); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("revoked", err)
+	}
+}
+
 func TestDeliveryRepositoryLocks(t *testing.T) {
 	h := newDelivery(t)
 	in := api.RepoRef{ProjectID: h.set.ProjectID, Revision: 1}
