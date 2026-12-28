@@ -63,6 +63,8 @@ func browserFailure(message string) string {
 
 func remoteFailure(err error, diagnostic *buffer) string {
 	switch {
+	case errors.Is(err, ErrGitClient):
+		return "git_client"
 	case errors.Is(err, ErrSSHIdentity):
 		return "host_key"
 	case errors.Is(err, ErrSSHAuth):

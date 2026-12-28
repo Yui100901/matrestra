@@ -9,6 +9,9 @@ const current = page => page.locator('main [role=group][aria-current=true]')
 export async function visibleRecheck(page, row) {
   const recheck = button(row, '重新检查')
   const { width, height } = page.viewportSize()
+  // Focus is set in the same navigation pass as the scroll. Read the
+  // settled position without scrolling the page on the test's behalf.
+  await recheck.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
   const bounds = await recheck.boundingBox()
   assert.ok(bounds && bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width && bounds.y + bounds.height <= height,
     width + 'px: recheck outside the viewport ' + JSON.stringify(bounds))
