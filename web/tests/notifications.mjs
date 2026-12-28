@@ -5,6 +5,7 @@ import { launch, withHost } from './runtime.mjs'
 import { acknowledge, api, apply, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, settledDialog, text } from './live.mjs'
 import { authenticatorCode } from './totp.mjs'
 import { checkInbox } from './notifications-inbox.mjs'
+import { checkExternalJobs } from './external-jobs.mjs'
 
 async function localDraft(page, url) {
   const unexpected = []
@@ -108,6 +109,7 @@ const browser = await launch()
 try {
   await drafts(browser)
   await checkInbox(browser)
+  await checkExternalJobs(browser)
   for (const tag of ['notifications', 'complete']) {
     await withHost('dist-' + tag, async (url, code) => {
       const admin = await browser.newPage()
