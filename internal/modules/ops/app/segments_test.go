@@ -71,6 +71,7 @@ func TestGroupContinuationPreservesOperation(t *testing.T) {
 		func(n *snapshot) { n.Config = "replacement" },
 		func(n *snapshot) { n.Change.Definition.Path = "new-file" },
 		func(n *snapshot) { n.Change.Definition.Content = "other" },
+		func(n *snapshot) { n.Change.Definition.Validation = "ini" },
 		func(n *snapshot) { n.Change.Definition.Baseline = "changed" },
 	} {
 		next = makeSnapshot("two")

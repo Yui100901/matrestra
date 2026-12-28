@@ -34,7 +34,7 @@ func Valid(v api.OpsDefinition, commands []string, lifecycle bool, now time.Time
 		return false
 	}
 	if segment := v.Segment; segment != nil {
-		if v.SnapshotID == "" || !ID.MatchString(segment.GroupID) || !digest.MatchString(segment.Stamp) ||
+		if v.SnapshotID == "" || !ID.MatchString(segment.GroupID) || !constraints.ValidDigest(segment.Stamp) ||
 			segment.Eligible <= MaxHosts || segment.Eligible > 500 || segment.Count != (segment.Eligible+MaxHosts-1)/MaxHosts ||
 			segment.Index < 1 || segment.Index > segment.Count || segment.Size != len(v.Nodes) ||
 			segment.Size != min(MaxHosts, segment.Eligible-(segment.Index-1)*MaxHosts) ||
