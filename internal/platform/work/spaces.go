@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 
 	"github.com/Yui100901/matrestra/api"
 )
@@ -13,6 +14,10 @@ const (
 	SpaceDraining = "draining"
 	SpaceArchived = "archived"
 )
+
+// ErrSpaceStopped preserves the same non-dispatch semantics as a module
+// stop while distinguishing a deliberate space change for interactive users.
+var ErrSpaceStopped = fmt.Errorf("space stopped: %w", ErrUnavailable)
 
 // StoppedSpaces is internal to the administrator safety check. Do not expose
 // these IDs to callers with a grant to only one space.
@@ -62,7 +67,7 @@ func (b *Bus) RequireSpace(ctx context.Context, tx *sql.Tx, space string) error 
 		return err
 	}
 	if state != SpaceActive {
-		return ErrUnavailable
+		return ErrSpaceStopped
 	}
 	return nil
 }
