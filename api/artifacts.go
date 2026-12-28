@@ -6,6 +6,7 @@ type BuildProduct struct {
 	Path string `json:"path"`
 }
 type Artifact struct {
+	Environment string       `json:"environment,omitempty"`
 	ID          string       `json:"id"`
 	ProjectID   string       `json:"projectId"`
 	BuildID     string       `json:"buildId"`
@@ -41,6 +42,7 @@ type ArtifactEntry struct {
 	Retention string          `json:"retention,omitempty"`
 }
 type ArtifactPage struct {
+	Kept     []string   `json:"kept,omitempty"`
 	Items    []Artifact `json:"items"`
 	CanPrune bool       `json:"canPrune"`
 	More     bool       `json:"more"`

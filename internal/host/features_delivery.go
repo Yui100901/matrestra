@@ -30,6 +30,7 @@ func mountDelivery(ctx context.Context, r chi.Router, rt access.Runtime, init st
 	if err != nil {
 		return err
 	}
+	s.CheckEnvironment = projects.Environment
 	s.Variables = projectService(rt).DeliveryVariables
 	s.ResolveSetting = projectService(rt).ResolveSetting
 	if err := s.RecoverStreams(ctx); err != nil {

@@ -143,6 +143,9 @@ func (s *Service) ApplyProjectService(ctx context.Context, input api.ProjectServ
 			return err
 		}
 		if in.Remove {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM delivery_artifact_retention WHERE space_id=? AND project_id=? AND service=?", a.Space, in.ProjectID, in.Service); err != nil {
+				return err
+			}
 			if err := retireExternalJobs(ctx, tx, a.Space, in.ProjectID, in.Service); err != nil {
 				return err
 			}

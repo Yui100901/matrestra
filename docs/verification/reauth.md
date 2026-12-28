@@ -637,6 +637,9 @@
 
 | 文件或函数 | 记号 | 用途及工单 |
 | --- | --- | --- |
+| web/src/features/delivery/ArtifactCleanup.tsx | Sensitive artifactCleanupReview | 本次勾选的构建原件和不可撤销影响，确认一次后提交 |
+| internal/modules/delivery/app/artifact_cleanup.go#ReviewCleanup | Acknowledge | 仅对有清理权限且已过策略、无活动引用的原件生成确认票据 |
+| internal/modules/delivery/app/artifact_cleanup.go#Cleanup | ConsumeImpact | 写入前逐项复核权限、原件、关联、固定状态和保留条件，整批提交后才回收文件 |
 | internal/modules/delivery/app/git_networks.go#PreviewGitNetworks | Acknowledge | #504 预览本空间允许访问的 Git 内网范围与受影响仓库，不重输登录密码 |
 | internal/modules/delivery/app/git_networks.go#ApplyGitNetworks | ConsumeImpact | #504 核对授权、网段与来源修订后保存 |
 | internal/modules/delivery/app/git_setup.go#ObserveGit | Acknowledge | #504 仅读取 SSH 主机指纹与连接地址，确认前不授信、不发送仓库凭据 |
