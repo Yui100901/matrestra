@@ -76,7 +76,13 @@ var Endpoints = []Endpoint{
 
 	{"deliveryFavorite", "POST", "/api/v1/delivery/services/favorite", PortalFavorite{}, PortalFavorite{}},
 	{"deliveryPortal", "POST", "/api/v1/delivery/services/portal", PortalPage{}, PortalQuery{}},
+	{"deliveryRuntime", "POST", "/api/v1/delivery/runtime", DeliveryRuntime{}, DeliveryRuntimeQuery{}},
+	{"deliveryRuntimeApply", "POST", "/api/v1/delivery/runtime/apply", DeliveryRuntime{}, DeliveryRuntimeChange{}},
 	{"deliverySettings", "POST", "/api/v1/delivery/settings", DeliverySettings{}, DeliverySettingsQuery{}},
+	{"gitObserve", "POST", "/api/v1/delivery/settings/git/observe", GitObservation{}, GitObserve{}},
+	{"gitNetworks", "GET", "/api/v1/delivery/settings/git/networks", GitNetworks{}, nil},
+	{"gitNetworksPreview", "POST", "/api/v1/delivery/settings/git/networks/preview", GitNetworkImpact{}, GitNetworkChange{}},
+	{"gitNetworksApply", "POST", "/api/v1/delivery/settings/git/networks/apply", GitNetworks{}, GitNetworkChange{}},
 	{"serviceVersionCheck", "POST", "/api/v1/delivery/services/version", ServiceVersionResult{}, ServiceVersionTarget{}},
 	{"deliverySettingsApply", "POST", "/api/v1/delivery/settings/apply", DeliverySettings{}, DeliverySettingsChange{}},
 	{"deliveryOverview", "POST", "/api/v1/delivery/overview", DeliveryOverview{}, DeliveryOverviewQuery{}},
@@ -128,6 +134,7 @@ var Endpoints = []Endpoint{
 	{"repoPoll", "POST", "/api/v1/delivery/hooks/poll", RepoReceipt{}, RepoHookRef{}},
 
 	{"repoBrowse", "POST", "/api/v1/delivery/repositories/browse", RepoBrowser{}, RepoBrowse{}},
+	{"gitConnect", "POST", "/api/v1/delivery/repositories/connect", RepoBrowser{}, GitConnect{}},
 	{"repoHistory", "POST", "/api/v1/delivery/repositories/history", RepoHistoryPage{}, RepoHistoryQuery{}},
 	{"deliveryHostCheck", "POST", "/api/v1/delivery/host-check", DeliveryHostCheck{}, ProjectUse{}},
 	{"repositories", "POST", "/api/v1/delivery/repositories", RepoPage{}, ProjectRef{}},
@@ -215,6 +222,8 @@ var Endpoints = []Endpoint{
 
 	{"projectSearch", "POST", "/api/v1/projects/search", ProjectPage{}, ProjectQuery{}},
 	{"projectDetail", "POST", "/api/v1/projects/detail", ProjectDetail{}, ProjectRef{}},
+	{"variableSets", "POST", "/api/v1/projects/variable-sets", VariableSets{}, ProjectRef{}},
+	{"variableSetChange", "POST", "/api/v1/projects/variable-sets/change", VariableSet{}, VariableSetChange{}},
 	{"projectSettings", "POST", "/api/v1/projects/settings", SettingsPage{}, SettingScope{}},
 	{"variablePreview", "POST", "/api/v1/projects/variables/preview", VariablePreview{}, VariableBatch{}},
 	{"variableReview", "POST", "/api/v1/projects/variables/review", Ticket{}, VariableReview{}},

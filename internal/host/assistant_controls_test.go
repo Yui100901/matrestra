@@ -186,6 +186,41 @@ func TestAssistantControlledRun(t *testing.T) {
 	}
 }
 
+func TestAssistantExcludedTools(t *testing.T) {
+	c := controlFlow(t)
+	policy := c.policy
+	policy.Enabled = true
+	ticket, err := c.ControlPolicyReview(c.manager, api.ControlPolicyReview{Policy: policy, Proof: operatorProof()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tools := []string{"initialize_component", "publish_source_branch", "open_pull_request", "manage_image"}
+	for _, tool := range tools {
+		other := policy
+		other.Target.Tool = tool
+		if _, err := c.ControlPolicyPreview(c.manager, other); err == nil {
+			t.Fatal("preview offered excluded tool", tool)
+		}
+		if _, err := c.ControlPolicyApply(c.manager, api.ControlPolicyApply{Policy: other, Token: ticket.Token}); err == nil {
+			t.Fatal("reused graph authorization for excluded tool", tool)
+		}
+	}
+	grant, err := c.ControlPolicyApply(c.manager, api.ControlPolicyApply{Policy: policy, Token: ticket.Token})
+	if err != nil || !grant.Active {
+		t.Fatal("graph authorization lost", err)
+	}
+	for _, tool := range tools {
+		other := grant.Policy
+		other.Target.Tool = tool
+		if _, err := c.ControlRequest(c.owner, api.ControlRequest{Policy: other, Key: rand.Text()}); err == nil {
+			t.Fatal("accepted excluded proposal", tool)
+		}
+	}
+	if got, err := c.AssistantControls(c.manager); err != nil || len(got.Grants) != 1 || got.Grants[0].Policy.Target.Tool != policy.Target.Tool {
+		t.Fatal("unrelated policy changed", err)
+	}
+}
+
 func TestAssistantControlBoundaries(t *testing.T) {
 	c := controlFlow(t)
 	for _, tool := range []string{"initialize_component", "publish_source_branch", "open_pull_request", "manage_image", "graph.save_draft", "shell", ""} {

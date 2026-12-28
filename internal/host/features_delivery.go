@@ -26,7 +26,12 @@ func mountDelivery(ctx context.Context, r chi.Router, rt access.Runtime, init st
 		return err
 	}
 	s := &delivery.Service{Runtime: rt, Vault: vault, Origins: sources, Project: projects.Workspace, Graph: init.ports.engine}
+	s.GitSSH, err = installedGitSSH(os.Getenv("MATRESTRA_GIT_SSH_CIDRS"))
+	if err != nil {
+		return err
+	}
 	s.Variables = projectService(rt).DeliveryVariables
+	s.ResolveSetting = projectService(rt).ResolveSetting
 	if err := s.RecoverStreams(ctx); err != nil {
 		return err
 	}

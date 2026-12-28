@@ -37,6 +37,7 @@ export type Entry = {
   ServerMonitoring?: ComponentType<{ client: Client; servers: Server[]; groups?: NodeGroup[]; initial: string[]; ops?: boolean; delivery?: boolean; docker?: boolean }>
   ServerConfigFiles?: ComponentType<{ client: Client; server: Server }>
   ServerPanel?: ComponentType<{ client: Client; server: string }>
+  ModuleSettings?: ComponentType<{ client: Client }>
   ServerAccess?: ComponentType<Context & {
     node: NodeDetail; checking: boolean; section: string; changed: () => void; preferred?: string
     editEndpoint?: (value: NodeEndpoint) => void
@@ -44,6 +45,7 @@ export type Entry = {
   HostCommands?: ComponentType<{ client: Client; node: NodeDetail; detail: SSHDetail; disabled: boolean }>
   ServicePortal?: ComponentType<Context>
   ProjectPanel?: ComponentType<Context & { project: Project; embedded: boolean }>
+  ExecutionSettings?: ComponentType<{ client: Client; projectId?: string }>
   ProjectSummary?: ComponentType<{ client: Client; projectId: string; environment?: string }>
 }
 export const features: Entry[] = []

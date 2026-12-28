@@ -1,6 +1,8 @@
 package host
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
@@ -55,6 +57,20 @@ func TestAssistantCatalogAdministration(t *testing.T) {
 		return saved
 	}
 	first := save()
+	me, err := lab.s.Me(admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := lab.db.View(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		for space, want := range map[string]int{me.Space.ID: 1, "other": 0} {
+			if count, err := s.ModelCount(ctx, tx, space); err != nil || count != want {
+				t.Fatal("diagnostic count", space, count, err)
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if len(first.Models) != 1 || first.Models[0].Version != 0 || first.Models[0].Installed || first.Models[0].Target == "" || len(s.Models.Models()) != 0 {
 		t.Fatal("online model", first)
 	}

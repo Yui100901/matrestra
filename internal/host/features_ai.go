@@ -39,6 +39,15 @@ func mountAI(ctx context.Context, r chi.Router, rt access.Runtime, init startup)
 		}
 	}
 	svc := &assistant.Service{Runtime: rt, Driver: driver, Models: models, Vault: keyring, Sources: assistantSources(init.ports)}
+	if init.spaceChecks != nil {
+		init.spaceChecks["ai"] = func(ctx context.Context, tx *sql.Tx, space string) ([]api.ModuleCheck, error) {
+			count, err := svc.ModelCount(ctx, tx, space)
+			if err != nil {
+				return nil, err
+			}
+			return []api.ModuleCheck{configured("model_catalog", count)}, nil
+		}
+	}
 	if init.ports.engine != nil {
 		svc.Graphs = init.ports.engine
 		svc.Writer = init.ports.engine

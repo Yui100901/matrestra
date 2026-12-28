@@ -11,7 +11,8 @@
     "project_environments",
     "project_references",
     "project_settings",
-    "project_setting_versions"
+    "project_setting_versions",
+    "project_variable_sets"
   ],
   "permissions": [
     {"id":"projects.defaults","label":"查看空间默认配置","version":1,"risk":"normal","scope":"space","policy":"ordinary","duties":[],"requires":[]},

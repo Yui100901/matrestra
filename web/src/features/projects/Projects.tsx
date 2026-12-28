@@ -25,6 +25,7 @@ import s from '../../patterns/Fields.module.css'
 import css from './Workspace.module.css'
 
 const Resources = lazy(() => import('./ProjectResources'))
+const VariableSets = lazy(() => import('./VariableSets'))
 const Values = lazy(() => import('./Settings').then(m => ({ default: m.Values })))
 const sections = ['overview', 'environments', 'resources', 'settings', 'delivery']
 const icons = {
@@ -89,6 +90,7 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
   const environment = detail?.environments.find(e => e.id === env)
   const invalid = params.has('environment') && (params.getAll('environment').length !== 1 || !environment)
   const deliveryModule = delivery ? features.find(v => v.id === 'delivery') : undefined
+  const ExecutionSettings = deliveryModule?.ExecutionSettings
   const DeliverySummary = deliveryModule?.ProjectSummary
   const Delivery = deliveryModule?.ProjectPanel
 
@@ -218,6 +220,8 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
             <div className={s.actions}>
               <Button onClick={() => switchTo('resources')}>关联资源 · {refs.length}</Button>
               <PageLink to="servers" label="服务器管理" newTab />
+              {ExecutionSettings && props.account.permissions.includes('platform.modules') &&
+                <PageLink to="modules" params={{ module: 'delivery', view: 'detail' }} label="系统执行默认值" />}
               {artifacts && allowed('delivery.protect') &&
                 <PageLink to="projects" params={{ project:current.id, tab:'delivery', panel:'protection' }} label="数据保护" />}
               {artifacts && allowed('delivery.migrate') &&
@@ -235,15 +239,18 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
                 {manage && <Button onClick={() => setEdit({ action: 'environment', title: '编辑环境', name: e.name, env: e })}>编辑环境</Button>}
               </div>)}
             </Panel>
+            {overview && ExecutionSettings && <ExecutionSettings key={current.id} client={client} projectId={current.id} />}
             {overview && DeliverySummary && <DeliverySummary client={client} projectId={current.id} environment={env} />}
           </div>}
           {tab === 'resources' && <Resources key={JSON.stringify([env, params.get('create')])} client={client} account={props.account} detail={detail}
             env={env} changeEnvironment={v => switchTo(tab, v, true)} canLink={allowed('projects.link')} saved={changed} />}
-          {tab === 'settings' && <div className={s.stack}>
+          {tab === 'settings' && params.has('variableSet') && <VariableSets key={current.id} projectId={current.id} account={props.account} client={client} />}
+          {tab === 'settings' && !params.has('variableSet') && <div className={s.stack}>
             <div className={css.variableScope}>
               <strong>{environment ? '环境变量 · ' + environment.name : '项目变量'}</strong>
               <span className={s.muted}>{environment ? '此环境的同名变量优先于项目默认值。' :
                 '当前值对项目各环境生效。切换上方环境可单独覆盖。'}</span>
+              <Button onClick={() => requestLeave(() => replaceQuery(q => q.set('variableSet', 'all')))}>变量集合</Button>
               {environment && <Button onClick={() => switchTo('settings', '')}>项目变量</Button>}
               {manage && !envs.length && <Button onClick={() => setEdit({ action: 'environment', title: '新增环境', name: '' })}>新增环境</Button>}
             </div>

@@ -829,7 +829,34 @@ export interface PortalQuery {
   favorites: boolean;
   offset: number;
 }
+export interface DeliveryOptions {
+  parallel: number;
+  workspaceRoot: string;
+  buildTimeout: number;
+}
+export interface DeliveryRuntime {
+  projectId: string;
+  revision: number;
+  defaultRevision: number;
+  values: DeliveryOptions;
+  defaults: DeliveryOptions;
+  effective: DeliveryOptions;
+  editable: boolean;
+}
+export interface DeliveryRuntimeQuery {
+  projectId: string;
+}
+export interface DeliveryRuntimeChange {
+  projectId: string;
+  revision: number;
+  defaultRevision: number;
+  values: DeliveryOptions;
+}
 export interface DeliverySource {
+  address?: string;
+  projectId?: string;
+  algorithm?: string;
+  fingerprint?: string;
   name: string;
   url: string;
   username: string;
@@ -855,6 +882,43 @@ export interface DeliverySettings {
   hosts: Array<DeliveryHost>;
 }
 export interface DeliverySettingsQuery {
+  projectId?: string;
+}
+export interface GitObservation {
+  address: string;
+  algorithm: string;
+  fingerprint: string;
+  ticket: Ticket;
+}
+export interface GitObserve {
+  projectId: string;
+  name: string;
+  url: string;
+  revision: number;
+}
+export interface GitNetworks {
+  revision: number;
+  networks: Array<string>;
+  installed: Array<string>;
+}
+export interface GitNetworkSource {
+  name: string;
+  project: string;
+  address: string;
+  effect: string;
+}
+export interface GitNetworkImpact {
+  networks: Array<string>;
+  added: Array<string>;
+  removed: Array<string>;
+  overlaps: Array<string>;
+  sources: Array<GitNetworkSource>;
+  token: string;
+}
+export interface GitNetworkChange {
+  revision: number;
+  networks: Array<string>;
+  token?: string;
 }
 export interface DeployBaseline {
   platform: string;
@@ -879,6 +943,11 @@ export interface ServiceVersionTarget {
   revision: number;
 }
 export interface DeliverySourceInput {
+  address?: string;
+  projectId?: string;
+  algorithm?: string;
+  fingerprint?: string;
+  observation?: string;
   name: string;
   url: string;
   username?: string;
@@ -1720,6 +1789,15 @@ export interface RepoBrowse {
   offset?: number;
   query?: string;
 }
+export interface GitConnect {
+  projectId: string;
+  origin: string;
+  credentialId?: string;
+  version?: number;
+  query?: string;
+  refType?: string;
+  offset?: number;
+}
 export interface RepoLock {
   id: string;
   projectId: string;
@@ -1765,6 +1843,8 @@ export interface RepoSet {
   items: Array<RepoSpec>;
 }
 export interface RepoOrigin {
+  ssh?: boolean;
+  projectId?: string;
   name: string;
   repository: string;
   private: boolean;
@@ -2988,7 +3068,29 @@ export interface ProjectDetail {
   environments: Array<ProjectEnvironment>;
   references: Array<ProjectLink>;
 }
+export interface VariableSet {
+  id: string;
+  projectId: string;
+  name: string;
+  description: string;
+  revision: number;
+  archived: boolean;
+  count: number;
+}
+export interface VariableSets {
+  items: Array<VariableSet>;
+  editable: boolean;
+}
+export interface VariableSetChange {
+  action: string;
+  projectId: string;
+  id: string;
+  revision: number;
+  name: string;
+  description: string;
+}
 export interface Setting {
+  setId?: string;
   projectId: string;
   environment: string;
   id: string;
@@ -3002,10 +3104,12 @@ export interface Setting {
   at: number;
 }
 export interface SettingsPage {
+  set?: VariableSet | null;
   values: Array<Setting>;
   editable: boolean;
 }
 export interface SettingScope {
+  setId?: string;
   projectId: string;
   environment: string;
 }
@@ -3017,6 +3121,7 @@ export interface SettingUse {
   pinned: number;
 }
 export interface SettingImpact {
+  setRevision?: number;
   fallback?: Setting | null;
   before?: Setting | null;
   value: string;
@@ -3038,6 +3143,7 @@ export interface VariableEdit {
   remove?: boolean;
 }
 export interface VariableBatch {
+  setId?: string;
   projectId: string;
   environment: string;
   items: Array<VariableEdit>;
@@ -3073,6 +3179,7 @@ export interface SettingHistory {
   users: Array<SettingUse>;
 }
 export interface SettingChange {
+  setId?: string;
   projectId: string;
   environment: string;
   base: SettingRef;
@@ -5589,7 +5696,13 @@ export interface Requests {
   assistantCheck: AssistantCheck;
   deliveryFavorite: PortalFavorite;
   deliveryPortal: PortalQuery;
+  deliveryRuntime: DeliveryRuntimeQuery;
+  deliveryRuntimeApply: DeliveryRuntimeChange;
   deliverySettings: DeliverySettingsQuery;
+  gitObserve: GitObserve;
+  gitNetworks: undefined;
+  gitNetworksPreview: GitNetworkChange;
+  gitNetworksApply: GitNetworkChange;
   serviceVersionCheck: ServiceVersionTarget;
   deliverySettingsApply: DeliverySettingsChange;
   deliveryOverview: DeliveryOverviewQuery;
@@ -5636,6 +5749,7 @@ export interface Requests {
   repoHookApply: RepoHookApply;
   repoPoll: RepoHookRef;
   repoBrowse: RepoBrowse;
+  gitConnect: GitConnect;
   repoHistory: RepoHistoryQuery;
   deliveryHostCheck: ProjectUse;
   repositories: ProjectRef;
@@ -5716,6 +5830,8 @@ export interface Requests {
   sshCollect: SSHRef;
   projectSearch: ProjectQuery;
   projectDetail: ProjectRef;
+  variableSets: ProjectRef;
+  variableSetChange: VariableSetChange;
   projectSettings: SettingScope;
   variablePreview: VariableBatch;
   variableReview: VariableReview;
@@ -6001,7 +6117,13 @@ export interface Responses {
   assistantCheck: AssistantStatus;
   deliveryFavorite: PortalFavorite;
   deliveryPortal: PortalPage;
+  deliveryRuntime: DeliveryRuntime;
+  deliveryRuntimeApply: DeliveryRuntime;
   deliverySettings: DeliverySettings;
+  gitObserve: GitObservation;
+  gitNetworks: GitNetworks;
+  gitNetworksPreview: GitNetworkImpact;
+  gitNetworksApply: GitNetworks;
   serviceVersionCheck: ServiceVersionResult;
   deliverySettingsApply: DeliverySettings;
   deliveryOverview: DeliveryOverview;
@@ -6048,6 +6170,7 @@ export interface Responses {
   repoHookApply: RepoTrigger;
   repoPoll: RepoReceipt;
   repoBrowse: RepoBrowser;
+  gitConnect: RepoBrowser;
   repoHistory: RepoHistoryPage;
   deliveryHostCheck: DeliveryHostCheck;
   repositories: RepoPage;
@@ -6128,6 +6251,8 @@ export interface Responses {
   sshCollect: SSHCollection;
   projectSearch: ProjectPage;
   projectDetail: ProjectDetail;
+  variableSets: VariableSets;
+  variableSetChange: VariableSet;
   projectSettings: SettingsPage;
   variablePreview: VariablePreview;
   variableReview: Ticket;
@@ -6413,7 +6538,13 @@ export const endpoints = {
   assistantCheck: { method: "POST", path: "/api/v1/ai/check" }, // AssistantStatus
   deliveryFavorite: { method: "POST", path: "/api/v1/delivery/services/favorite" }, // PortalFavorite
   deliveryPortal: { method: "POST", path: "/api/v1/delivery/services/portal" }, // PortalPage
+  deliveryRuntime: { method: "POST", path: "/api/v1/delivery/runtime" }, // DeliveryRuntime
+  deliveryRuntimeApply: { method: "POST", path: "/api/v1/delivery/runtime/apply" }, // DeliveryRuntime
   deliverySettings: { method: "POST", path: "/api/v1/delivery/settings" }, // DeliverySettings
+  gitObserve: { method: "POST", path: "/api/v1/delivery/settings/git/observe" }, // GitObservation
+  gitNetworks: { method: "GET", path: "/api/v1/delivery/settings/git/networks" }, // GitNetworks
+  gitNetworksPreview: { method: "POST", path: "/api/v1/delivery/settings/git/networks/preview" }, // GitNetworkImpact
+  gitNetworksApply: { method: "POST", path: "/api/v1/delivery/settings/git/networks/apply" }, // GitNetworks
   serviceVersionCheck: { method: "POST", path: "/api/v1/delivery/services/version" }, // ServiceVersionResult
   deliverySettingsApply: { method: "POST", path: "/api/v1/delivery/settings/apply" }, // DeliverySettings
   deliveryOverview: { method: "POST", path: "/api/v1/delivery/overview" }, // DeliveryOverview
@@ -6460,6 +6591,7 @@ export const endpoints = {
   repoHookApply: { method: "POST", path: "/api/v1/delivery/hooks/apply" }, // RepoTrigger
   repoPoll: { method: "POST", path: "/api/v1/delivery/hooks/poll" }, // RepoReceipt
   repoBrowse: { method: "POST", path: "/api/v1/delivery/repositories/browse" }, // RepoBrowser
+  gitConnect: { method: "POST", path: "/api/v1/delivery/repositories/connect" }, // RepoBrowser
   repoHistory: { method: "POST", path: "/api/v1/delivery/repositories/history" }, // RepoHistoryPage
   deliveryHostCheck: { method: "POST", path: "/api/v1/delivery/host-check" }, // DeliveryHostCheck
   repositories: { method: "POST", path: "/api/v1/delivery/repositories" }, // RepoPage
@@ -6540,6 +6672,8 @@ export const endpoints = {
   sshCollect: { method: "POST", path: "/api/v1/ssh/collect" }, // SSHCollection
   projectSearch: { method: "POST", path: "/api/v1/projects/search" }, // ProjectPage
   projectDetail: { method: "POST", path: "/api/v1/projects/detail" }, // ProjectDetail
+  variableSets: { method: "POST", path: "/api/v1/projects/variable-sets" }, // VariableSets
+  variableSetChange: { method: "POST", path: "/api/v1/projects/variable-sets/change" }, // VariableSet
   projectSettings: { method: "POST", path: "/api/v1/projects/settings" }, // SettingsPage
   variablePreview: { method: "POST", path: "/api/v1/projects/variables/preview" }, // VariablePreview
   variableReview: { method: "POST", path: "/api/v1/projects/variables/review" }, // Ticket

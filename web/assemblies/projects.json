@@ -48,7 +48,8 @@
       "001_projects.sql",
       "002_settings.sql",
       "003_project_cards.sql",
-      "004_variables.sql"
+      "004_variables.sql",
+      "005_variable_sets.sql"
     ],
     "page": {
       "title": "项目工作台",
