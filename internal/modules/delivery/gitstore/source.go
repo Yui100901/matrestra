@@ -169,6 +169,9 @@ func (g repo) git(ctx context.Context, args ...string) *exec.Cmd {
 // The tree, object data and LFS output never pass through it.
 func (g repo) command(ctx context.Context, input string, limit int, args ...string) ([]byte, error) {
 	cmd := g.git(ctx, args...)
+	if cmd.Err != nil {
+		return nil, ErrGitClient
+	}
 	cmd.Stdin = strings.NewReader(input)
 	out := buffer{limit: limit}
 	cmd.Stdout = &out
