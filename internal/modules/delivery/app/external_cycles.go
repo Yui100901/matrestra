@@ -16,7 +16,11 @@ func (s *Service) registerExternalJobs(w *work.Worker) {
 	w.Timers = append(w.Timers, work.Schedule{ID: "delivery.external", EnabledOnly: true, Spec: work.Spec{Module: "delivery", Kind: "external_tick", Recovery: work.Retry},
 		Every: 5 * time.Second, Due: func(ctx context.Context, tx *sql.Tx, now time.Time) (bool, error) {
 			var due bool
-			err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM delivery_external_jobs WHERE enabled=1 AND retired=0 AND wake_at<=?)`, now.UnixMilli()).Scan(&due)
+			stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+			if maskErr != nil {
+				return false, maskErr
+			}
+			err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM delivery_external_jobs WHERE instr(?, '|'||space_id||'|')=0 AND (enabled=1 AND retired=0 AND wake_at<=?))`, stopped, now.UnixMilli()).Scan(&due)
 			return due, err
 		}})
 }
@@ -34,7 +38,11 @@ func pauseExternal(ctx context.Context, tx *sql.Tx, id string, revoke bool) erro
 func (s *Service) externalTick(_ context.Context, _ work.Job) (work.Command, error) {
 	return func(ctx context.Context, tx *sql.Tx) error {
 		now := s.Bus.Now().UnixMilli()
-		rows, err := tx.QueryContext(ctx, `SELECT id FROM delivery_external_jobs WHERE enabled=1 AND retired=0 AND wake_at<=? ORDER BY wake_at,id LIMIT 32`, now)
+		stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+		if maskErr != nil {
+			return maskErr
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM delivery_external_jobs WHERE instr(?, '|'||space_id||'|')=0 AND (enabled=1 AND retired=0 AND wake_at<=?) ORDER BY wake_at,id LIMIT 32`, stopped, now)
 		if err != nil {
 			return err
 		}

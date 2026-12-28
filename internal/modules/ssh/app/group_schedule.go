@@ -19,7 +19,11 @@ func (s *Service) registerGroupSchedule(w *work.Worker) {
 	w.Timers = append(w.Timers, work.Schedule{ID: "ssh.group_tick", Spec: work.Spec{Module: "ssh", Kind: "group_tick", Recovery: work.Retry},
 		Every: 5 * time.Second, Due: func(ctx context.Context, tx *sql.Tx, now time.Time) (bool, error) {
 			var due bool
-			err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM ssh_group_baselines WHERE next_at>0 AND next_at<=?)", now.UnixMilli()).Scan(&due)
+			stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+			if maskErr != nil {
+				return false, maskErr
+			}
+			err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM ssh_group_baselines WHERE instr(?, '|'||space_id||'|')=0 AND (next_at>0 AND next_at<=?))", stopped, now.UnixMilli()).Scan(&due)
 			return due, err
 		}})
 	w.Handlers[work.Route{Module: "ssh", Name: "group_tick"}] = func(context.Context, work.Job) (work.Command, error) { return s.groupSweep, nil }
@@ -29,13 +33,17 @@ func (s *Service) registerGroupSchedule(w *work.Worker) {
 // No connection, host selection or credential is inherited from another job.
 func (s *Service) groupSweep(ctx context.Context, tx *sql.Tx) error {
 	now := s.Bus.Now().UnixMilli()
+	stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+	if maskErr != nil {
+		return maskErr
+	}
 	for range 4 {
 		var actor, pinned []byte
 		var space, id string
 		var version, due int64
 		var minutes int
 		err := tx.QueryRowContext(ctx, `SELECT space_id,group_id,version,next_at,interval_minutes,actor,membership
- FROM ssh_group_baselines WHERE next_at>0 AND next_at<=? ORDER BY next_at,space_id,group_id LIMIT 1`, now).Scan(&space, &id, &version, &due, &minutes, &actor, &pinned)
+ FROM ssh_group_baselines WHERE instr(?, '|'||space_id||'|')=0 AND (next_at>0 AND next_at<=?) ORDER BY next_at,space_id,group_id LIMIT 1`, stopped, now).Scan(&space, &id, &version, &due, &minutes, &actor, &pinned)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}

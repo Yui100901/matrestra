@@ -157,7 +157,11 @@ func (s *Service) Probe(ctx context.Context, in api.ServiceRef) (api.ServiceDeta
 func (s *Service) Register(w *work.Worker) {
 	w.Timers = append(w.Timers, work.Schedule{ID: "services.tick", Spec: work.Spec{Module: "services", Kind: "tick", Recovery: work.Retry}, Every: 5 * time.Second, Due: func(ctx context.Context, tx *sql.Tx, now time.Time) (bool, error) {
 		var due bool
-		err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM service_records WHERE next_at BETWEEN 1 AND ? OR boundary BETWEEN 1 AND ?)", now.UnixMilli(), now.UnixMilli()).Scan(&due)
+		stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+		if maskErr != nil {
+			return false, maskErr
+		}
+		err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM service_records WHERE instr(?, '|'||space_id||'|')=0 AND (next_at BETWEEN 1 AND ? OR boundary BETWEEN 1 AND ?))", stopped, now.UnixMilli(), now.UnixMilli()).Scan(&due)
 		return due, err
 	}})
 	w.Handlers[work.Route{Module: "services", Name: "tick"}] = func(context.Context, work.Job) (work.Command, error) { return s.sweep, nil }
@@ -168,8 +172,12 @@ func (s *Service) Register(w *work.Worker) {
 func (s *Service) sweep(ctx context.Context, tx *sql.Tx) error {
 	now := s.Bus.Now()
 	at := now.UnixMilli()
+	stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+	if maskErr != nil {
+		return maskErr
+	}
 	rows, err := tx.QueryContext(ctx, `SELECT space_id,id,next_at,boundary FROM service_records
- WHERE next_at BETWEEN 1 AND ? OR boundary BETWEEN 1 AND ? ORDER BY next_at,id LIMIT 32`, at, at)
+ WHERE instr(?, '|'||space_id||'|')=0 AND (next_at BETWEEN 1 AND ? OR boundary BETWEEN 1 AND ?) ORDER BY next_at,id LIMIT 32`, stopped, at, at)
 	if err != nil {
 		return err
 	}

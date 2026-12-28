@@ -33,6 +33,17 @@ func (b *Bus) StoppedSpaces(ctx context.Context, tx *sql.Tx) (map[string]bool, e
 	return spaces, rows.Err()
 }
 
+// ScheduleExclusions returns a bound value for cross-space clock scans.
+// Space IDs are server-generated identifiers and cannot contain '|'. Owners
+// apply instr(?, '|' || space_id || '|')=0 before ORDER BY and LIMIT so a
+// stopped tenant cannot exhaust the batch or suppress an active neighbour.
+// This is a scheduling filter, never a substitute for an authorization check.
+func (b *Bus) ScheduleExclusions(ctx context.Context, tx *sql.Tx) (string, error) {
+	var exclude string
+	err := tx.QueryRowContext(ctx, "SELECT coalesce('|'||group_concat(space_id,'|')||'|','') FROM platform_space_states WHERE state!='active'").Scan(&exclude)
+	return exclude, err
+}
+
 // SpaceState is read inside the same transaction as the operation it fences.
 // Existing installations and the instance clock have no state row.
 func (b *Bus) SpaceState(ctx context.Context, tx *sql.Tx, space string) (string, int64, error) {

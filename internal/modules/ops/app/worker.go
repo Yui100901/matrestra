@@ -21,7 +21,11 @@ func (s *Service) Register(w *work.Worker) {
 	w.Handlers[work.Route{Module: "ops", Name: "sweep"}] = s.schedule
 	w.Timers = append(w.Timers, work.Schedule{ID: "ops.clock", Spec: sweep, Every: time.Second, Due: func(ctx context.Context, tx *sql.Tx, now time.Time) (bool, error) {
 		var found int
-		err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM ops_plans WHERE next_at>0 AND next_at<=?)", now.UnixMilli()).Scan(&found)
+		stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+		if maskErr != nil {
+			return false, maskErr
+		}
+		err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM ops_plans WHERE instr(?, '|'||space_id||'|')=0 AND (next_at>0 AND next_at<=?))", stopped, now.UnixMilli()).Scan(&found)
 		return found != 0, err
 	}})
 }

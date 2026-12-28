@@ -20,7 +20,11 @@ func (s *Service) Register(w *work.Worker) {
 	w.Handlers[work.Route{Module: "delivery", Name: "poll"}] = s.scheduled
 	w.Timers = append(w.Timers, work.Schedule{ID: "delivery.poll", Spec: work.Spec{Module: "delivery", Kind: "poll", Recovery: work.Retry}, Every: 5 * time.Second, Due: func(ctx context.Context, tx *sql.Tx, now time.Time) (bool, error) {
 		var exists int
-		err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM delivery_hooks WHERE next_at>0 AND next_at<=?)", now.UnixMilli()).Scan(&exists)
+		stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+		if maskErr != nil {
+			return false, maskErr
+		}
+		err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM delivery_hooks WHERE instr(?, '|'||space_id||'|')=0 AND (next_at>0 AND next_at<=?))", stopped, now.UnixMilli()).Scan(&exists)
 		return exists != 0, err
 	}})
 	s.registerExternalJobs(w)
@@ -147,7 +151,11 @@ func (s *Service) scheduled(ctx context.Context, j work.Job) (work.Command, erro
 	var due bool
 	err := s.Bus.Admit(ctx, j, func(ctx context.Context, tx *sql.Tx) error {
 		var id string
-		err := tx.QueryRowContext(ctx, "SELECT id FROM delivery_hooks WHERE next_at>0 AND next_at<=? ORDER BY next_at,id LIMIT 1", s.Bus.Now().UnixMilli()).Scan(&id)
+		stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+		if maskErr != nil {
+			return maskErr
+		}
+		err := tx.QueryRowContext(ctx, "SELECT id FROM delivery_hooks WHERE instr(?, '|'||space_id||'|')=0 AND (next_at>0 AND next_at<=?) ORDER BY next_at,id LIMIT 1", stopped, s.Bus.Now().UnixMilli()).Scan(&id)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
