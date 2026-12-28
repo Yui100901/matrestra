@@ -57,7 +57,8 @@ func (s *Service) visible(ctx context.Context, tx *sql.Tx, r *invocation) (api.S
 
 func (s *Service) Get(ctx context.Context, in api.RunRef) (api.SceneInvocation, error) {
 	var out api.SceneInvocation
-	err := s.LocalRead(ctx, "scenes.get", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	// Refresh can settle an existing receipt without advancing the graph.
+	err := s.Run(ctx, "scenes.get", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		r, err := loadRun(ctx, tx, a.Space, in.ID)
 		if err != nil {
 			return err
