@@ -157,6 +157,7 @@ var Endpoints = []Endpoint{
 
 	{"repoBrowse", "POST", "/api/v1/delivery/repositories/browse", RepoBrowser{}, RepoBrowse{}},
 	{"gitConnect", "POST", "/api/v1/delivery/repositories/connect", RepoBrowser{}, GitConnect{}},
+	{"deliveryEnvironmentPreview", "POST", "/api/v1/delivery/environment/preview", GraphEnvironmentPreview{}, GraphEnvironmentQuery{}},
 	{"repoHistory", "POST", "/api/v1/delivery/repositories/history", RepoHistoryPage{}, RepoHistoryQuery{}},
 	{"deliveryHostCheck", "POST", "/api/v1/delivery/host-check", DeliveryHostCheck{}, ProjectUse{}},
 	{"repositories", "POST", "/api/v1/delivery/repositories", RepoPage{}, ProjectRef{}},
@@ -191,6 +192,7 @@ var Endpoints = []Endpoint{
 	{"logSources", "GET", "/api/v1/logs", LogSources{}, nil},
 	{"logReview", "POST", "/api/v1/logs/review", Ticket{}, LogReview{}},
 	{"logApply", "POST", "/api/v1/logs/apply", LogSource{}, LogApply{}},
+	{"logHistory", "POST", "/api/v1/logs/history", LogHistoryPage{}, LogHistoryQuery{}},
 	{"logOpen", "POST", "/api/v1/logs/open", LogCursor{}, LogRequest{}},
 	{"logPoll", "POST", "/api/v1/logs/poll", LogPage{}, LogCursor{}},
 	{"logExport", "POST", "/api/v1/logs/export", LogPage{}, LogCursor{}},
@@ -246,6 +248,7 @@ var Endpoints = []Endpoint{
 
 	{"projectSearch", "POST", "/api/v1/projects/search", ProjectPage{}, ProjectQuery{}},
 	{"projectDetail", "POST", "/api/v1/projects/detail", ProjectDetail{}, ProjectRef{}},
+	{"serverProjects", "POST", "/api/v1/projects/servers", ServerProjectPage{}, ServerProjectQuery{}},
 	{"variableSets", "POST", "/api/v1/projects/variable-sets", VariableSets{}, ProjectRef{}},
 	{"variableSetChange", "POST", "/api/v1/projects/variable-sets/change", VariableSet{}, VariableSetChange{}},
 	{"projectSettings", "POST", "/api/v1/projects/settings", SettingsPage{}, SettingScope{}},
@@ -277,6 +280,9 @@ var Endpoints = []Endpoint{
 	{"graphList", "GET", "/api/v1/engine", []GraphSummary{}, nil},
 	{"graphDetail", "POST", "/api/v1/engine/detail", GraphRecord{}, GraphRef{}},
 	{"graphSave", "POST", "/api/v1/engine/save", GraphSummary{}, SaveGraph{}},
+	{"graphTemplateEntries", "POST", "/api/v1/engine/templates/entries", []GraphTemplateEntry{}, GraphTemplateQuery{}},
+	{"graphTemplatePreview", "POST", "/api/v1/engine/templates/preview", GraphTemplatePreview{}, GraphTemplatePlan{}},
+	{"graphTemplateAppend", "POST", "/api/v1/engine/templates/append", GraphSummary{}, GraphTemplateApply{}},
 	{"graphPreview", "POST", "/api/v1/engine/preview", GraphPreview{}, SaveGraph{}},
 	{"graphPublish", "POST", "/api/v1/engine/publish", GraphVersion{}, PublishGraph{}},
 	{"graphVersion", "POST", "/api/v1/engine/version", PublishedGraph{}, GraphRef{}},

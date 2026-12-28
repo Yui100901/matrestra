@@ -38,7 +38,7 @@ func newRetryLab(t *testing.T, stage, fault string) *retryLab {
 	return retryLabForService(t, stage, fault, "app")
 }
 
-func retryLabForService(t *testing.T, stage, fault, service string) *retryLab {
+func retryLabForService(t *testing.T, stage, fault, service string, setup ...func(*retryLab, *api.GraphDraft)) *retryLab {
 	t.Helper()
 	h := newTransfers(t, stage, "engine.create", "engine.read", "engine.edit", "engine.publish", "engine.run", "delivery.execute", "projects.manage", "projects.automate", "ssh.use", "ssh.read", "catalog.read", "nodes.read", "vault.use")
 	g := graphService(t, h.roleLab)
@@ -75,6 +75,9 @@ func retryLabForService(t *testing.T, stage, fault, service string) *retryLab {
 		t.Fatal(err)
 	}
 	d := deploymentChain(h.target, r.second)
+	for _, configure := range setup {
+		configure(r, &d)
+	}
 	in := api.SaveGraph{Name: "双机分批发布", ProjectID: c.ProjectID, Draft: d}
 	saved, err := g.Save(h.actor, in)
 	if err != nil {

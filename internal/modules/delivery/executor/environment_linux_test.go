@@ -1,12 +1,14 @@
 package executor
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/domain"
 	"github.com/Yui100901/matrestra/internal/modules/delivery/wire"
 )
@@ -35,6 +37,27 @@ func TestEnvironmentBuild(t *testing.T) {
 	r.Variables["MATRESTRA_OUTPUT"] = "/tmp/x"
 	if reply := run(); reply.Status != "failed" || reply.Failure != "invalid_variable" {
 		t.Fatal(reply)
+	}
+}
+
+func TestPrivateEnvironmentBuild(t *testing.T) {
+	const value = "private-test-value"
+	request := wire.Build{PrivateEnvironment: true, Timeout: 5, Variables: map[string]string{"CHANNEL": value},
+		Script:   "printf '%s' \"$CHANNEL\"; printf '%s' \"$CHANNEL\" >&2; printf '%s' \"$CHANNEL\" > \"$MATRESTRA_OUTPUT\"; printf 'normal-product' > result",
+		Products: []api.BuildProduct{{Name: "result", Kind: "file", Path: "result"}}}
+	var in, out bytes.Buffer
+	if err := json.NewEncoder(&in).Encode(request); err != nil {
+		t.Fatal(err)
+	}
+	if err := Build(&in, &out); err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(out.Bytes(), []byte(value)) || !bytes.Contains(out.Bytes(), []byte("normal-product")) {
+		t.Fatal("private data leaked or missing product")
+	}
+	var reply wire.Reply
+	if err := header(bufio.NewReader(&out), &reply); err != nil || reply.Status != "success" || reply.Log != "" || reply.Output != "" || reply.ProductCount != 1 {
+		t.Fatal(err, reply.Status)
 	}
 }
 

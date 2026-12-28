@@ -4,6 +4,7 @@ import { fragment } from '../src/features/delivery/templates.ts'
 import { deliveryInput, fromEntry, projectPlan, resolvedDelivery, resourceSelections } from '../src/features/engine/projectPlan.ts'
 import { append, addition, delay } from '../src/features/engine/model.ts'
 import { asTemplate, duplicateNode, extract } from '../src/features/engine/fragments.ts'
+import { selectBinding, templatePlan, templateReady } from '../src/features/engine/templatePlan.ts'
 import { compatibleVariables, pinVariables, runVariables } from '../src/features/engine/variables.ts'
 import { defaultDockerfile, dockerInputs, imageFromArtifact, imagePlan, validBuildPaths, withImage } from '../src/features/engine/dockerSteps.ts'
 import { batches, candidates, firstRelease, preferredProduct, runtimeChoices } from '../src/features/delivery/ProjectChainsBatches.ts'
@@ -11,6 +12,41 @@ import { matchingRuns, runEvidence, stepReason } from '../src/features/engine/ru
 import { matchesRetry, retryFailure } from '../src/features/engine/retry.ts'
 import { deliveryPanel, projectScope } from '../src/features/projects/projectSections.ts'
 import { chainList, initialFilter } from '../src/features/delivery/ProjectChainList.ts'
+
+test('cross-project bindings isolate the selected entry and invalidate product choices on a profile change', () => {
+  const source = { projectId: 'alpha', id: 'origin', revision: 5, latest: 1 }
+  const target = { projectId: 'beta', id: 'copy', revision: 8, latest: 3 }
+  const query = { source, target }
+  const entry = { index: 2, fields: [
+    { key: 'p1', kind: 'profile' }, { key: 'p2', kind: 'product', parent: 'p1' }, { key: 'p3', kind: 'seconds' },
+  ], issues: [] }
+  const values = { p1: 'target@3', p2: 'product_app_id', p3: '3', ignored: 'old' }
+  const plan = templatePlan(query, entry, values)
+  assert.deepEqual(plan.bindings, [{ key: 'p1', value: values.p1 }, { key: 'p2', value: values.p2 }, { key: 'p3', value: '3' }])
+  assert.equal(plan.entry, 2)
+  const stale = selectBinding(entry, values, 'p1', 'target@4')
+  assert.equal(stale.p2, undefined)
+  assert.equal(values.p2, 'product_app_id')
+  assert.equal(templatePlan(query, entry, stale), undefined)
+  assert.equal(templatePlan({ source, target: { ...target, projectId: source.projectId } }, entry, values), undefined)
+  assert.equal(templatePlan(query, { ...entry, issues: ['unsupported'] }, values), undefined)
+  const sets = { ...entry, fields: [{ key: 'p1', kind: 'variables', options: [{ value: 'target@4' }] }] }
+  assert.equal(templatePlan(query, sets, values), undefined)
+  assert.equal(templatePlan(query, sets, stale).bindings[0].value, 'target@4')
+  for (const p3 of ['0', '86401', '1.5', '1e3', '-1']) assert.equal(templatePlan(query, entry, { ...values, p3 }), undefined)
+  const fragment = asTemplate(delay())
+  const preview = { fragment, digest: 'a'.repeat(64), issues: [] }
+  const empty = { nodes: [], edges: [] }
+  assert.equal(templateReady(empty, preview), true)
+  assert.equal(templateReady(fragment, preview), false)
+  assert.equal(templateReady(empty, { ...preview, issues: ['blocked'] }), false)
+  assert.equal(templateReady(empty, { ...preview, digest: '' }), false)
+  assert.equal(templateReady(empty, { ...preview, fragment: { nodes: fragment.nodes, edges: null } }), false)
+  const enabled = delay()
+  enabled.nodes[0].sources = ['MANUAL']
+  assert.equal(templateReady(empty, { ...preview, fragment: enabled }), false)
+  assert.equal(templateReady(empty, { ...preview, fragment: { ...fragment, edges: [{ from: 'left', to: 'right' }] } }), false)
+})
 
 test('single-machine retries require the failed batch and its exact target, artifact and receipt', () => {
   const run = { id: 'batch', graphId: 'chain', version: 4, status: 'partial', source: 'MANUAL' }

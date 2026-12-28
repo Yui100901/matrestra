@@ -4,6 +4,8 @@ import ArtifactBuildPicker from './ArtifactBuildPicker'
 import { deployInputs } from './artifactBuilds'
 import { pin, ProjectScope, targetLabel } from './ProjectScope'
 import { deliveryInput, fromEntry, projectPlan, resolvedDelivery, resourceSelections } from './projectPlan'
+import { useEnvironmentReview } from './EnvironmentReview'
+import { environmentReviewPlan } from './environmentPlan'
 import { StackReview } from './ComposeDetails'
 import { hostLabel, imagePlan } from './dockerSteps'
 import ProjectRunSteps, { ProjectRunLinks } from './ProjectRunSteps'
@@ -77,7 +79,9 @@ export default function Runs({ context: { client }, base, close, tab }: {
   const products = current ? deployInputs(current, selectedNodes) : []
   const plan = project && current ? projectPlan(resolvedDelivery(selectedNodes, current, inputs), project) : []
   const images = project ? imagePlan(selectedNodes, project) : []
-  const blocked = !!verified?.blocked || !!plan.length && (project?.loading || plan.some(v => v.issue)) ||
+  const layers = useEnvironmentReview(client, environmentReviewPlan(confirm ? version?.plan.draft : undefined,
+    project?.id ?? base.projectId ?? '', project, current, inputs))
+  const blocked = layers.blocked || !!verified?.blocked || !!plan.length && (project?.loading || plan.some(v => v.issue)) ||
     !!images.length && (project?.dockerLoading || images.some(v => v.issue))
   const historic = useQuery(client, 'graphVersion', { id: base.id, version: detail?.run.version ?? 0 },
     !!project && !!detail && detail.run.version !== base.latest)
@@ -137,6 +141,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
       <label className={s.field}>手动入口<Select aria-label="手动入口" options={manual.map(n => ({ value: n.id, label: n.label || n.id }))}
         value={current.id} onChange={id => { if (!busy) { select(id); change([]); update(false); reset(requestKey()) } }} /></label>
       <PinnedInputs client={client} nodes={[current]} />
+      {!!current.environment?.length && <div className={s.note}>此入口将合并 {current.environment.length} 个环境变量来源，启动前可核对顺序与键名。</div>}
       {project?.renderVariables(current.parameters ?? [], { inputs, disabled: busy || confirm,
         fill: values => { change(values); update(true); reset(requestKey()) } })}
       {project?.canReadArtifacts && !!products.length && <ArtifactBuildPicker key={project.id + current.id + base.latest}
@@ -317,6 +322,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
           port.setting ? '固定配置 v' + port.setting.version : port.default != null ? '默认 ' + JSON.stringify(port.default) : '未填写'}
         </div>
       })}
+      {layers.rows}
       {verified?.rows}
       {!current.parameters?.length && <span>此入口无参数</span>}
       <PinnedInputs client={client} nodes={[current]} />

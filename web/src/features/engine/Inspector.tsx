@@ -7,6 +7,8 @@ import { ProjectScope } from './ProjectScope'
 import { Bindings, identifier, PinnedInputs, Ports } from './Ports'
 import { channels, named, remove, replace, specFor, title } from './model'
 import { duplicateNode } from './fragments'
+import EnvironmentSources from './EnvironmentSources'
+import { displayNode } from './environmentPlan'
 import CallBinding from './CallBinding'
 import s from '../../patterns/Fields.module.css'
 import c from './Editor.module.css'
@@ -45,16 +47,17 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
     {start && <PinnedInputs client={context.client} nodes={[n]} />}
     {!spec && <Alert type="warning" showIcon title="此步骤版本不可用"
       description="原配置已保留。请恢复提供模块和对应版本，或添加替代步骤、重新连接后再删除旧节点。" />}
-    {(!spec || readOnly) && <pre className={c.code}>{JSON.stringify(n, null, 2)}</pre>}
+    {(!spec || readOnly) && <pre className={c.code}>{displayNode(n)}</pre>}
     {!readOnly && <>
       {spec && <>
         <label className={s.field}>显示名<Input aria-label="节点显示名" maxLength={120} value={n.label} placeholder={spec.title} onChange={e => change({ label: e.target.value })} /></label>
         <label className={s.field}>节点标识<Input aria-label="节点标识" maxLength={64} value={name} onChange={e => rename(e.target.value)} /></label>
         {name !== n.id && <Button disabled={!validId} onClick={() => { change({ id: name }); choose(name) }}>同步更新标识与引用</Button>}
         {start && <>
-          <label className={s.field}>允许的入口来源<Select aria-label="入口来源" mode="multiple" showSearch={{ optionFilterProp: 'label' }} options={named(channels)} value={n.sources ?? []}
+          <label className={s.field}>允许的入口来源<Select aria-label="入口来源" mode="multiple" showSearch={{ optionFilterProp: 'label' }} options={named(channels).filter(v => !n.environment?.length || v.value === 'MANUAL')} value={n.sources ?? []}
             placeholder="空选即暂停" onChange={sources => change({ sources })} /></label>
           {!Array.isArray(n.sources) && <Button onClick={() => change({ sources: [] })}>明确暂停此入口</Button>}
+          {project && <EnvironmentSources context={context} projectId={project.id} node={n} apply={environment => change({ environment: environment.length ? environment : undefined })} />}
           {project?.renderVariables(n.parameters ?? [], { bind: parameters => change({ parameters }) })}
           <Ports label="入口参数" ports={n.parameters ?? []} set={parameters => change({ parameters })} entry={context} />
         </>}

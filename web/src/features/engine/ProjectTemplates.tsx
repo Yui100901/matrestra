@@ -1,8 +1,8 @@
 import { useState } from 'react'
-import { Alert, Button, Input, Select } from 'antd'
+import { Alert, Button, Input, Segmented, Select } from 'antd'
 import { AppstoreAddOutlined, ForkOutlined } from '@ant-design/icons'
 import type { Client } from '../../api/client'
-import type { GraphDraft, GraphNode, StepSpec } from '../../api/generated'
+import type { GraphDraft, GraphNode, GraphSummary, GraphTemplatePoint, StepSpec } from '../../api/generated'
 import { newRequestId } from '../../api/requestId'
 import EditorModal from '../../patterns/EditorModal'
 import { useAction } from '../../patterns/useAction'
@@ -11,15 +11,18 @@ import { append, specFor, title } from './model'
 import { asTemplate, extract } from './fragments'
 import type { ChainScope } from './ProjectScope'
 import Canvas from './Canvas'
+import CrossProjectTemplate from './CrossProjectTemplate'
 import s from '../../patterns/Fields.module.css'
 
 type Props = {
   client: Client; project: ChainScope; draft: GraphDraft; name: string; catalog: StepSpec[]; selected?: GraphNode
   busy: boolean; create: boolean; edit: (next: GraphDraft, id: string) => void; saved: (notice: string) => void
+  target: GraphTemplatePoint; unavailable: boolean
+  appended: (summary: GraphSummary, added: GraphDraft) => void
 }
 
 export default function ProjectTemplates(props: Props) {
-  const [mode, show] = useState<'extract' | 'append' | 'save'>()
+  const [mode, show] = useState<'extract' | 'append' | 'save' | 'cross'>()
   const [docker, openDocker] = useState(false)
   return <div className={s.actions}>
     {props.project.renderDockerPreset && (props.project.docker.length > 0 || !!props.project.stackTargets?.length) &&
@@ -30,12 +33,19 @@ export default function ProjectTemplates(props: Props) {
       <Button size="small" disabled={props.busy || !props.draft.nodes.length} onClick={() => show('save')}>另存为预设</Button>
       <Button size="small" disabled={props.busy || !props.draft.nodes.length} icon={<ForkOutlined />} onClick={() => show('extract')}>提取子流</Button>
     </>}
-    {mode && <TemplateDialog {...props} mode={mode} close={() => show(undefined)} />}
+    {mode === 'cross' ? <CrossProjectTemplate {...props} close={() => show(undefined)}
+      scope={busy => <ScopeSwitch cross disabled={busy} change={() => show('append')} />} /> :
+      mode && <TemplateDialog {...props} mode={mode} cross={() => show('cross')} close={() => show(undefined)} />}
   </div>
 }
 
-function TemplateDialog({ client, project, draft, name, catalog, selected, saved, edit, mode, close }: Props & {
-  mode: 'extract' | 'append' | 'save'; close: () => void
+function ScopeSwitch({ cross, disabled, change }: { cross?: boolean; disabled: boolean; change: () => void }) {
+  return <div><Segmented aria-label="选择项目范围" disabled={disabled} value={cross ? '其他项目' : '本项目'}
+    options={['本项目', '其他项目']} onChange={change} /></div>
+}
+
+function TemplateDialog({ client, project, draft, name, catalog, selected, saved, edit, mode, cross, close }: Props & {
+  mode: 'extract' | 'append' | 'save'; close: () => void; cross: () => void
 }) {
   const reuse = mode === 'append', subset = mode === 'extract'
   const choices = draft.nodes.filter(n => n.type !== 'engine.start' && n.type !== 'engine.end')
@@ -72,6 +82,7 @@ function TemplateDialog({ client, project, draft, name, catalog, selected, saved
     okText={reuse ? '追加到画布' : '保存独立草稿'}>
     <div className={s.stack}>
       {reuse ? <>
+        <ScopeSwitch disabled={action.busy} change={cross} />
         <label className={s.field}>项目执行链或预设
           <Select aria-label="复用执行链" options={project.graphs.map(g => ({ value: g.id, label: g.name + ' · 草稿修订 ' + g.revision }))}
             showSearch={{ optionFilterProp: 'label' }} value={id || undefined} onChange={select} />

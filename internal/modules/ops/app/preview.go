@@ -319,7 +319,7 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, ch 
 	// Resolving an unknown result records evidence only. A later regrouping
 	// must not prevent reconciliation of the original fixed targets.
 	if d := ch.Definition; d.SnapshotID != "" && ch.Action != "resolve" {
-		p.Excluded, err = s.exclusions(ctx, tx, a, d)
+		p.Excluded, err = s.exclusions(ctx, tx, a, f)
 		if err != nil {
 			return p, err
 		}

@@ -4,6 +4,7 @@ import type { Client } from '../../api/client'
 import type { DeployTarget, LogSource, LogSources, LogSummary } from '../../api/generated'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { serviceLocation } from './runtimeBinding'
+import LogRetention from '../../patterns/LogRetention'
 import Sensitive from '../../patterns/Sensitive'
 import s from '../../patterns/Fields.module.css'
 
@@ -16,6 +17,7 @@ export default function RuntimeLogs({client,target:t,logs,changed,start,close,ca
   const [kind, select] = useState(logs.kinds.includes('journal') ? 'journal' : 'container')
   const [value, type] = useState(t.service)
   const [edit, show] = useState(false)
+  const [days, retain] = useState<number>()
   const [confirmed, review] = useState<LogSource>()
   const [opened, open] = useState('')
   const { links: pages } = useNavigation()
@@ -32,10 +34,11 @@ export default function RuntimeLogs({client,target:t,logs,changed,start,close,ca
     return {
       id:v?.id || '',revision:v?.revision || 0, name:v?.name || Array.from(t.name+' · '+selector.replace(/^name:/,'')).slice(0,80).join(''),
       kind:v?.kind ?? kind, target:v?.target ?? target, selector:v?.selector ?? selector,enabled,follow:enabled,
+      retentionDays:enabled ? (edit || start ? days ?? v?.retentionDays : v?.retentionDays) || undefined : undefined,
       projectId:t.projectId,deploymentId:t.id,deploymentRevision:enabled?t.revision:v?.deploymentRevision,
     }
   }
-  function finish() { review(undefined);show(false);close() }
+  function finish() { review(undefined);show(false);retain(undefined);close() }
   const kinds=[{value:'journal',label:'systemd 服务'},{value:'container',label:'Docker 容器'}].filter(v=>logs.kinds.includes(v.value))
   return <>
     {links.map(v=>{
@@ -47,6 +50,7 @@ export default function RuntimeLogs({client,target:t,logs,changed,start,close,ca
       <code className={s.wrap}>{v.selector.replace(/^name:/,'')}</code>
       <span className={s.muted}>{v.enabled && v.follow ? states[v.collectionState] || '自动采集' : '未自动采集'}</span>
       {v.available && <PageLink to="logs" params={{source:v.id,open:'1'}} label="查看日志"/>}
+      {v.available && !!v.retentionDays && <PageLink to="logs" params={{source:v.id,open:'history'}} label="历史日志"/>}
       {available && <Button size="small" onClick={()=>open(key)}>状态与操作</Button>}
       {available && Runtime && location && opened===key && <Suspense fallback={<span>正在加载操作…</span>}>
         <Runtime key={key} client={client} target={t} location={location} kind={v.kind} close={()=>open('')} />
@@ -60,7 +64,7 @@ export default function RuntimeLogs({client,target:t,logs,changed,start,close,ca
       okText="预览采集设置" cancelText="取消" onCancel={finish} okButtonProps={{disabled:!valid || !!conflict}}
       onOk={()=>review(source(previous))}>
       <div className={s.stack}>
-        <div className={s.note}>绑定一次后，后台每 10 秒按名称读取此服务器的日志。部署前也可设置，程序启动后即可采集。仅保留最近 512 行脱敏记录。</div>
+        <div className={s.note}>绑定一次后，后台每 10 秒按名称读取此服务器的日志。部署前也可设置，程序启动后即可采集。</div>
         <label className={s.field}>运行方式<Select aria-label="运行方式" options={kinds} value={kind} onChange={select}/></label>
         <label className={s.field}>{active?'容器名':'systemd 单元名'}
           <Input aria-label="日志匹配名称" value={value} onChange={e=>type(e.target.value)} placeholder={active?'orders-api':'orders-api.service'} />
@@ -69,6 +73,7 @@ export default function RuntimeLogs({client,target:t,logs,changed,start,close,ca
           <Alert type="warning" title="请填写具体运行名称，不支持通配符或路径。" />}
         {active ? <PageLink to="containers" params={{project:t.projectId,target:t.id}} label="查看容器管理" newTab/> :
           <PageLink to="services" params={{view:'systemd',node:t.machine.target}} label="查看服务器服务" newTab/>}
+        <LogRetention value={days ?? previous?.retentionDays} change={retain} />
         {previous && <Alert type="info" title={conflict?'此来源已有其他绑定或无管理权限。':'将更新现有来源的授权并开启后台采集。'} />}
       </div>
     </Modal>}
@@ -77,6 +82,9 @@ export default function RuntimeLogs({client,target:t,logs,changed,start,close,ca
       acknowledge={()=>client.call('logReview',{source:confirmed})} close={()=>review(undefined)}
       submit={async token=>{await client.call('logApply',{source:confirmed,token});finish();changed()}}>
       <div className={s.wrap}>{t.name} · {confirmed.kind==='journal'?'systemd':'Docker'} · {confirmed.selector.replace(/^name:/,'')}</div>
+      {!!confirmed.retentionDays && <span>加密留存脱敏日志 {confirmed.retentionDays} 天</span>}
+      {logs.items.some(v=>v.id===confirmed.id && !!v.retentionDays) &&
+        <Alert type="warning" title="确认后将清除这一来源旧修订的历史日志和读取位置。" />}
       <div className={s.code}>服务器 {t.machine.target} · {t.fingerprint}</div>
     </Sensitive>}
   </>

@@ -38,6 +38,9 @@ func (s *Service) PinnedPlan(ctx context.Context, tx *sql.Tx, a access.Subject, 
 		return empty, "", err
 	}
 	for _, v := range p.Plan.Draft.Nodes {
+		if len(v.Environment) != 0 {
+			return empty, "", access.ErrDenied
+		}
 		switch v.Type {
 		case "engine.start", "engine.end", "engine.parallel", "engine.join", "engine.branch", "engine.switch", "engine.wait", "engine.add", "engine.greater", "engine.concat":
 		default:

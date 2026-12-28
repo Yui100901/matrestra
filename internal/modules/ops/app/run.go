@@ -102,7 +102,15 @@ func (s *Service) startRun(ctx context.Context, tx *sql.Tx, f snapshot, due int6
 		}
 		r.Summary.ID, r.Frozen.Change.RequestID = id, ""
 	}
-	return r.Summary.ID, s.enqueue(ctx, tx, &r)
+	if err := s.enqueue(ctx, tx, &r); err != nil {
+		return "", err
+	}
+	if d.Segment != nil && due == 0 && d.Cron == "" {
+		if err := recordSegment(ctx, tx, f.Actor, *d.Segment, r.Summary.ID); err != nil {
+			return "", err
+		}
+	}
+	return r.Summary.ID, nil
 }
 func (s *Service) Apply(ctx context.Context, in api.OpsApply) (api.OpsReceipt, error) {
 	var out api.OpsReceipt

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"crypto/cipher"
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
@@ -36,6 +37,7 @@ type Service struct {
 	access.Runtime
 	Providers  map[string]Adapter
 	Deployment DeploymentChecks
+	history    cipher.AEAD
 	pool       registry
 }
 
@@ -232,7 +234,7 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, v a
 	bound := v.DeploymentID != "" || v.ProjectID != "" || v.DeploymentRevision != 0
 	if (v.Follow || bound) && v.Kind != "container" && v.Kind != "journal" ||
 		bound && (v.DeploymentID == "" || v.ProjectID == "" || v.DeploymentRevision <= 0) ||
-		!domain.Valid(v) {
+		!domain.Valid(v) || v.RetentionDays > 0 && s.history == nil {
 		return d, access.ErrInvalid
 	}
 	if v.ID == "" {
@@ -367,6 +369,11 @@ func (s *Service) Apply(ctx context.Context, in api.LogApply) (api.LogSource, er
  ON CONFLICT(space_id,id) DO UPDATE SET revision=excluded.revision,source=excluded.source,actor=excluded.actor,identity=excluded.identity,attempted_at=0,collected_at=0,collection_state=''`, a.Space, out.ID, out.Revision, out.Kind, out.Target, out.Selector, raw, actor, d.After.Identity)
 		if err != nil {
 			return err
+		}
+		if d.Before.Source.RetentionDays > 0 {
+			if err = resetHistory(ctx, tx, space, out.ID); err != nil {
+				return err
+			}
 		}
 		return s.Audit(ctx, tx, a, "logs.save", out.ID)
 	})

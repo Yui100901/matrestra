@@ -16,7 +16,7 @@ func manualEntry(d api.GraphDraft) bool {
 	for _, n := range d.Nodes {
 		if n.Type == "engine.start" {
 			count++
-			if n.ID != "start" || !slices.Equal(n.Sources, []string{"MANUAL"}) {
+			if len(n.Environment) != 0 || n.ID != "start" || !slices.Equal(n.Sources, []string{"MANUAL"}) {
 				return false
 			}
 		}

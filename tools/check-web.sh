@@ -26,6 +26,7 @@ check_graph_release() {
   for tag in delivery complete; do
     MATRESTRA_TEST_RELEASE_WEB="$tag" go test -tags "$tag" -count=1 -run '^TestReleaseConsole$' ../internal/host
   done
+  MATRESTRA_TEST_OPS_WEB=complete go test -tags complete -count=1 -run '^TestOps(GroupSegmentsAndReceipts|GroupSegmentScheduleAndApproval|SegmentsConsole)$' ../internal/host
 }
 if [[ $suite == web-management ]]; then
   for tag in ssh sensors mqtt delivery complete projects ops; do
@@ -95,5 +96,5 @@ if [[ $suite != web ]]; then
   for tag in containers complete; do
     MATRESTRA_TEST_CONTAINER_WEB="$tag" go test -count=1 -run '^TestContainer(Console|ImageConsole)$' ../internal/host
   done
-  MATRESTRA_TEST_CONTAINER_WEB=complete go test -count=1 -tags complete -run '^TestContainerLogConsole$' ../internal/host
+  MATRESTRA_TEST_CONTAINER_WEB=complete MATRESTRA_TEST_SERVICE_RUNTIME=complete go test -count=1 -tags complete -run '^Test(ContainerLog|ServiceRuntime)Console$' ../internal/host
 fi

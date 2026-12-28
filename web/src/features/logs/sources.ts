@@ -19,7 +19,7 @@ type Scope = { items: LogSummary[]; title?: string; missing?: boolean; source?: 
 export function scope(params: URLSearchParams, items: LogSummary[]): Scope {
   const keys = ['source', ...Object.keys(targets), 'project', 'target', 'server', 'container', 'unit'].filter(key => params.has(key))
   const bad = { items: [], missing: true }
-  if (params.has('open') && (params.getAll('open').length !== 1 || params.get('open') !== '1')) return bad
+  if (params.has('open') && (params.getAll('open').length !== 1 || params.get('open') !== '1' && !(params.get('open') === 'history' && keys.length === 1 && keys[0] === 'source'))) return bad
   if (!keys.length) return params.has('open') ? bad : { items }
   if (keys.some(k => params.getAll(k).length !== 1 || !params.get(k))) return bad
   const key = keys[0]!

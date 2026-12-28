@@ -2,7 +2,7 @@
 // endpoints on loopback. System unit inventory is substituted in the last step.
 import assert from 'node:assert/strict'
 import { launch } from './runtime.mjs'
-import { acknowledge, api, button, field, noOverflow, settledDialog, text } from './live.mjs'
+import { acknowledge, api, button, choose, field, noOverflow, settledDialog, text } from './live.mjs'
 
 const { TEST_CONTAINER_URL:url, TEST_CONTAINER_LOGIN:password, TEST_SERVICE_PROJECT:project, TEST_SERVICE_TARGET:deployment } = process.env
 assert.ok(url && new URL(url).hostname==='127.0.0.1' && password && project && deployment)
@@ -25,6 +25,7 @@ try {
   const instance = text(page,'生产').locator('../..').filter({has:button(page,'设置自动日志')})
   await button(instance,'设置自动日志').click()
   await field(page,'日志匹配名称').fill('app')
+  await choose(page,'日志留存','留存 7 天')
   await button(page,'预览采集设置').click()
   const [saved] = await Promise.all([
     page.waitForResponse(r=>r.url().endsWith('/api/v1/logs/apply')),acknowledge(page,'/logs/review'),
@@ -33,8 +34,26 @@ try {
   assert.equal(source.deploymentId,deployment)
   assert.equal(source.selector,'name:app')
   assert.ok(source.follow)
+  assert.equal(source.retentionDays,7)
   // The follower must collect even though no log viewer has been opened.
   await text(page,'采集正常').waitFor({timeout:30000})
+  const history = page.getByRole('link',{name:'历史日志',exact:true})
+  const path = new URL(await history.getAttribute('href'),url)
+  assert.equal(path.searchParams.get('source'),source.id)
+  const events=[]
+  page.on('request',r=>{ if (/\/logs\/(history|open|poll)$/.test(r.url())) events.push(new URL(r.url()).pathname) })
+  await history.click()
+  const historical=page.getByRole('region',{name:'历史脱敏记录'})
+  await historical.getByText('started',{exact:true}).first().waitFor()
+  await historical.getByText('[已脱敏]',{exact:true}).first().waitFor()
+  assert.ok(!(await historical.innerText()).includes('password'))
+  await field(page,'历史关键词').fill('STARTED')
+  await Promise.all([page.waitForResponse(r=>r.url().endsWith('/logs/history')),button(page,'查询历史').click()])
+  await historical.getByText('started',{exact:true}).first().waitFor()
+  assert.equal(await historical.getByText('[已脱敏]',{exact:true}).count(),0)
+  assert.deepEqual(events,['/api/v1/logs/history','/api/v1/logs/history'])
+  await noOverflow(page)
+  await page.goto(services)
   await button(page,'状态与操作').waitFor()
   assert.deepEqual(requests,[])
   await button(page,'状态与操作').click()

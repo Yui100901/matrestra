@@ -6,22 +6,23 @@ type OpsRef struct {
 }
 type OpsDefinition struct {
 	OpsRef
-	RestoreRun string   `json:"restoreRun,omitempty"`
-	SnapshotID string   `json:"snapshotId,omitempty"`
-	Name       string   `json:"name"`
-	Nodes      []string `json:"nodes"`
-	Batches    []int    `json:"batches"`
-	Threshold  int      `json:"threshold"`
-	Kind       string   `json:"kind"`
-	Command    string   `json:"command"`
-	Preset     string   `json:"preset,omitempty"`
-	Path       string   `json:"path"`
-	Content    string   `json:"content"`
-	Validation string   `json:"validation,omitempty"`
-	Baseline   string   `json:"baseline"`
-	Cron       string   `json:"cron"`
-	Zone       string   `json:"zone"`
-	Missed     string   `json:"missed"`
+	RestoreRun string           `json:"restoreRun,omitempty"`
+	SnapshotID string           `json:"snapshotId,omitempty"`
+	Segment    *OpsGroupSegment `json:"segment,omitempty"`
+	Name       string           `json:"name"`
+	Nodes      []string         `json:"nodes"`
+	Batches    []int            `json:"batches"`
+	Threshold  int              `json:"threshold"`
+	Kind       string           `json:"kind"`
+	Command    string           `json:"command"`
+	Preset     string           `json:"preset,omitempty"`
+	Path       string           `json:"path"`
+	Content    string           `json:"content"`
+	Validation string           `json:"validation,omitempty"`
+	Baseline   string           `json:"baseline"`
+	Cron       string           `json:"cron"`
+	Zone       string           `json:"zone"`
+	Missed     string           `json:"missed"`
 }
 type OpsFileSource struct {
 	Mode      string `json:"mode"`
@@ -61,6 +62,7 @@ type OpsTarget struct {
 	Changed           bool     `json:"changed"`
 }
 type OpsGroupRequest struct {
+	RoundID    string   `json:"roundId,omitempty"`
 	Nodes      []string `json:"nodes,omitempty"`
 	Command    string   `json:"command,omitempty"`
 	Preset     string   `json:"preset,omitempty"`
@@ -75,13 +77,31 @@ type OpsCandidate struct {
 	Reason       string `json:"reason,omitempty"`
 	DuplicateOf  string `json:"duplicateOf,omitempty"`
 }
+
+// A segment is a complete slice of a single authorized expansion. RoundID
+// is the first manual run ID when explicitly continuing its other segments.
+type OpsGroupSegment struct {
+	GroupID  string `json:"groupId"`
+	RoundID  string `json:"roundId,omitempty"`
+	Index    int    `json:"index"`
+	Count    int    `json:"count"`
+	Size     int    `json:"size"`
+	Eligible int    `json:"eligible"`
+	Stamp    string `json:"stamp"`
+}
+type OpsGroupSubmission struct {
+	Index int        `json:"index"`
+	Run   OpsSummary `json:"run"`
+}
 type OpsExpansion struct {
-	Commands []OpsCommand   `json:"commands,omitempty"`
-	Group    string         `json:"group"`
-	Revision int64          `json:"revision"`
-	Targets  []OpsCandidate `json:"targets"`
-	Excluded []OpsCandidate `json:"excluded"`
-	TooMany  bool           `json:"tooMany"`
+	Segments  []OpsGroupSegment    `json:"segments,omitempty"`
+	Submitted []OpsGroupSubmission `json:"submitted,omitempty"`
+	Commands  []OpsCommand         `json:"commands,omitempty"`
+	Group     string               `json:"group"`
+	Revision  int64                `json:"revision"`
+	Targets   []OpsCandidate       `json:"targets"`
+	Excluded  []OpsCandidate       `json:"excluded"`
+	TooMany   bool                 `json:"tooMany"`
 }
 type OpsSchedule struct {
 	Name   string   `json:"name"`

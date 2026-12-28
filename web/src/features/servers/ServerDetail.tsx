@@ -10,6 +10,7 @@ import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { has } from '../inventory/labels'
 import { addresses, Access } from './ServerCard'
+import ServerProjectsButton from './ServerProjectsButton'
 import s from '../../patterns/Fields.module.css'
 import css from './Servers.module.css'
 
@@ -66,6 +67,7 @@ export default function ServerDetail({ context, server, groups, status, manage, 
         {server.profile.description && <div className={css.info}>{server.profile.description}</div>}
         <div className={css.actions}>
           {SSH && <Button onClick={() => switchTo('ssh')}>{status?.state === 'trusted' ? '检查连接' : '配置 SSH'}</Button>}
+          <ServerProjectsButton client={client} account={account} subject={server} />
           {canOperate && <PageLink to="ops" params={{ nodes:id, kind:'command' }} label="新建运维任务" />}
           <PageLink to="services" params={{ node:id, register:'1' }} label="登记监控" />
           <Button onClick={() => { refresh(); detail.reload() }}>刷新</Button>

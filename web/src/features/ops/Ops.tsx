@@ -28,6 +28,7 @@ import RunHistory from './RunHistory'
 import Broadcast, { type BroadcastRequest } from './Broadcast'
 import { manualCopy } from './Versions'
 import GroupSource, { FixedList, reasons } from './GroupSource'
+import { GroupRound, matchesSelection } from './GroupSegments'
 import Impact, { warning } from './Impact'
 import Definition, { actions, fresh, point } from './Definition'
 import { Occurrences, useTimingPreview } from './Timing'
@@ -81,13 +82,14 @@ export default function Ops({ account, client }: Context) {
   const [preflight, failedCheck] = useState('')
   const launch = useRef('')
   const group = targetParam(params, 'group')
+  const groupRevision = targetParam(params, 'groupRevision')
   const saved = targetParam(params, 'saved')
   const savedRevision = targetParam(params, 'savedRevision')
   const fromRule = saved !== undefined || savedRevision !== undefined
   const startNodes = params.getAll('nodes')
   const mode = targetParam(params, 'kind')
   const targetsPage = targetParam(params, 'view') === 'targets'
-  const shortcut = !targetsPage && (group !== undefined || !!startNodes.length || fromRule)
+  const shortcut = !targetsPage && (group !== undefined || groupRevision !== undefined || !!startNodes.length || fromRule)
   const [refreshing, refresh] = useState('')
   function refreshButton(label: string) {
     return <Button aria-label={'刷新' + label} loading={refreshing === label} disabled={busy || !!refreshing}
@@ -107,8 +109,9 @@ export default function Ops({ account, client }: Context) {
   const settingsId = targetParam(params, 'settings')
   const canSelect = account.scoped.includes('nodes.read')
   const canGroup = canSelect && account.scoped.includes('nodes.manage') && account.permissions.includes('nodes.groups')
+  const roundId = draft?.segment?.roundId
   const expanded = useQuery(client, 'opsExpand', {
-    snapshotId: draft?.snapshotId || '', kind: draft?.kind || '', scheduled: !!draft?.missed,
+    snapshotId: draft?.snapshotId || '', kind: draft?.kind || '', scheduled: !!draft?.missed, roundId,
   }, !!draft?.snapshotId && canGroup && !choosing)
   const check = useQuery(client, 'opsExpand', {
     snapshotId: '', nodes: draft?.nodes ?? [], kind: draft?.kind || '', scheduled: !!draft?.missed,
@@ -118,8 +121,7 @@ export default function Ops({ account, client }: Context) {
   const checked = !!draft && check.data?.targets.length === draft.nodes.length && !blocked.length
   const fixed = expanded.data
   const detached = draft?.id && !draft.snapshotId && list.data?.plans.some(v => v.definition.id === draft.id && v.definition.snapshotId)
-  const matches = draft && fixed && !fixed.tooMany && draft.nodes.length === fixed.targets.length &&
-    fixed.targets.every(v => draft.nodes.includes(v.node))
+  const matches = draft && fixed && matchesSelection(draft, fixed)
   const hosts = nodes.data?.some(v => v.kind === 'server' && !v.retired)
   const create = () => start(fresh(kinds[0]))
   function start(v: OpsDefinition, source?: FileBaseline, rule?: OpsSavedTarget, file?: OpsFileSource) {
@@ -145,7 +147,7 @@ export default function Ops({ account, client }: Context) {
     edit(next)
   }
   function clearShortcut(q: URLSearchParams) {
-    for (const k of ['nodes', 'group', 'kind', 'saved', 'savedRevision']) q.delete(k)
+    for (const k of ['nodes', 'group', 'groupRevision', 'kind', 'saved', 'savedRevision']) q.delete(k)
   }
   useEffect(() => {
     if (!shortcut) { launch.current = ''; return }
@@ -157,6 +159,7 @@ export default function Ops({ account, client }: Context) {
     const ids = matched?.rows.map(v => v.id) ?? startNodes[0]?.split(',') ?? []
     const unknown = ids.some(id => !nodes.data?.some(n => n.id === id && n.kind === 'server' && !n.retired))
     if (!kind || !kinds.includes(kind) || !canSelect || group === null ||
+      (groupRevision !== undefined && (!group || !groupRevision || !/^[1-9]\d*$/.test(groupRevision))) ||
       (group && (ids.length || !canGroup)) || startNodes.length > 1 ||
       (fromRule && (!rule || !ids.length || matched?.lost || startNodes.length || group !== undefined)) ||
       ids.length > 32 || new Set(ids).size !== ids.length || unknown) {
@@ -344,19 +347,26 @@ export default function Ops({ account, client }: Context) {
       description={missingReceipt && '未收到确定的提交回执，请先核对常用方案或执行历史，避免重复提交。'} />}
     {preflight && <Alert type="warning" title={preflight} closable={{onClose: () => failedCheck('')}} />}
     {notice && <Alert type="success" showIcon title={notice} />}
+    {!draft && !invalid && detail?.definition.segment && canGroup && kinds.includes(detail.definition.kind) &&
+      <GroupRound client={client} detail={detail} busy={busy || !!review} start={d => { start(d); choose(true) }} />}
     {draft && list.data ? <Panel title="目标与批次">
       {initialRun && <PageLink to="ops" params={{ run: initialRun }} label="查看来源任务" newTab />}
       {choosing && canGroup ? <div className={s.stack}>
         <strong>{actions[draft.kind]} · {draft.missed ? '定时' : '手动'}</strong>
-        <GroupSource servers={nodes.data ?? []} initialGroup={group || undefined} client={client} draft={draft} adopt={(snapshotId, value) => {
+        <GroupSource servers={nodes.data ?? []} initialGroup={group || undefined} initialRevision={groupRevision || undefined}
+          client={client} draft={draft} adopt={(snapshotId, ids, segment) => {
           remember(undefined)
-          const ids = value.targets.map(v => v.node)
-          const counts = splitHosts(ids.length)
-          edit({ ...draft, snapshotId, nodes: ids, batches: counts, threshold: Math.min(draft.threshold, ids.length) })
-          size(counts.join(','))
+          if (draft.snapshotId === snapshotId && draft.nodes.length === ids.length && ids.every(id => draft.nodes.includes(id))) {
+            edit({ ...draft, segment })
+          } else {
+            const counts = splitHosts(ids.length)
+            edit({ ...draft, snapshotId, segment, nodes: ids, batches: counts, threshold: Math.min(draft.threshold, ids.length) })
+            size(counts.join(','))
+          }
           choose(false)
         }} />
-        <Button onClick={() => choose(false)}>返回原清单</Button>
+        {initialRun && !draft.nodes.length ? <Button onClick={() => { choose(false); edit(undefined) }}>返回原任务</Button> :
+          <Button onClick={() => choose(false)}>返回原清单</Button>}
       </div> : <div className={s.stack} inert={busy}>
         {origin && <div className={s.stack}>
           <strong>常用目标 · {origin.rule.name}</strong>
@@ -379,9 +389,9 @@ export default function Ops({ account, client }: Context) {
               size(counts.join(','))
             }} />}
             <div className={s.actions}>
-              {!fileSource && canGroup && <Button disabled={busy} onClick={() => { clear(); choose(true) }}>从分组生成</Button>}
-              {draft.snapshotId && <Button disabled={busy} onClick={() => {
-                edit({ ...draft, snapshotId: undefined, nodes: [], threshold: 1 })
+              {!fileSource && canGroup && <Button disabled={busy} onClick={() => { clear(); choose(true) }}>{draft.segment ? '重新选择分段' : '从分组生成'}</Button>}
+              {draft.snapshotId && !roundId && <Button disabled={busy} onClick={() => {
+                edit({ ...draft, snapshotId: undefined, segment: undefined, nodes: [], threshold: 1 })
                 size('1')
               }}>清空并手选</Button>}
             </div>
@@ -416,14 +426,14 @@ export default function Ops({ account, client }: Context) {
           </div>)}
         </div>}
         {detached && <Alert type="info" title="原方案来自分组。请先保存手选清单，再执行更新后的方案。" />}
-        {!fileSource && draft.kind === 'command' && !!draft.nodes.length && draft.nodes.length <= 32 && !draft.missed &&
+        {!fileSource && draft.kind === 'command' && !!draft.nodes.length && draft.nodes.length <= 32 && !draft.missed && !roundId &&
           <Broadcast key={draft.nodes.join(',')} client={client} servers={nodes.data ?? []} value={{ ...draft, batches }}
             disabled={busy || !!review || missingReceipt || !split || !!detached || !!draft.snapshotId && !matches}
             preview={v => prepare('run', undefined, v)} />}
-        {fileSource ? <div className={s.muted}>本次只执行一次。预检不会写入文件或执行命令。</div> :
-          <div className={s.muted}>保存和执行前都会只读预检主机。{draft.missed ? '保存后将按定时设置执行。' : '保存方案不会派发执行任务。'}立即执行只运行一次，不会保存或启用计划。</div>}
+        <div className={s.muted}>{fileSource ? '本次只执行一次。预检不会写入文件或执行命令。' : roundId ? '沿用本轮的操作内容，仅预检和执行当前选择的分段。' :
+          <>保存和执行前都会只读预检主机。{draft.missed ? '保存后将按定时设置执行。' : '保存方案不会派发执行任务。'}立即执行只运行一次，不会保存或启用计划。</>}</div>
         <div className={s.actions}>
-          {!fileSource && <Button loading={busy} disabled={!valid || !checked} onClick={() => prepare('save')}>{saveLabel}</Button>}
+          {!fileSource && !roundId && <Button loading={busy} disabled={!valid || !checked} onClick={() => prepare('save')}>{saveLabel}</Button>}
           <Button loading={busy} type="primary" disabled={!valid || !checked || !!detached || !!fileSource && missingReceipt} onClick={() => prepare('run')}>{draft.kind === 'read' ? '立即读取' : '预检执行'}</Button>
           <Button disabled={busy} onClick={() => { clear(); failedCheck(''); if (shortcut) replaceQuery(clearShortcut); edit(undefined); window.scrollTo(0, 0) }}>取消</Button>
         </div>
