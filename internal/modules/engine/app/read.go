@@ -282,7 +282,7 @@ func (s *Service) version(ctx context.Context, tx *sql.Tx, space string, in api.
 
 func (s *Service) Version(ctx context.Context, in api.GraphRef) (api.PublishedGraph, error) {
 	var p api.PublishedGraph
-	err := s.Run(ctx, "engine.version", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "engine.version", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if err := s.Demand(ctx, tx, "engine.read", contract.Scope(in.ID)); err != nil {
 			return err
 		}

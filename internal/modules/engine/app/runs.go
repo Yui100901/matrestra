@@ -287,7 +287,11 @@ func (s *Service) Progress(ctx context.Context, ref api.RunRef) (api.RunDetail, 
 			}
 			out.Attempts = append(out.Attempts, op)
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		out.CanAbandon, err = s.canAbandon(ctx, tx, a, &x, out.Attempts)
+		return err
 	})
 	return out, err
 }

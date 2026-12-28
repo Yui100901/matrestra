@@ -302,6 +302,12 @@ func (s *Service) step(ctx context.Context, j work.Job) (work.Command, error) {
 				return s.persist(ctx, tx, &x)
 			}
 		}
-		return s.advance(ctx, tx, &x, plan.Plan)
+		if err := s.advance(ctx, tx, &x, plan.Plan); err != nil {
+			return err
+		}
+		if status == "review" {
+			return work.ErrUnconfirmed
+		}
+		return nil
 	}, nil
 }

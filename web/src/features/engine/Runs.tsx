@@ -63,6 +63,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
   const [inputs, change] = useState<GraphValue[]>([])
   const [key, reset] = useState(requestKey)
   const [cancel, stop] = useState('')
+  const [closing, closeReview] = useState<RunDetail>()
   const graph = { id: base.id, version: base.latest }
   const canRun = base.actions.includes('engine.run')
   const entries = version?.plan.draft.nodes.filter(n => n.type === 'engine.start') ?? []
@@ -199,12 +200,17 @@ export default function Runs({ context: { client }, base, close, tab }: {
           {v.outputs?.map(o => <span className={s.code} key={o.name}>{o.name} = {JSON.stringify(o.value)}</span>)}
         </div>
       })}
+      {detail.run.status === 'review' && <Alert type="warning" showIcon
+        title={detail.attempts.some(v => v.status === 'review' && !v.checked) ? '仍有待核对的外部结果' : '外部结果已核对，等待原发起人收尾'}
+        description="请展开执行尝试，按操作编号核对目标记录与回执。由本机操作员离线登记已证实的结果，刷新运行后再检查。仍有活动任务或未核对项时不能收尾。" />}
       <details><summary>执行尝试 · {detail.attempts.length}</summary>
         {detail.attempts.map(v => <div key={v.operation + v.generation} className={s.code}>{v.node} · 第 {v.iteration} 次 · 第 {v.generation} 代 · {runStatus(v.status)} ·{' '}
+          {v.checked && <Tag color="green">已独立核对</Tag>}
           {v.finishedAt > 0 && v.startedAt > 0 && v.finishedAt >= v.startedAt && <span>{((v.finishedAt - v.startedAt) / 1000).toFixed(2)} 秒 · </span>}
           <CopyableID value={v.operation} label="复制操作编号" /></div>)}
       </details>
       {canRun && detail.run.status === 'running' && <Button danger onClick={() => stop(detail.run.id)}>取消运行</Button>}
+      {canRun && detail.canAbandon && <Button danger disabled={busy} onClick={() => closeReview(detail)}>关闭已核对的运行</Button>}
     </div>}
     <div className={s.actions}><strong className={s.grow}>{pinned && project ? '查看单次运行' : '运行历史 · ' + match.length}</strong>
       <Button disabled={busy} onClick={() => void run(async () => { await reload(); if (detail) await progress(detail.run.id) })}>刷新运行</Button></div>
@@ -298,5 +304,20 @@ export default function Runs({ context: { client }, base, close, tab }: {
       confirm={() => void run(async () => { await client.call('graphCancel', { id: cancel }); await progress(cancel); stop(''); await reload() })}>
       <CopyableID value={cancel} label="复制运行编号" />
     </Review>
+    {closing && <Review open title="关闭已核对的运行" action="确认关闭运行" error={error} close={() => closeReview(undefined)}
+      danger="仅将这次运行标为已取消，保留原步骤状态和核对证据。不会回滚外部操作、解除其他模块的锁或执行后续步骤。"
+      disabled={busy || detail?.run.id !== closing.run.id || !detail.canAbandon}
+      confirm={() => void run(async () => {
+        await client.call('graphAbandon', { id: closing.run.id })
+        closeReview(undefined)
+        await progress(closing.run.id)
+        await reload()
+      })}>
+      <strong>{base.name} · v{closing.run.version} · {closing.run.entry}</strong>
+      <div>运行编号 <CopyableID value={closing.run.id} label="复制待关闭运行编号" /></div>
+      {closing.attempts.filter(v => v.checked).map(v => <div key={v.operation + v.generation} className={s.code}>
+        {v.node} · 第 {v.iteration} 次 · 已独立核对 <CopyableID value={v.operation} label="复制已核对操作编号" />
+      </div>)}
+    </Review>}
   </EditorModal>
 }
