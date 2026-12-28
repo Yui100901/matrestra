@@ -1,3 +1,4 @@
+import { recordImage, versionSource } from '../src/features/engine/imageProducts.ts'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as reader from 'yaml'
@@ -302,4 +303,39 @@ test('production stacks require selected local images while test stacks can cons
   const pulled = ordered(stack({ frozen: { id: manifest, key: stack().key }, source: 'pull' }).draft)
   assert.equal(pulled[1].type, 'containers.pull')
   assert.equal(input(pulled[2], 'image2').from, pulled[1].id)
+})
+
+test('project image registration keeps direct build and push evidence on the same host', () => {
+  const draft = imageFromArtifact(project, host)
+  const change = { draft, index: 1 }
+  const pushed = preset({ action: 'push', source: 'previous', tag: 'rev1' }, change).draft
+  const recorded = recordImage(pushed, project, host, 'shop@12')
+  const [start, build, push, registration, end] = ordered(recorded)
+  assert.equal(registration.type, 'containers.record')
+  assert.equal(input(registration, 'product').value, 'shop@12')
+  assert.equal(input(registration, 'image').from, build.id)
+  assert.equal(input(registration, 'manifest').from, push.id)
+  assert.equal(start.type, 'engine.start')
+  assert.equal(end.type, 'engine.end')
+  assert.ok(imagePlan(recorded.nodes, { id: project, docker: [host] }).every(n => !n.issue))
+  assert.equal(recordImage(pushed, project, { ...host, revision: 4 }, 'shop@12'), undefined)
+  assert.equal(recordImage(pushed, project, host, 'bad@00'), undefined)
+  assert.equal(pushed.nodes.length, 4)
+  const stack = recordImage(imageFromArtifact(project, host, { context: '.', dockerfile: 'Dockerfile' }), project, host, 'shop@1')
+  assert.equal(ordered(stack)[2].type, 'containers.record')
+  assert.equal(input(ordered(stack)[2], 'manifest'), undefined)
+})
+
+test('version reuse compares platform, engine identity, registry repository and project', () => {
+  const local = { ...host, engine: 'one', fingerprint: 'pin' }
+  const version = { host: local, image, manifest, registration: { pushedBy: 'push' } }
+  const other = { ...local, engine: 'two', fingerprint: 'other' }
+  assert.deepEqual(versionSource(version, local), { source: 'local', digest: image })
+  assert.deepEqual(versionSource(version, other), { source: 'pull', digest: manifest })
+  assert.equal(versionSource(version, other, false), undefined)
+  assert.equal(versionSource(version, { ...other, stage: 'production' }), undefined)
+  assert.equal(versionSource(version, { ...other, registry: other.registry + '2' }), undefined)
+  assert.equal(versionSource(version, { ...local, projectId: 'test' }), undefined)
+  assert.equal(versionSource(version, { ...local, platform: 'linux/amd64' }), undefined)
+  assert.equal(versionSource({ ...version, registration: {} }, other), undefined)
 })

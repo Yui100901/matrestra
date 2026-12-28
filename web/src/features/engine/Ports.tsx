@@ -4,6 +4,7 @@ import { PageLink } from '../../patterns/Navigation'
 import { pin, ProjectScope, targetLabel } from './ProjectScope'
 import { portName, productPort } from '../../api/productPorts'
 import { outputChoices, profilePin, referencedProfiles, shell } from './products'
+import { ImageProductSelect } from './ImageProductFields'
 import { ComposeDetails, useStackDefinition } from './ComposeDetails'
 import { dockerBinding, hostLabel, hostPin, imageSteps, locationFields } from './dockerSteps'
 import CopyableID from '../../patterns/CopyableID'
@@ -118,6 +119,10 @@ export function Bindings({ client, n, ports, nodes, catalog, update }: {
         if (service) p = { ...p, label: service.name + ' 镜像摘要', required: true }
       }
       const set = (v?: GraphInput) => update([...inputs.filter(x => x.name !== p.name), ...(v ? [v] : [])])
+      if (project && n.type === 'containers.record' && p.name === 'product') {
+        return <ImageProductSelect key={p.name} required client={client} projectId={project.id}
+          value={binding?.value ?? undefined} change={value => set(value ? { name: p.name, value } : undefined)} />
+      }
       const image = n.type === 'containers.build'
       const directory = n.type === 'containers.dockerfile' || n.type === 'delivery.shell' && p.name === 'workspace'
       const groups = image || directory ? result.data?.map(v => ({ ...v, products: v.products.filter(p => p.kind === (directory ? 'directory' : 'file')) })) : result.data
