@@ -117,6 +117,9 @@ func (s *Service) gather(ctx context.Context, tx *sql.Tx, a access.Subject, page
 		page.Items = items
 		page.Sources = append(page.Sources, source.kinds...)
 	}
+	if err := s.projectInbox(ctx, tx, a, page); err != nil {
+		return err
+	}
 	if len(page.Items) == 0 {
 		return nil
 	}
@@ -178,7 +181,7 @@ func (s *Service) Subscribe(ctx context.Context, in api.NotificationSubscription
 func (s *Service) inbox(ctx context.Context, action string, q api.NotificationInboxQuery, ids []string, change *api.NotificationSubscription) (api.NotificationInboxPage, error) {
 	out := api.NotificationInboxPage{Items: []api.NotificationItem{}, Sources: []string{}}
 	err := s.Run(ctx, action, receive, func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if !slices.Contains([]string{"", "connection", "mounts", "operations", "incidents", "externalJobs"}, q.Source) ||
+		if !slices.Contains([]string{"", "connection", "mounts", "operations", "incidents", "externalJobs", "projects"}, q.Source) ||
 			!slices.Contains([]string{"", "read", "unread"}, q.State) || q.Level != "" && severity(q.Level) == 0 {
 			return access.ErrInvalid
 		}
@@ -201,6 +204,9 @@ func (s *Service) inbox(ctx context.Context, action string, q api.NotificationIn
 			}
 		}
 		out.Subscription = p
+		if err := s.projectPreferences(ctx, tx, a, &out, change); err != nil {
+			return err
+		}
 		if err := s.gather(ctx, tx, a, &out); err != nil {
 			return err
 		}

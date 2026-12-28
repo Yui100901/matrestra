@@ -79,6 +79,8 @@ func decodeIncident(raw []byte) (api.SSHIncident, error) {
 	if out.CPU == nil || out.Memory == nil || out.Ports == nil || out.Notes == nil {
 		return api.SSHIncident{}, access.ErrInvalid
 	}
+	// Docker evidence can only come from the separately authorized engine.
+	out.Docker = nil
 	out.Status = "ready"
 	if len(out.Notes) > 0 {
 		out.Status = "partial"
@@ -87,9 +89,10 @@ func decodeIncident(raw []byte) (api.SSHIncident, error) {
 }
 
 type snapshotRequest struct {
-	actor access.Subject
-	host  contract.Target
-	dirs  []api.SSHDirectoryUsage
+	actor  access.Subject
+	host   contract.Target
+	dirs   []api.SSHDirectoryUsage
+	docker api.ContainerTarget
 }
 
 func (s *Service) directories(ctx context.Context, tx *sql.Tx, p snapshotRequest) []api.SSHDirectoryUsage {
@@ -152,6 +155,9 @@ func (s *Service) snapshot(ctx context.Context, ref api.SSHRef, usage bool) (sna
 		if err = s.snapshotGuard(ctx, tx, p); err != nil {
 			return err
 		}
+		if !usage {
+			p.docker = s.incidentTarget(ctx, tx, a, host.Binding)
+		}
 		return s.Audit(ctx, tx, a, action, ref.NodeID)
 	})
 	if err != nil {
@@ -168,7 +174,18 @@ func (s *Service) snapshot(ctx context.Context, ref api.SSHRef, usage bool) (sna
 	var output []byte
 	active, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	guard := func(ctx context.Context, tx *sql.Tx) error { return s.snapshotGuard(ctx, tx, p) }
+	guard := func(ctx context.Context, tx *sql.Tx) error {
+		if err := s.snapshotGuard(ctx, tx, p); err != nil {
+			return err
+		}
+		if p.docker.TargetID != "" && s.incidentTarget(ctx, tx, p.actor, p.host.Binding) != p.docker {
+			return access.ErrDenied
+		}
+		return nil
+	}
+	if p.docker.TargetID != "" {
+		raw = []byte(`{"containers":true}`)
+	}
 	err = s.Connect(active, p.actor, p.host, guard, func(c *ssh.Client) error {
 		session := remote.Session{Client: c, Recheck: func() error { return s.Bus.DB.Write(active, guard) }}
 		code, err := incidentTool.Run(session, string(raw)+"\n", io.Discard, func(r io.Reader) error {
@@ -194,6 +211,9 @@ func (s *Service) Incident(ctx context.Context, ref api.SSHRef) (api.SSHIncident
 		sample = api.SSHIncident{Status: "failed", CPU: []api.SSHProcess{}, Memory: []api.SSHProcess{}, Ports: []api.SSHListener{}, Notes: []string{}}
 	}
 	sample.ID, sample.CreatedAt = rand.Text(), s.Bus.Now().UnixMilli()
+	if sample.Status != "failed" {
+		s.addIncidentDocker(ctx, p, raw, &sample)
+	}
 	err = s.Run(ctx, "ssh.incident_result", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if a != p.actor {
 			return access.ErrDenied
@@ -204,6 +224,9 @@ func (s *Service) Incident(ctx context.Context, ref api.SSHRef) (api.SSHIncident
 		v, err := readInspections(ctx, tx, a.Space, ref.NodeID)
 		if err != nil {
 			return err
+		}
+		if sample.Docker != nil && s.incidentTarget(ctx, tx, a, p.host.Binding) != p.docker {
+			sample.Docker = nil
 		}
 		v.Incidents = append([]api.SSHIncident{sample}, v.Incidents[:min(len(v.Incidents), incidentLimit-1)]...)
 		if err = saveInspections(ctx, tx, a.Space, ref.NodeID, v); err != nil {

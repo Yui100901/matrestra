@@ -35,10 +35,11 @@ type Collection struct {
 }
 type Service struct {
 	access.Runtime
-	Providers  map[string]Adapter
-	Deployment DeploymentChecks
-	history    cipher.AEAD
-	pool       registry
+	Providers   map[string]Adapter
+	Deployment  DeploymentChecks
+	ServiceName func(context.Context, *sql.Tx, string, string) (string, error)
+	history     cipher.AEAD
+	pool        registry
 }
 
 func Targets(ctx context.Context, tx *sql.Tx, space string) ([]module.Target, error) {

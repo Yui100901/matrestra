@@ -27,6 +27,10 @@ func (p *featurePorts) bindUnitLocation(s *sshapp.Service) {
 // Pin a managed source to the exact deployment location. A subsequent edit
 // cannot silently move a reviewed collector to a different server.
 func (*featurePorts) deploymentLogs(s *logs.Service) {
+	s.ServiceName = func(ctx context.Context, tx *sql.Tx, space, id string) (string, error) {
+		ref, err := delivery.TargetScope(ctx, tx, space, id)
+		return ref.Service, err
+	}
 	s.Deployment = func(ctx context.Context, tx *sql.Tx, space string, v api.LogSource, summary bool) ([]access.ObjectCheck, error) {
 		if s.Bus.Require(ctx, tx, "delivery") != nil {
 			return nil, access.ErrDenied

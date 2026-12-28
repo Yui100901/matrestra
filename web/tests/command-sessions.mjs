@@ -55,8 +55,13 @@ try {
       const next = await settledDialog(page)
       const [sent] = await Promise.all([page.waitForResponse('**/ops/apply'), button(next, '确认执行').click()])
       const single = (await sent.json()).runId
+      assert.ok(single)
       assert.notEqual(single, run)
+      await page.waitForURL(u => u.searchParams.get('run') === single)
       const results = page.getByRole('region', { name: '逐台结果' })
+      // The stopped two-host run may still be on screen when apply returns.
+      // It contains the same fixture output as the new single-host receipt.
+      await text(results, '已完成 1 / 1 台').waitFor()
       await results.getByText(/Linux session-fixture/).first().waitFor()
       assert.equal((await host.control()).commands, 1)
       assert.equal((await peer.control()).commands, 1)
@@ -70,7 +75,11 @@ try {
       await button(session, '全部目标（2）').click()
       await field(session, '广播命令').fill('kernel')
       await button(session, '预检广播').click()
-      await button(await settledDialog(page), '确认执行').click()
+      const broadcast = await settledDialog(page)
+      const [sentAll] = await Promise.all([page.waitForResponse('**/ops/apply'), button(broadcast, '确认执行').click()])
+      const followUp = (await sentAll.json()).runId
+      assert.ok(followUp && followUp !== single && followUp !== run)
+      await page.waitForURL(u => u.searchParams.get('run') === followUp)
       await text(results, '已完成 2 / 2 台').waitFor()
       assert.equal((await host.control()).commands, 2)
       assert.equal((await peer.control()).commands, 2)

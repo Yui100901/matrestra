@@ -50,6 +50,17 @@ func (f *fixture) session(c ssh.NewChannel) {
 			f.diagnostic(ch)
 			return
 		}
+		if strings.Contains(req.Command, "echo matrestra-incident-v1") {
+			_ = r.Reply(true, nil)
+			_, _ = ch.Write([]byte("matrestra-incident-v1\n"))
+			var input json.RawMessage
+			if json.NewDecoder(ch).Decode(&input) != nil || string(input) != "[]" {
+				return
+			}
+			_, _ = ch.Write([]byte(`{"intervalMs":710,"cpu":[{"pid":24,"name":"app","rss":1024,"cpu":15},{"pid":80,"name":"watcher","unit":"watch.service","cpu":1}],"memory":[],"ports":[{"protocol":"tcp","address":"127.0.0.1","port":9000,"pid":24,"process":"app"}],"notes":[]}`))
+			_, _ = ch.SendRequest("exit-status", false, ssh.Marshal(struct{ Status uint32 }{0}))
+			return
+		}
 		if strings.Contains(req.Command, "echo matrestra-mount-v1") && !strings.Contains(req.Command, "/run/ops") {
 			_ = r.Reply(true, nil)
 			_, _ = ch.Write([]byte("matrestra-mount-v1\n"))

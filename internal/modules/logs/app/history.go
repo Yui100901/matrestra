@@ -35,13 +35,17 @@ func matchesHistory(v api.LogLine, level, filter string) bool {
 	return level == "normal"
 }
 
+func validHistoryFilter(from, until int64, filter, level string) bool {
+	return from >= 0 && until >= 0 && (until == 0 || from <= until) &&
+		len(filter) <= 128 && strings.IndexFunc(filter, unicode.IsControl) < 0 &&
+		(level == "" || level == "normal" || level == "error" || level == "warning")
+}
+
 // Read newest first. Limit decryption work per transaction, including pages
 // with no matching text. A nonzero Before always advances the search.
 func (s *Service) History(ctx context.Context, in api.LogHistoryQuery) (api.LogHistoryPage, error) {
 	out := api.LogHistoryPage{Lines: []api.LogLine{}}
-	if in.ID == "" || in.Revision < 1 || in.From < 0 || in.Until < 0 || in.Before < 0 ||
-		in.Until != 0 && in.From > in.Until || len(in.Filter) > 128 || strings.IndexFunc(in.Filter, unicode.IsControl) >= 0 ||
-		in.Level != "" && in.Level != "normal" && in.Level != "error" && in.Level != "warning" {
+	if in.ID == "" || in.Revision < 1 || in.Before < 0 || !validHistoryFilter(in.From, in.Until, in.Filter, in.Level) {
 		return api.LogHistoryPage{}, access.ErrInvalid
 	}
 	filter := strings.ToLower(in.Filter)
