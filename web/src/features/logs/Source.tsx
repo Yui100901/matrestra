@@ -25,6 +25,7 @@ export function Activity({ item, detail }: { item: LogSummary; detail?: boolean 
   return <>
     <div className={s.actions}>
       {item.follow && <Tag color="blue">后台自动采集</Tag>}
+      {!!item.retentionDays && <Tag>留存 {item.retentionDays} 天</Tag>}
       <Tag color={color}>{collection[state] ?? '待核对'}</Tag>
       {item.collectedAt && <span className={s.muted}>最近采集 {when(item.collectedAt)}</span>}
       {item.attemptedAt && state !== 'ok' && <span className={s.muted}>最近尝试 {when(item.attemptedAt)}</span>}
