@@ -1,4 +1,4 @@
-import type { ContainerHost, ContainerInventory, GraphDraft, GraphInput, GraphNode, StepSpec } from '../../api/generated'
+import type { ComposeManifest, ContainerHost, ContainerInventory, GraphDraft, GraphInput, GraphNode, StepSpec } from '../../api/generated'
 import { arrange, freeId, nodeOf } from './model.ts'
 import { dockerBinding, hostPin } from './dockerSteps.ts'
 import { composeExample, composePlan, imageToken, pinnedImage, validContainer, validDigest, type Reader } from './composePlan.ts'
@@ -14,20 +14,24 @@ export type Settings = {
   digest: string
   artifact?: string
   manifest: Manifest
+  managed?: boolean
+  frozen?: { key: string; id: string }
   group?: Record<string, string>
 }
 export const settings = (source: Settings['source'] = 'local'): Settings => ({
   action: 'deploy', source, name: '', tag: '', digest: '', manifest: { content: composeExample, source: '' },
 })
-export function availableHost(project: string, h: ContainerHost) {
-  return !!project && h.projectId === project && h.stage === 'test' && !h.disabledImages && !!h.targetId && !/[@\s]/.test(h.targetId) &&
+export function availableHost(project: string, h: ContainerHost, managed = false) {
+  const stage = managed ? !h.disabledControl && !h.targetId.startsWith('server.') &&
+    (h.stage === 'test' || h.stage === 'production') : h.stage === 'test'
+  return !!project && h.projectId === project && stage && !h.disabledImages && !!h.targetId && !/[@\s]/.test(h.targetId) &&
     Number.isSafeInteger(h.revision) && h.revision > 0 &&
     (h.platform === 'linux/amd64' || h.platform === 'linux/arm64')
 }
 
-export function imagesFor(host: ContainerHost, value: ContainerInventory) {
+export function imagesFor(host: ContainerHost, value: ContainerInventory, managed = false) {
   const found = value.host
-  if (!availableHost(host.projectId, found) || hostPin(found) !== hostPin(host) || host.platform !== found.platform ||
+  if (!availableHost(host.projectId, found, managed) || host.stage !== found.stage || hostPin(found) !== hostPin(host) || host.platform !== found.platform ||
     host.engine !== found.engine || host.fingerprint !== found.fingerprint || host.policyRevision !== found.policyRevision ||
     host.credentialVersion !== found.credentialVersion) return undefined
   return value.images.filter(v => v.platform === host.platform && validDigest(v.id)).map(v => ({
@@ -51,7 +55,7 @@ type Options = {
   draft: GraphDraft; index: number; project: string; host?: ContainerHost; catalog: StepSpec[]
   form: Settings; expose?: boolean; reader?: Reader
 }
-type Result = { draft?: GraphDraft; first?: string; error?: string; variables: string[]; needImage: boolean; services: ReturnType<typeof composePlan>['services'] }
+type Result = { definition?: ComposeManifest; key?: string; draft?: GraphDraft; first?: string; error?: string; variables: string[]; needImage: boolean; services: ReturnType<typeof composePlan>['services'] }
 
 // Splice a serial, fail-closed sequence into exactly one edge. This preserves
 // branch selectors and all pre-existing ports. Only new project drafts opt in
@@ -59,15 +63,22 @@ type Result = { draft?: GraphDraft; first?: string; error?: string; variables: s
 export function dockerPreset({ draft, index, project, host, catalog, form, expose, reader }: Options): Result {
   const { action, source, name, digest, manifest, tag } = form
   const compose = action === 'compose'
-  const { services, error } = compose ? composePlan(manifest.content, host, reader) :
+  const managed = compose && !!form.managed
+  const { services, definition: spec, error } = compose ? composePlan(manifest.content, host, reader, managed) :
     { services: [{ name, key: name, image: imageToken, after: [] as string[] }], error: '' }
   const needImage = services.some(v => v.image === imageToken)
   const variables = [...new Set(services.map(s => s.image).filter(v => v.startsWith('$VEYOPS_IMAGE_')))]
-  const result = { needImage, variables, services: compose ? services : [] }
+  const result: Result = { needImage, variables, services: compose ? services : [] }
   const fail = (error: string) => ({ ...result, error })
-  if (!host || !availableHost(project, host)) return fail('请选择当前项目中可执行镜像操作的测试服务器。')
+  if (!host || !availableHost(project, host, managed)) return fail(managed ? '请选择已授权镜像和容器控制的项目服务。' : '请选择当前项目中可执行镜像操作的测试服务器。')
   if (compose && manifest.projectId && manifest.projectId !== project) return fail('仓库清单必须来自当前项目。')
   if (error) return fail(error)
+  if (managed && !catalog.some(s => s.type === 'containers.compose' && s.version === 1)) return fail('托管发布步骤尚未安装。')
+  if (managed && spec) {
+    result.definition = { projectId: project, ...spec }
+    result.key = JSON.stringify([hostPin(host), host.policyRevision, host.platform, host.engine, host.fingerprint, host.stage, result.definition])
+  }
+  if (host.stage === 'production' && needImage && source !== 'local') return fail('生产发布请选择目标机上已有的镜像。')
   for (const key of variables) if (!pinnedImage(form.group?.[key] ?? '', host)) return fail('请为 ' + key + ' 指定目标机镜像 ID 或绑定私库路径@sha256:摘要。')
   const edge = draft.edges[index]
   if (!edge) return fail('请选择一条要插入步骤的连线。')
@@ -89,7 +100,7 @@ export function dockerPreset({ draft, index, project, host, catalog, form, expos
     return node
   }
   function output(n: GraphNode, port: string, label: string) {
-    const name = port + (services.length > 1 ? inputs.length + 1 : '')
+    const name = port + (services.length > 1 && !managed ? inputs.length + 1 : '')
     outputs.push({ name, label, kind: 'text', required: true })
     inputs.push({ name, from: n.id, port })
   }
@@ -123,14 +134,25 @@ export function dockerPreset({ draft, index, project, host, catalog, form, expos
     if (!/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$/.test(tag)) return fail('请填写有效的镜像标签。')
     output(append('push', [shared!, { name: 'tag', value: tag }], '推送到私库'), 'manifest', '私库清单摘要')
   } else {
+    const images: GraphInput[] = []
     for (const service of services) {
       if (!validContainer(service.name)) return fail('容器名为 2 至 120 个字符，以字母或数字开头，可包含 ._-。')
       const pin = variables.includes(service.image) ? form.group![service.image]! : service.image
+      if (host.stage === 'production' && pin !== imageToken && !validDigest(pin)) return fail('生产服务需使用本机完整镜像 ID，请先将镜像传入目标机。')
       const image = pin === imageToken ? shared! : validDigest(pin) ?
         { name: 'image', value: pin } : pull(pin.slice(host.registry.length + 1))
+      if (managed) {
+        images.push({ ...image, name: 'image' + (images.length + 1) })
+        continue
+      }
       const label = compose ? 'Compose · ' + service.key : '部署测试容器'
       const n = append('deploy', [image, { name: 'name', value: service.name }], label)
       output(n, 'container', compose ? service.key + ' 容器' : '容器标识')
+    }
+    if (managed) {
+      if (!spec || !form.frozen || !validDigest(form.frozen.id) || form.frozen.key !== result.key) return fail('请核对服务列表并固定发布清单。')
+      const node = append('compose', [{ name: 'definition', value: form.frozen.id }, ...images], '发布服务栈 · ' + spec.name)
+      output(node, 'release', '服务栈发布记录')
     }
   }
   if (added.some(n => !catalog.some(s => s.type === n.type && s.version === n.version))) return fail('所需镜像步骤尚未安装。')

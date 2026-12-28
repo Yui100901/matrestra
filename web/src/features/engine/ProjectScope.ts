@@ -11,6 +11,7 @@ export type ChainScope = {
   refreshGraphs: () => void
   profiles: BuildProfile[]
   docker: ContainerHost[]
+  stackTargets?: ContainerHost[]
   dockerLoading: boolean
   targets: DeployTarget[]
   canReadArtifacts: boolean

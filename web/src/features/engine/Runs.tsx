@@ -2,6 +2,7 @@ import CopyableID from '../../patterns/CopyableID'
 import { useContext, useEffect, useState } from 'react'
 import { pin, ProjectScope, targetLabel } from './ProjectScope'
 import { deliveryInput, fromEntry, projectPlan, resolvedDelivery, resourceSelections } from './projectPlan'
+import { StackReview } from './ComposeDetails'
 import { hostLabel, imagePlan } from './dockerSteps'
 import ProjectRunSteps, { ProjectRunLinks } from './ProjectRunSteps'
 import { useQuery } from '../../patterns/useQuery'
@@ -289,6 +290,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
         images.map(({ node, host, title, issue }) => <div key={node.id} className={s.note}>
           <strong>{title} · {node.label || node.id}</strong>
           <div>{host ? hostLabel(host) : '运行时指定服务器'}</div>
+          {node.type === 'containers.compose' && <StackReview client={client} node={node} projectId={project.id} />}
           {node.inputs?.filter(i => !['project', 'target', 'platform'].includes(i.name)).map(i =>
             <div key={i.name} className={s.code}>{i.name} · {i.from ? i.from + '.' + i.port : i.value}</div>)}
           {issue && <Alert type="error" title={issue} />}

@@ -13,11 +13,13 @@ import (
 )
 
 type operation struct {
-	BuildGrant        string                 `json:",omitempty"`
-	TransferSource    *binding               `json:",omitempty"`
-	TransferPlan      *api.ImageTransferPlan `json:",omitempty"`
-	Swap              *engine.RecreatePlan   `json:",omitempty"`
-	Location          *api.RuntimeLocation   `json:",omitempty"`
+	BuildGrant        string                   `json:",omitempty"`
+	ComposeRevision   string                   `json:",omitempty"`
+	ComposeInstances  []engine.ComposeInstance `json:",omitempty"`
+	TransferSource    *binding                 `json:",omitempty"`
+	TransferPlan      *api.ImageTransferPlan   `json:",omitempty"`
+	Swap              *engine.RecreatePlan     `json:",omitempty"`
+	Location          *api.RuntimeLocation     `json:",omitempty"`
 	RetentionRevision int64
 	Options           []byte
 	api.ContainerOperation

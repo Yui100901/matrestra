@@ -46,7 +46,7 @@ const presets = {
   BUILD_IMAGE: { title: '构建镜像', desc: 'Shell 构建 → 可执行文件或 Dockerfile 目录 → 镜像', icon: <CodeOutlined /> },
   HISTORY_IMAGE: { title: '已有产物构建镜像', desc: '可执行文件或 Dockerfile 目录 → 镜像', icon: <HistoryOutlined /> },
   DEPLOY_IMAGE: { title: '部署镜像', desc: '已有镜像、私库或产物 → 隔离测试容器', icon: <DeploymentUnitOutlined /> },
-  COMPOSE: { title: 'Docker Compose', desc: '从清单生成可编辑的隔离测试部署步骤', icon: <DeploymentUnitOutlined /> },
+  COMPOSE: { title: 'Docker Compose', desc: '从清单创建可编辑的测试步骤，或按依赖发布整个服务栈', icon: <DeploymentUnitOutlined /> },
   BUILD_DISTRIBUTE: { title: '构建并部署', desc: '构建 → 传递产物 → 同机或跨机部署', icon: <DeploymentUnitOutlined /> },
   HISTORY_DEPLOY: { title: '部署已有产物', desc: '选择历史产物 → 部署到指定服务', icon: <HistoryOutlined /> },
 }
@@ -98,7 +98,9 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
   const standalone = recipe === 'DEPLOY_IMAGE' || recipe === 'COMPOSE'
   const operation: DockerAction | undefined = standalone ? recipe === 'COMPOSE' ? 'compose' : 'deploy' : image ? after : undefined
   const reader = useComposeReader(operation === 'compose')
-  const docker = scope.docker.find(h => host == null ? h.targetId === params.get('docker') : hostPin(h) === host)
+  const managed = operation === 'compose' && !!options.managed
+  const choices = managed ? (scope.stackTargets ?? []).filter(h => !image || h.stage === 'test') : scope.docker
+  const docker = choices.find(h => host == null ? h.targetId === params.get('docker') : hostPin(h) === host)
   const first = recipe === 'FIRST_RELEASE'
   const build = first || recipe === 'BUILD_ONLY' || recipe === 'BUILD_DISTRIBUTE' || recipe === 'BUILD_IMAGE'
   const deploy = first || recipe === 'HISTORY_DEPLOY' || recipe === 'BUILD_DISTRIBUTE'
@@ -183,11 +185,11 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
           placeholder={dockerfile ? '选择目录产物' : image ? '选择可执行文件' : deploy ? '部署时必选' : '可选'} options={products} allowClear onChange={v => output(v || '')} /></div>}
         {(image || standalone) && <div className={s.field}>Docker 服务器
           <Select aria-label="镜像构建服务器" allowClear showSearch={{ optionFilterProp: 'label' }} value={docker ? hostPin(docker) : undefined}
-            loading={scope.dockerLoading} disabled={busy} placeholder="选择测试服务器" onChange={v => {
+            loading={scope.dockerLoading} disabled={busy} placeholder={managed ? "选择项目服务" : "选择测试服务器"} onChange={v => {
               chooseHost(v || '')
-              configure({ ...options, digest: '', group: undefined, source: 'local' })
+              configure({ ...options, digest: '', group: undefined, source: 'local', frozen: undefined })
             }}
-            options={scope.docker.map(h => ({ value: hostPin(h), label: hostLabel(h) }))} />
+            options={choices.map(h => ({ value: hostPin(h), label: hostLabel(h) }))} />
         </div>}
         {image && <div className={s.field}>构建镜像后
           <Select aria-label="构建镜像后" allowClear disabled={busy} value={after} placeholder="仅输出镜像摘要"
@@ -324,6 +326,9 @@ export default function ProjectChains(props: Props) {
   const scope: ChainScope = { id: project.id, name: project.name, graphs: all ?? [], profiles: profiles ?? builds.data?.profiles ?? [],
     current: id, refreshGraphs: list.reload, catalog: catalog.data ?? [],
     docker: docker.data?.canImage ? docker.data.targets.filter(h => h.stage === 'test' && !h.disabledImages && h.projectId === project.id) : [],
+    stackTargets: docker.data?.canImage && docker.data.canControl ? docker.data.targets.filter(h =>
+      h.projectId === project.id && !h.targetId.startsWith('server.') && !h.disabledImages && !h.disabledControl &&
+      (h.stage === 'test' && targets.data?.canDeploy || h.stage === 'production' && targets.data?.canExecute)) : [],
     dockerLoading: hasDocker && !docker.data && !docker.error,
     renderDockerPreset: hasDocker && catalog.data?.some(s => s.type === 'containers.deploy' && s.version === 1)
       ? (draft, selected, busy, edit, close) => <DockerPresetDialog client={client} project={scope} draft={draft}
