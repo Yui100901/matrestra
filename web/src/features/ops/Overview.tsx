@@ -25,9 +25,9 @@ export default function Overview({ client, accessCheck }: Context) {
   const rows = data?.items ?? []
   const issues = rows.filter(v => v.state === 'pending' || v.state === 'failed')
   const active = rows.filter(v => v.state === 'running')
-  return <Metric title="近期运维异常与待处理" refresh="刷新近期运维" reload={reload} error={error}
+  return <Metric title="待跟进运维" refresh="刷新近期运维" reload={reload} error={error}
     value={data ? issues.length : undefined} unit="条" attention={!!issues.length}
-    hint={'我的最近 ' + rows.length + ' 条运维任务 · 进行中 ' + active.length + ' 条'}>
+    hint={'我的近 ' + rows.length + ' 条任务 · 进行中 ' + active.length + ' 条'}>
     <PageLink to="tasks" params={{ source: 'ops' }} label="全部运维任务" />
     <PageLink to="tasks" params={{ source: 'ops', state: 'pending' }} label="待处理运维" />
     <PageLink to="tasks" params={{ source: 'ops', state: 'failed' }} label="失败运维" />
