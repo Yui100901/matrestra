@@ -117,7 +117,8 @@ func deliverySavesConsole(t *testing.T, tag string) {
 		{"SELECT count(*) FROM delivery_locks", 0},
 		{"SELECT count(*) FROM delivery_deployments", 2},
 		{"SELECT count(*) FROM delivery_hooks WHERE next_at<>0 OR json_extract(CAST(snapshot AS TEXT),'$.Config.enabled')=1", 0},
-		{"SELECT count(*) FROM delivery_hooks", 4},
+		{"SELECT count(*) FROM delivery_hooks", 8}, // Each project saves a webhook and a poll.
+		{"SELECT count(*) FROM delivery_hooks WHERE json_extract(CAST(snapshot AS TEXT),'$.Config.buildOnFirstObservation')=1", 4},
 		{"SELECT count(*) FROM delivery_migrations", 4},
 		{"SELECT count(*) FROM delivery_profiles WHERE revision=1", 5},
 		{"SELECT count(*) FROM delivery_targets WHERE revision=1", 6},

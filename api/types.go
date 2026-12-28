@@ -269,6 +269,7 @@ var Endpoints = []Endpoint{
 	{"projectCheck", "POST", "/api/v1/projects/check", Done{}, ProjectUse{}},
 
 	{"graphStart", "POST", "/api/v1/engine/start", GraphRun{}, StartGraph{}},
+	{"graphArtifactInputs", "POST", "/api/v1/engine/artifact-inputs", ArtifactInputs{}, ArtifactRef{}},
 	{"graphHistory", "POST", "/api/v1/engine/history", []GraphRun{}, GraphRef{}},
 	{"graphHistoryPage", "POST", "/api/v1/engine/history/page", GraphHistoryPage{}, GraphHistoryFilter{}},
 	{"graphServiceLinks", "POST", "/api/v1/engine/service-links", []GraphServiceLink{}, GraphServiceQuery{}},

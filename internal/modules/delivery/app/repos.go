@@ -405,8 +405,8 @@ func (s *Service) BrowseRepository(ctx context.Context, in api.RepoBrowse) (api.
 
 // A verified push and an interactive checkout are distinct sources. Manual
 // choices are limited to the saved aliases and must match the preview SHA.
-func (s *Service) collect(ctx context.Context, f sourceContext, alias, override string) (bundle, error) {
-	if override != "" && len(f.Choices) > 0 {
+func (s *Service) collect(ctx context.Context, f sourceContext, event *domain.PushEvent) (bundle, error) {
+	if event != nil && len(f.Choices) > 0 {
 		return bundle{}, access.ErrInvalid
 	}
 	b := bundle{Context: f, Meta: api.RepoLock{ID: rand.Text(), ProjectID: f.Set.ProjectID, Revision: f.Set.Revision}}
@@ -418,6 +418,15 @@ func (s *Service) collect(ctx context.Context, f sourceContext, alias, override 
 			return err
 		}
 		var err error
+		if event != nil && event.Tag != "" {
+			for _, item := range f.Set.Items {
+				if item.Alias == event.Alias && (item.Kind != "tag" || item.Ref != event.Tag) {
+					if _, err := s.authorize(ctx, tx, f.Actor, f.Set.ProjectID, "delivery.sources"); err != nil {
+						return err
+					}
+				}
+			}
+		}
 		registry, err = s.registry(ctx, tx, f.Actor.Space, f.Set.ProjectID)
 		return err
 	}
@@ -443,16 +452,35 @@ func (s *Service) collect(ctx context.Context, f sourceContext, alias, override 
 				break
 			}
 		}
-		if spec.Alias == alias && override != "" {
-			spec.Kind, spec.Ref = "sha", override
+		var tagObject string
+		if event != nil && spec.Alias == event.Alias {
+			if event.Tag == "" {
+				spec.Kind, spec.Ref = "sha", event.After
+			} else {
+				spec.Kind, spec.Ref, tagObject = "tag", event.Tag, event.After
+			}
 		}
 		fetch := func(secret []byte) error {
-			pins, err := registry.Export(ctx, f.Actor.Space, spec, secret, files)
+			var pins []api.RepoPin
+			var err error
+			if tagObject != "" {
+				pins, err = registry.ExportTag(ctx, f.Actor.Space, spec, secret, files, tagObject)
+			} else {
+				pins, err = registry.Export(ctx, f.Actor.Space, spec, secret, files)
+			}
 			if err != nil {
 				return err
 			}
 			if expected != "" && (len(pins) == 0 || pins[0].Commit != expected) {
 				return access.ErrConflict
+			}
+			if tagObject != "" && (v.Kind != "tag" || spec.Ref != v.Ref) {
+				if len(pins) == 0 {
+					return access.ErrConflict
+				}
+				// Record the resolved commit just like a manual override so later
+				// use of the lock checks permission to select another ref.
+				b.Context.Choices = []api.RepoChoice{{Alias: v.Alias, Kind: "tag", Ref: spec.Ref, Commit: pins[0].Commit}}
 			}
 			b.Meta.Pins = append(b.Meta.Pins, pins...)
 			return nil
@@ -515,7 +543,7 @@ func (s *Service) Lock(ctx context.Context, in api.RepoRef) (api.RepoLock, error
 	if err != nil {
 		return api.RepoLock{}, err
 	}
-	b, err := s.collect(ctx, f, "", "")
+	b, err := s.collect(ctx, f, nil)
 	if err != nil {
 		return api.RepoLock{}, err
 	}

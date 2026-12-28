@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { addition, delay } from '../src/features/engine/model.ts'
+import { fragment } from '../src/features/delivery/templates.ts'
 import { launch } from './runtime.mjs'
 import { acknowledge, api, box, button, field, noOverflow, settledMenu } from './live.mjs'
 
@@ -150,6 +151,41 @@ try {
   await noOverflow(page)
   assert.deepEqual(errors, [])
   console.log('published version restore: explicit comparison and recheck, no new publication or run')
+
+  const draft = fragment({ recipe: 'HISTORY_DEPLOY', target: first, repository: false, profile: '', product: '' })
+  draft.nodes[0].parameters[0].product = { kind: 'file', name: 'app', path: 'app' }
+  await publish(draft, '历史版本上线', { id: '', revision: 0, projectId: project, requestId: randomUUID() })
+  writes.length = 0
+  await page.goto(link.replace('panel=chains', 'panel=outputs'))
+  await field(page, '产物名称').fill('does-not-exist')
+  await button(page, '应用筛选').click()
+  await page.getByText('没有符合筛选条件的版本。').waitFor()
+  await field(page, '产物名称').fill('app')
+  await field(page, '提交 SHA').fill('nope')
+  assert.ok(await button(page, '应用筛选').isDisabled())
+  await field(page, '提交 SHA').fill('')
+  await button(page, '应用筛选').click()
+  await button(page, '选择执行链').click()
+  const picker = box(page, '匹配的执行链入口')
+  await picker.scrollIntoViewIfNeeded()
+  await picker.press('Enter')
+  const options = await settledMenu(page, picker, '匹配的执行链入口')
+  await options.locator('.ant-select-item-option:visible').filter({ hasText: '历史版本上线' }).click()
+  await button(page, '核验原件并填写参数').click()
+  await page.getByText(/已锁定原件/).waitFor()
+  assert.ok(await box(page, '手动入口').isDisabled())
+  await button(page, '手动启动').click()
+  const review = page.getByRole('dialog', { name: '核对手动运行' })
+  await review.getByText(/已核验原件/).waitFor()
+  assert.ok((await review.innerText()).includes(process.env.TEST_GRAPH_ARTIFACT))
+  assert.ok((await review.innerText()).includes('Api Alpha'))
+  await button(review, '取消').click()
+  await button(page, '关闭面板').click()
+  assert.equal(await field(page, '产物名称').inputValue(), 'app')
+  assert.deepEqual(writes, [])
+  await noOverflow(page)
+  assert.deepEqual(errors, [])
+  console.log('artifact catalog: filtered, pinned a published entry, verified the deployment destination, cancelled without running')
 } finally {
   await browser.close()
 }

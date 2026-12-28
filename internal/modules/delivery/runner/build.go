@@ -69,7 +69,7 @@ func readReply(src io.Reader, request Request, reply *Reply, receive ProductRece
 var envName = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
 
 func New(t contract.Task, v api.BuildProfile, snapshot api.RepoLock, archive io.Reader) Request {
-	r := Request{Products: v.Products, Env: map[string]string{
+	r := Request{Products: v.Products, ExcludePaths: v.ExcludePaths, Env: map[string]string{
 		"MATRESTRA_TASK_ID": t.Job.ID, "MATRESTRA_RUN_ID": t.Run.ID, "MATRESTRA_STEP_ID": t.Step,
 		"MATRESTRA_ITERATION": strconv.Itoa(t.Iteration), "MATRESTRA_UPSTREAM_RUN_ID": t.Run.Parent,
 		"MATRESTRA_GRAPH_ID": t.Run.GraphID, "MATRESTRA_GRAPH_VERSION": strconv.FormatInt(t.Run.Version, 10),

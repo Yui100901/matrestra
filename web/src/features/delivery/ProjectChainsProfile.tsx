@@ -4,7 +4,7 @@ import { Alert, Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import { CodeOutlined, CopyOutlined, PlusOutlined } from '@ant-design/icons'
 import type { Client } from '../../api/client'
 import type { BuildHost, BuildProfile, DeliveryOptions, Project, ProjectService, ProjectUse } from '../../api/generated'
-import { copyProfile, productIssues, productLabel } from '../../api/productPorts'
+import { copyProfile, productIssues, productLabel, wholeWorkspace, workspaceDefaults, workspaceExclusions } from '../../api/productPorts'
 import { newRequestId } from '../../api/requestId'
 import EditorModal from '../../patterns/EditorModal'
 import Sensitive from '../../patterns/Sensitive'
@@ -44,15 +44,19 @@ function ProfileEditor({ client, project, services, initial, bind, close, defaul
   const [preview, confirm] = useState<{ profile: BuildProfile; host: BuildHost }>()
   const { run, error, clear, busy } = useAction()
   const { options, selected, bind: assign, select, unavailable, changed } = useProjectMachine(detail.data, initial.machine)
-  const dirty = draft !== initial || changed
+  const initialExcludes = initial.excludePaths?.join('\n') ?? ''
+  const [excludeText, setExcludeText] = useState(initialExcludes)
+  const dirty = draft !== initial || changed || excludeText !== initialExcludes
   const discard = useDraft(dirty)
   const products = draft.products ?? []
   const issues = productIssues(products)
+  const whole = wholeWorkspace(products)
+  const excludes = workspaceExclusions(whole ? excludeText : '')
   const available = definitions.data?.items.filter(v => v.product.kind === 'directory' || v.product.kind === 'file').map(({ product, description }) => ({
     value: product.name, label: [productLabel(product), description].filter(Boolean).join(' · '),
     disabled: products.some(v => v.name === product.name),
   }))
-  const valid = !!selected && !!draft.name.trim() && !!draft.script.trim() && !issues.some(v => v.name || v.path)
+  const valid = !excludes.error && !!selected && !!draft.name.trim() && !!draft.script.trim() && !issues.some(v => v.name || v.path)
   async function save(profile: BuildProfile, token?: string) {
     const saved = await client.call('deliveryBuildApply', { profile, token, requestId: profile.id ? undefined : requestId })
     bind(saved)
@@ -63,7 +67,8 @@ function ProfileEditor({ client, project, services, initial, bind, close, defaul
     okText={draft.id ? '预览配置变更' : '保存并绑定'} okButtonProps={{ disabled: !valid || !!preview }}
     onOk={() => {
       if (!valid || !selected) return
-      const profile = { ...draft, name: draft.name.trim(), machine: selected.use }
+      const profile = { ...draft, name: draft.name.trim(), machine: selected.use,
+        excludePaths: excludes.paths.length ? excludes.paths : undefined }
       void run(async () => {
         if (profile.id) confirm({ profile, host: await client.call('deliveryBuildPreview', profile) })
         else await save(profile)
@@ -114,7 +119,7 @@ function ProfileEditor({ client, project, services, initial, bind, close, defaul
       </div>
       {draft.retrySafe && <Alert type="warning" title="仅用于无外部副作用的构建。还需在节点中启用重试。" />}
       <div className={s.field}>从项目产物添加
-        <Select aria-label="选择项目登记产物" placeholder="选择已登记的名称和路径，或在下方手动填写" showSearch={{ optionFilterProp: 'label' }}
+        <Select aria-label="选择项目登记产物" disabled={whole} placeholder="选择已登记的名称和路径，或在下方手动填写" showSearch={{ optionFilterProp: 'label' }}
           options={available ?? []} value={null} loading={!definitions.data && !definitions.error} onChange={(name: string) => {
             const item = definitions.data?.items.find(v => v.product.name === name && (v.product.kind === 'directory' || v.product.kind === 'file'))
             if (item) edit({ ...draft, products: [...products, { ...item.product }] })
@@ -124,7 +129,19 @@ function ProfileEditor({ client, project, services, initial, bind, close, defaul
           <span className={s.muted}>{definitions.error || '添加后按当前配置保存，项目登记变更不会自动覆盖构建路径。'}</span>
         </div>
       </div>
-      <ProductEditor products={products} previous={initial.products} issues={issues} update={products => edit({ ...draft, products })} />
+      <ProductEditor products={products} previous={initial.products} issues={issues} update={products => {
+        if (!wholeWorkspace(products)) setExcludeText('')
+        edit({ ...draft, products })
+      }} />
+      {whole && <div className={s.stack}>
+        <Alert type="warning" showIcon title="归档工作目录会包含源码。请检查并排除其他凭据、私钥和临时文件。" description={workspaceDefaults} />
+        <label className={s.field}>排除路径
+          <Input.TextArea rows={3} aria-label="排除路径" value={excludeText} onChange={e => setExcludeText(e.target.value)}
+            status={excludes.error ? 'error' : undefined} aria-invalid={!!excludes.error} spellCheck={false} placeholder={'node_modules\ncache/build.log'} />
+          <span className={s.muted}>每行一个工作区根目录下的相对路径，区分大小写。目录会连同子项一起排除。留空时仅自动排除。</span>
+        </label>
+        {excludes.error && <span role="alert">{excludes.error}</span>}
+      </div>}
       {error && <Alert type="error" title={error} />}
       <span className={s.muted}>保存后绑定到当前节点。仅在执行链运行到此步骤时执行脚本。</span>
     </div>
@@ -139,6 +156,7 @@ function ProfileEditor({ client, project, services, initial, bind, close, defaul
         <strong>{i ? '新配置' : '原配置'} · {p.name} · {p.timeout} 秒 · {p.retrySafe ? '允许重试' : '不重试'}</strong>
         <div className={s.code}>节点 {p.machine?.target} · 引用 {p.machine?.reference}</div>
         {p.products?.map(item => <div key={item.name}>{productLabel(item)}</div>)}
+        {wholeWorkspace(p.products) && <div className={s.wrap}>{workspaceDefaults} 额外排除 {p.excludePaths?.join('、') || '无'}</div>}
         <pre className={s.wrap}>{p.script}</pre>
       </div>)}
     </Sensitive>}

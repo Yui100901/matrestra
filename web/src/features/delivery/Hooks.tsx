@@ -2,6 +2,7 @@ import NextStep from '../../patterns/NextStep'
 import { DeliveryLink } from './Prerequisites'
 import { ProjectLink } from './ProjectLink'
 import GitCredential from './GitCredential'
+import TriggerSelection, { invalidPattern, triggerSelection } from './TriggerSelection'
 import { useQuery } from '../../patterns/useQuery'
 import { useEffect, useState } from 'react'
 import { Alert, Button, Input, InputNumber, Select, Tag } from 'antd'
@@ -29,6 +30,7 @@ const blank = (projectId: string, alias: string): RepoTrigger => ({
 export default function Hooks({ client, project }: { client: Client, project: Project }) {
   const [data, set] = useState<RepoHooks>()
   const [needle, search] = useState('')
+  const [canSelect, allowSelection] = useState(false)
   const [aliases, options] = useState<string[]>([])
   const [draft, edit] = useState<RepoTrigger>()
   const [review, confirm] = useState<{ command: RepoHookCommand, impact: RepoHookImpact }>()
@@ -47,6 +49,7 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
   async function reload(delivery = needle) {
     const hooks = await client.call('repoHooks', { projectId: project.id, delivery })
     const page = await client.call('repositories', { id: project.id })
+    allowSelection(page.canManage)
     options(page.set.items.filter(v => v.kind !== 'sha').map(v => v.alias))
     set(hooks)
   }
@@ -77,8 +80,9 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
           <div className={s.field}>仓库别名<Select aria-label="仓库别名" disabled={!!draft.id} value={draft.alias} options={aliases.map(value => ({ value, label: value }))}
             onChange={alias => update({ alias, rule: { id: '', revision: 0 } })} /></div>
           <div className={s.field}>方式<Select aria-label="触发方式" disabled={!!draft.id} value={draft.method} options={[{ value: 'hook', label: 'Gitea Hook' }, { value: 'poll', label: '变更轮询' }]}
-            onChange={method => update({ method, version: method === 'hook' ? 1 : 0, seconds: method === 'hook' ? 0 : 60, credentialId: '' })} /></div>
+            onChange={method => update({ method, tagPattern: undefined, buildOnFirstObservation: undefined, version: method === 'hook' ? 1 : 0, seconds: method === 'hook' ? 0 : 60, credentialId: '' })} /></div>
         </div>
+        <TriggerSelection value={draft} canSelect={canSelect} disabled={busy} change={update} />
         <div className={s.note}>
           {draft.enabled ? '当前绑定仍在运行。只想保存草稿时，请先取消编辑并暂停绑定。' : '可先保存停用草稿，稍后补充规则和签名凭据。保存不会运行或授权。'}
           <div>启用前请在执行图中发布并启用 WEBHOOK 规则，设置来源标识</div>
@@ -112,9 +116,9 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
           </> : <div className={s.field}>轮询间隔（秒）<InputNumber aria-label="轮询间隔" min={30} max={86400} precision={0} value={draft.seconds} onChange={v => update({ seconds: v || 60 })} /></div>}
         </div>
         <div className={s.actions}>
-          {!draft.enabled && <Button type="primary" loading={busy} disabled={!draft.alias || !!draft.input && !draft.rule.id}
+          {!draft.enabled && <Button type="primary" loading={busy} disabled={invalidPattern(draft.tagPattern) || !draft.alias || !!draft.input && !draft.rule.id}
             onClick={() => void run(() => save({ ...draft, version: draft.credentialId ? draft.version || 1 : 0 }))}>保存停用草稿</Button>}
-          <Button danger disabled={busy || !draft.rule.id || draft.method === 'hook' && !draft.credentialId}
+          <Button danger disabled={busy || invalidPattern(draft.tagPattern) || !draft.rule.id || draft.method === 'hook' && !draft.credentialId}
             onClick={() => void prepare({ trigger: { ...draft, version: draft.credentialId ? draft.version || 1 : 0, enabled: true } })}>
             {draft.enabled ? '更新并启用' : '保存并启用'}
           </Button>
@@ -123,6 +127,7 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
       </div> : data?.triggers.length ? data.triggers.map(v => <div key={v.id} className={s.row}>
         <div className={s.grow}>
           <strong>{v.alias}</strong> · {v.method === 'hook' ? 'Gitea Hook' : '每 ' + v.seconds + ' 秒轮询'} <Tag>{v.enabled ? '已启用' : '已暂停'}</Tag>
+          <div>{triggerSelection(v)}</div>
           {v.method === 'hook' && v.enabled && data.canManage && <div className={s.code}>/hooks/gitea/{v.id}</div>}
           {v.rule.id ? <div>规则 <CopyableID value={v.rule.id} label="复制规则编号" /> · 修订 {v.rule.revision}</div> : <span>尚未绑定规则</span>}
         </div>
@@ -146,14 +151,15 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
           <strong>{v.alias}</strong> · {new Date(v.at).toLocaleString()}
           <div>受理　{states[v.decision] || v.decision}　运行　{states[v.result] || v.result || '—'}</div>
           <div className={s.code}>投递 {v.delivery} · 跟踪 {v.tracking}</div>
+          {v.tag && <div>发布标签 <Tag>{v.tag}</Tag></div>}
           {v.commit && <div>提交 <CopyableID value={v.commit} label="复制提交编号" /> · 锁定版本 <CopyableID value={v.lockId} label="复制仓库锁定编号" /></div>}
           {v.runId && <div>运行 <CopyableID value={v.runId} label="复制运行编号" /></div>}
         </div>
       </div>)}
     </Panel>
     {review && trigger && <Sensitive client={client} title={poll ? '确认立即轮询' : enabling ? '启用自动执行' : '暂停变更入口'}
-      danger={poll ? '现在拉取代码。首次只记录基线，此后检测到变化时可能启动真实流程。'
-        : enabling ? '匹配的推送或定时轮询将以当前成员身份触发已发布的执行图，可能派发远端作业。启用轮询时将重新建立基线。'
+      danger={poll ? '现在拉取代码。' + triggerSelection(trigger) + '，可能启动真实流程。'
+        : enabling ? '匹配的推送或定时轮询将以当前成员身份触发已发布的执行图，可能派发远端作业。请核对变更范围与首次执行行为。'
           : '停止受理新投递和定时轮询。已受理但尚未开始的投递将被阻止，已运行的作业不受影响。'}
       {...(enabling
         ? { verify: (proof: Proof) => client.call('repoHookReview', { ...review.command, proof }) }
@@ -167,6 +173,7 @@ export default function Hooks({ client, project }: { client: Client, project: Pr
       }} close={() => confirm(undefined)}>
       <div className={s.note}>
         <strong>{project.name} · {trigger.alias} · {trigger.method === 'hook' ? 'Gitea Hook' : '每 ' + trigger.seconds + ' 秒轮询'}</strong>
+        <div>接收范围 · {triggerSelection(trigger)}</div>
         <div>仓库修订 {review.impact.sourceRevision} · {review.impact.origin} · {review.impact.kind} {review.impact.ref}</div>
         {trigger.id && <div>绑定 {trigger.id} · 修订 {trigger.revision}</div>}
         <div>执行成员 {review.impact.member}</div>

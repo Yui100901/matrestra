@@ -6,6 +6,7 @@ type BuildProduct struct {
 	Path string `json:"path"`
 }
 type Artifact struct {
+	ExcludePaths      []string     `json:"excludePaths,omitempty"`
 	WorkspaceArtifact string       `json:"workspaceArtifact,omitempty"`
 	Environment       string       `json:"environment,omitempty"`
 	ID                string       `json:"id"`
@@ -36,22 +37,44 @@ type ArtifactCheck struct {
 	Valid  bool   `json:"valid"`
 }
 type ArtifactEntry struct {
-	Valid bool `json:"valid"`
+	InvalidReason string `json:"invalidReason,omitempty"`
+	Valid         bool   `json:"valid"`
 	Artifact
 	Checks    []ArtifactCheck `json:"checks"`
 	Retained  bool            `json:"retained"`
 	Retention string          `json:"retention,omitempty"`
 }
 type ArtifactPage struct {
-	Kept     []string   `json:"kept,omitempty"`
-	Items    []Artifact `json:"items"`
-	CanPrune bool       `json:"canPrune"`
-	More     bool       `json:"more"`
+	Checks   []ArtifactStatus `json:"checks,omitempty"`
+	Kept     []string         `json:"kept,omitempty"`
+	Items    []Artifact       `json:"items"`
+	CanPrune bool             `json:"canPrune"`
+	More     bool             `json:"more"`
 }
 type ArtifactQuery struct {
-	ID        string `json:"id,omitempty"`
-	ProjectID string `json:"projectId"`
-	Offset    int    `json:"offset"`
+	Filter    *ArtifactFilter `json:"filter,omitempty"`
+	ID        string          `json:"id,omitempty"`
+	ProjectID string          `json:"projectId"`
+	Offset    int             `json:"offset"`
+}
+
+type ArtifactStatus struct {
+	ID    string `json:"id"`
+	State string `json:"state"`
+}
+
+// Repository, ref and commit must describe the same pinned source.
+type ArtifactFilter struct {
+	Product      string `json:"product,omitempty"`
+	Kind         string `json:"kind,omitempty"`
+	Repository   string `json:"repository,omitempty"`
+	Ref          string `json:"ref,omitempty"`
+	Commit       string `json:"commit,omitempty"`
+	SetID        string `json:"setId,omitempty"`
+	Verification string `json:"verification,omitempty"`
+	NodeID       string `json:"nodeId,omitempty"`
+	Environment  string `json:"environment,omitempty"`
+	RunID        string `json:"runId,omitempty"`
 }
 type ArtifactRef struct {
 	ProjectID string `json:"projectId"`

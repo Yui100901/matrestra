@@ -1761,6 +1761,7 @@ export interface RepoPin {
   credentialVersion: number;
 }
 export interface Artifact {
+  excludePaths?: Array<string>;
   workspaceArtifact?: string;
   environment?: string;
   id: string;
@@ -1841,13 +1842,31 @@ export interface ArtifactBuildQuery {
   before?: string;
   runId?: string;
 }
+export interface ArtifactStatus {
+  id: string;
+  state: string;
+}
 export interface ArtifactPage {
+  checks?: Array<ArtifactStatus>;
   kept?: Array<string>;
   items: Array<Artifact>;
   canPrune: boolean;
   more: boolean;
 }
+export interface ArtifactFilter {
+  product?: string;
+  kind?: string;
+  repository?: string;
+  ref?: string;
+  commit?: string;
+  setId?: string;
+  verification?: string;
+  nodeId?: string;
+  environment?: string;
+  runId?: string;
+}
 export interface ArtifactQuery {
+  filter?: ArtifactFilter | null;
   id?: string;
   projectId: string;
   offset: number;
@@ -1860,7 +1879,9 @@ export interface ArtifactCheck {
   valid: boolean;
 }
 export interface ArtifactEntry {
+  invalidReason?: string;
   valid: boolean;
+  excludePaths?: Array<string>;
   workspaceArtifact?: string;
   environment?: string;
   id: string;
@@ -1962,6 +1983,7 @@ export interface BuildAliases {
   secondary?: string;
 }
 export interface BuildProfile {
+  excludePaths?: Array<string>;
   aliases?: BuildAliases | null;
   retrySafe?: boolean;
   products?: Array<BuildProduct>;
@@ -2090,6 +2112,8 @@ export interface RuleRef {
   revision: number;
 }
 export interface RepoTrigger {
+  tagPattern?: string;
+  buildOnFirstObservation?: boolean;
   id: string;
   revision: number;
   projectId: string;
@@ -2103,6 +2127,7 @@ export interface RepoTrigger {
   enabled: boolean;
 }
 export interface RepoReceipt {
+  tag?: string;
   tracking: string;
   delivery: string;
   alias: string;
@@ -3869,12 +3894,36 @@ export interface GraphRun {
   startedAt: number;
   finishedAt: number;
 }
+export interface ArtifactStart {
+  projectId: string;
+  id: string;
+  parameter: string;
+  digest: string;
+  plan: string;
+}
 export interface StartGraph {
   id: string;
   version: number;
+  artifact?: ArtifactStart | null;
   entry: string;
   inputs: Array<GraphValue>;
   key: string;
+}
+export interface ArtifactInput {
+  id: string;
+  version: number;
+  digest: string;
+  name: string;
+  entry: string;
+  entryLabel: string;
+  parameter: string;
+  label: string;
+  uses: Array<string>;
+}
+export interface ArtifactInputs {
+  artifact: Artifact;
+  items: Array<ArtifactInput>;
+  origin?: string;
 }
 export interface GraphHistoryPage {
   items: Array<GraphRun>;
@@ -6587,6 +6636,7 @@ export interface Requests {
   projectApply: ApplyProject;
   projectCheck: ProjectUse;
   graphStart: StartGraph;
+  graphArtifactInputs: ArtifactRef;
   graphHistory: GraphRef;
   graphHistoryPage: GraphHistoryFilter;
   graphServiceLinks: GraphServiceQuery;
@@ -7050,6 +7100,7 @@ export interface Responses {
   projectApply: Project;
   projectCheck: Done;
   graphStart: GraphRun;
+  graphArtifactInputs: ArtifactInputs;
   graphHistory: Array<GraphRun>;
   graphHistoryPage: GraphHistoryPage;
   graphServiceLinks: Array<GraphServiceLink>;
@@ -7513,6 +7564,7 @@ export const endpoints = {
   projectApply: { method: "POST", path: "/api/v1/projects/apply" }, // Project
   projectCheck: { method: "POST", path: "/api/v1/projects/check" }, // Done
   graphStart: { method: "POST", path: "/api/v1/engine/start" }, // GraphRun
+  graphArtifactInputs: { method: "POST", path: "/api/v1/engine/artifact-inputs" }, // ArtifactInputs
   graphHistory: { method: "POST", path: "/api/v1/engine/history" }, // Array<GraphRun>
   graphHistoryPage: { method: "POST", path: "/api/v1/engine/history/page" }, // GraphHistoryPage
   graphServiceLinks: { method: "POST", path: "/api/v1/engine/service-links" }, // Array<GraphServiceLink>

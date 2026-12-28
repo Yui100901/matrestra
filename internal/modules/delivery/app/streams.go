@@ -56,7 +56,7 @@ func (v original) check(ctx context.Context, s *Service, space string, dst io.Wr
 		return err
 	}
 	defer stream.Close()
-	m, err := domain.Inspect(stream, v.Meta.Product.Kind, dst)
+	m, err := domain.InspectProduct(stream, v.Meta.Product, v.Meta.ExcludePaths, dst)
 	if err != nil {
 		return err
 	}

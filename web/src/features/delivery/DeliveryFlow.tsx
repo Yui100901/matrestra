@@ -39,7 +39,7 @@ export default function DeliveryFlow(props: Context & { project: Project; embedd
   if (panel === 'artifacts' && artifacts && !params.has('artifact'))
     return <ProductDefinitions client={client} projectId={project.id} />
   if ((panel === 'outputs' || panel === 'artifacts' && matches('artifact')) && artifacts)
-    return <Artifacts key={params.get('artifact')} client={client} project={project} id={params.get('artifact') || ''} />
+    return <Artifacts key={project.id + '/' + (params.get('artifact') || '')} context={props} project={project} id={params.get('artifact') || ''} />
   if (panel === 'repos' && (!params.has('repository') || matches('repository')))
     return <Repositories client={client} project={project} alias={params.get('repository') || ''} />
   if (panel === 'protection' && artifacts && props.account.scoped.includes('delivery.protect') &&

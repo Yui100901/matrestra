@@ -22,7 +22,7 @@ export default function ProjectChainsHooks({ client, projectId, rule, entry, pat
       {repos.error && <Alert type="error" title={repos.error} />}
       {repos.data && !options.length && <ProjectLink project={projectId} panel="repos" label="登记跟踪分支或标签的仓库" />}
     </div>}
-    <div>启用此规则后，在仓库变更入口选择同一仓库和规则，配置 Gitea Webhook 或定时轮询。</div>
+    <div>启用此规则后，在仓库变更入口选择同一仓库和规则，设置 Gitea 推送、发布标签筛选或定时轮询。</div>
     {ports.length > 0 && <div>接收推送提交的入口参数 · {ports.map(p => p.name).join('、')}。请在变更入口填写参数名，此处留空。</div>}
     {!!fixed.length && <Alert type="warning" title={'已固定提交的参数无法再次接收推送值 · ' + fixed.map(p => p.name).join('、')} />}
     <ProjectLink project={projectId} panel="hooks" label="配置仓库 Webhook 与轮询" />

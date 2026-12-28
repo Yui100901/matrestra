@@ -15,6 +15,35 @@ import { chainList, initialFilter } from '../src/features/delivery/ProjectChainL
 import { registeredLock, registeredTarget } from '../src/features/delivery/chainResources.ts'
 import { entryResource } from '../src/features/engine/resourceBinding.ts'
 import { restoreRequest, sameDraft } from '../src/features/engine/versionRestore.ts'
+import { currentChoice, sourceInputs, sourceRequest } from '../src/features/engine/artifactLaunch.ts'
+
+test('catalog launch pins one manual product field without silently changing release, project or sibling inputs', () => {
+  const product = { name: 'bundle', kind: 'directory', path: 'dist' }
+  const launch = { choice: { id: 'chain', version: 3, entry: 'start', digest: 'plan', parameter: 'artifact' },
+    artifact: { id: 'origin', digest: 'source', projectId: 'p', product } }
+  const graph = { id: 'chain', latest: 3, projectId: 'p', versions: [{ version: 3, digest: 'plan' }], actions: ['engine.run'] }
+  assert.equal(currentChoice(launch, graph), true)
+  for (const patch of [{ latest: 4 }, { id: 'copy' }, { actions: ['engine.read'] }, { projectId: 'q' }, { versions: [{ version: 3, digest: 'new' }] }])
+    assert.equal(currentChoice(launch, { ...graph, ...patch }), false)
+  const artifact = { name: 'artifact', value: 'origin' }, sibling = { name: 'other', value: 'field' }
+  const inputs = sourceInputs(launch, [sibling, { ...artifact, value: 'changed' }])
+  assert.deepEqual(inputs, [artifact, sibling])
+  const draft = fragment({ recipe: 'HISTORY_DEPLOY', target: 'service@1' })
+  draft.nodes[0].sources = ['MANUAL']
+  draft.nodes[0].parameters[0].product = { ...product }
+  const version = { available: true, release: graph.versions[0], plan: { draft, digest: 'plan' } }
+  assert.deepEqual(sourceRequest(launch, version, 'start', inputs),
+    { projectId: 'p', id: 'origin', parameter: 'artifact', plan: 'plan', digest: 'source' })
+  assert.equal(sourceRequest(launch, version, 'another', inputs), undefined)
+  for (const list of [[], [artifact, artifact], [sibling], [{ ...artifact, value: 'other' }]])
+    assert.equal(sourceRequest(launch, version, 'start', list), undefined)
+  assert.equal(sourceRequest(launch, { ...version, available: false }, 'start', inputs), undefined)
+  draft.nodes[0].parameters[0].product.path = 'other'
+  assert.equal(sourceRequest(launch, version, 'start', inputs), undefined)
+  draft.nodes[0].parameters[0].product = product
+  draft.nodes[0].sources = ['UPSTREAM']
+  assert.equal(sourceRequest(launch, version, 'start', inputs), undefined)
+})
 
 test('restore confirmation pins the original graph, release digest, latest publication and current revision', () => {
   const source = { available: true, release: { version: 1, digest: 'v1' }, plan: { draft: addition(), digest: 'v1' } }

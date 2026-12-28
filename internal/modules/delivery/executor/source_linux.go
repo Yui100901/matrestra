@@ -81,11 +81,11 @@ func checkout(root target.Dir, source io.Reader, size int64, digest string) erro
 // Materialize below the fresh job directory first, then verify the actual
 // filesystem tree (including empty directories and executable flags) before
 // the user's script or any output capture can start.
-func restoreWorkspace(base target.Dir, in io.Reader, digest string) error {
+func restoreWorkspace(base target.Dir, in io.Reader, digest string, filter domain.WorkspaceFilter) error {
 	if len(digest) != 64 {
 		return target.ErrUnsafe
 	}
-	if err := unpack(base, "directory", in); err != nil {
+	if err := unpackFiltered(base, "directory", in, filter); err != nil {
 		return err
 	}
 	actual, err := scan(base, ".incoming", "directory", nil)

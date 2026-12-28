@@ -7,9 +7,10 @@ type GraphValue struct {
 
 type StartGraph struct {
 	GraphRef
-	Entry  string       `json:"entry"`
-	Inputs []GraphValue `json:"inputs"`
-	Key    string       `json:"key"`
+	Artifact *ArtifactStart `json:"artifact,omitempty"`
+	Entry    string         `json:"entry"`
+	Inputs   []GraphValue   `json:"inputs"`
+	Key      string         `json:"key"`
 }
 
 type RunRef struct {
