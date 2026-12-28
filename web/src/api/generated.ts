@@ -695,11 +695,17 @@ export interface AssistantPlan {
   graphId: string;
   graphRevision: number;
 }
+export interface BuildProduct {
+  name: string;
+  kind: string;
+  path: string;
+}
 export interface SettingRef {
   id: string;
   version: number;
 }
 export interface GraphPort {
+  product?: BuildProduct | null;
   name: string;
   kind: string;
   label: string;
@@ -1366,11 +1372,6 @@ export interface MigrationApply {
   change: MigrationChange;
   token?: string;
 }
-export interface BuildProduct {
-  name: string;
-  kind: string;
-  path: string;
-}
 export interface ProductDefinition {
   projectId: string;
   product: BuildProduct;
@@ -1757,6 +1758,24 @@ export interface DeployReview {
 export interface DeployApply {
   ref: DeployRef;
   token: string;
+}
+export interface ArtifactBuild {
+  runId: string;
+  name: string;
+  createdAt: number;
+  version: number;
+}
+export interface ArtifactBuildPage {
+  items: Array<ArtifactBuild>;
+  artifacts?: Array<Artifact>;
+  more: boolean;
+}
+export interface ArtifactBuildQuery {
+  projectId: string;
+  products: Array<BuildProduct>;
+  search?: string;
+  before?: string;
+  runId?: string;
 }
 export interface ArtifactPage {
   kept?: Array<string>;
@@ -2610,6 +2629,7 @@ export interface ArtifactBinding {
   parameter: string;
 }
 export interface RuleSpec {
+  artifacts?: Array<ArtifactBinding>;
   artifact?: ArtifactBinding | null;
   graphId: string;
   version: number;
@@ -3645,6 +3665,10 @@ export interface GraphTaskQuery {
   runId?: string;
   runIds?: Array<string>;
 }
+export interface DeployRetryRef {
+  runId: string;
+  operation: string;
+}
 export interface RunStep {
   node: string;
   status: string;
@@ -3655,6 +3679,8 @@ export interface RunStep {
   reason: string;
 }
 export interface StepAttempt {
+  retryRunId?: string;
+  retryCandidate?: boolean;
   checked?: boolean;
   operation: string;
   node: string;
@@ -3667,6 +3693,7 @@ export interface StepAttempt {
   finishedAt: number;
 }
 export interface RunDetail {
+  retryOf?: DeployRetryRef | null;
   canAbandon?: boolean;
   run: GraphRun;
   steps: Array<RunStep>;
@@ -3674,6 +3701,17 @@ export interface RunDetail {
 }
 export interface RunRef {
   id: string;
+}
+export interface DeployRetryPreview {
+  batch: string;
+  graphId: string;
+  version: number;
+  node: string;
+  previous: Deployment;
+}
+export interface DeployRetryApply {
+  ref: DeployRetryRef;
+  token: string;
 }
 export interface StepSpec {
   provider: string;
@@ -6119,6 +6157,7 @@ export interface Requests {
   deployInspect: DeployRef;
   deployCheckReview: DeployReview;
   deployCheck: DeployApply;
+  deliveryArtifactBuilds: ArtifactBuildQuery;
   deliveryArtifacts: ArtifactQuery;
   deliveryVerify: ArtifactRef;
   deliveryPruneReview: ArtifactReview;
@@ -6248,6 +6287,9 @@ export interface Requests {
   graphProgress: RunRef;
   graphCancel: RunRef;
   graphAbandon: RunRef;
+  graphRetryPreview: DeployRetryRef;
+  graphRetryReview: DeployRetryRef;
+  graphRetryDeploy: DeployRetryApply;
   graphSteps: undefined;
   graphList: undefined;
   graphDetail: GraphRef;
@@ -6567,6 +6609,7 @@ export interface Responses {
   deployInspect: Deployment;
   deployCheckReview: Ticket;
   deployCheck: Deployment;
+  deliveryArtifactBuilds: ArtifactBuildPage;
   deliveryArtifacts: ArtifactPage;
   deliveryVerify: ArtifactEntry;
   deliveryPruneReview: Ticket;
@@ -6696,6 +6739,9 @@ export interface Responses {
   graphProgress: RunDetail;
   graphCancel: Done;
   graphAbandon: Done;
+  graphRetryPreview: DeployRetryPreview;
+  graphRetryReview: Ticket;
+  graphRetryDeploy: GraphRun;
   graphSteps: Array<StepSpec>;
   graphList: Array<GraphSummary>;
   graphDetail: GraphRecord;
@@ -7015,6 +7061,7 @@ export const endpoints = {
   deployInspect: { method: "POST", path: "/api/v1/delivery/deployments/inspect" }, // Deployment
   deployCheckReview: { method: "POST", path: "/api/v1/delivery/deployments/reconcile-review" }, // Ticket
   deployCheck: { method: "POST", path: "/api/v1/delivery/deployments/reconcile" }, // Deployment
+  deliveryArtifactBuilds: { method: "POST", path: "/api/v1/delivery/artifacts/builds" }, // ArtifactBuildPage
   deliveryArtifacts: { method: "POST", path: "/api/v1/delivery/artifacts" }, // ArtifactPage
   deliveryVerify: { method: "POST", path: "/api/v1/delivery/artifacts/verify" }, // ArtifactEntry
   deliveryPruneReview: { method: "POST", path: "/api/v1/delivery/artifacts/review" }, // Ticket
@@ -7144,6 +7191,9 @@ export const endpoints = {
   graphProgress: { method: "POST", path: "/api/v1/engine/progress" }, // RunDetail
   graphCancel: { method: "POST", path: "/api/v1/engine/cancel" }, // Done
   graphAbandon: { method: "POST", path: "/api/v1/engine/abandon" }, // Done
+  graphRetryPreview: { method: "POST", path: "/api/v1/engine/deploy-retry/preview" }, // DeployRetryPreview
+  graphRetryReview: { method: "POST", path: "/api/v1/engine/deploy-retry/review" }, // Ticket
+  graphRetryDeploy: { method: "POST", path: "/api/v1/engine/deploy-retry/apply" }, // GraphRun
   graphSteps: { method: "GET", path: "/api/v1/engine/steps" }, // Array<StepSpec>
   graphList: { method: "GET", path: "/api/v1/engine" }, // Array<GraphSummary>
   graphDetail: { method: "POST", path: "/api/v1/engine/detail" }, // GraphRecord

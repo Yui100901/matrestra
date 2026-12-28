@@ -5,6 +5,7 @@ import type { Artifact } from '../../api/generated'
 import type { ResourceSelection } from '../engine/projectPlan'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import CopyableID from '../../patterns/CopyableID'
+import { sameProduct } from '../engine/artifactBuilds'
 import { productLabel } from '../../api/productPorts'
 import { useQuery } from '../../patterns/useQuery'
 import { BuildRecord } from './BuildRecord'
@@ -55,13 +56,14 @@ export function ArtifactSummary({ artifact }: { artifact: Artifact }) {
 export async function verifySelections(client: Client, projectId: string, items: ResourceSelection[]) {
   const rows = []
   let blocked = false
-  for (const { kind, id, labels, executable, directory, platforms } of items) {
+  for (const { kind, id, labels, executable, directory, platforms, products } of items) {
     const lock = kind === 'repository' ? (await client.call('repoHistory', { projectId, offset: 0, id, forRun: true }))
       .items.find(v => v.id === id && v.projectId === projectId) : undefined
     const artifact = kind === 'artifact' ? (await client.call('deliveryArtifacts', { projectId, offset: 0, id }))
       .items.find(v => v.id === id && v.projectId === projectId) : undefined
     let issue = ''
     if (kind === 'artifact' && !artifact) issue = '产物不可见或已清理，请返回重新选择。'
+    else if (artifact && products?.some(p => !sameProduct(p, artifact.product))) issue = '产物与入口限定的名称、类型或路径不匹配。'
     else if (artifact && directory && artifact.product.kind !== 'directory') issue = '需要目录产物。'
     else if (artifact && executable && (!artifact.executable || artifact.product.kind !== 'file')) issue = '构建镜像需要可执行文件。'
     else if (artifact && platforms.some(p => p !== artifact.platform)) issue = '产物与镜像构建服务器平台不符，请选择 ' + platforms.join('、') + ' 的产物。'

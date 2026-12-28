@@ -128,6 +128,7 @@ var Endpoints = []Endpoint{
 	{"deployCheckReview", "POST", "/api/v1/delivery/deployments/reconcile-review", Ticket{}, DeployReview{}},
 	{"deployCheck", "POST", "/api/v1/delivery/deployments/reconcile", Deployment{}, DeployApply{}},
 
+	{"deliveryArtifactBuilds", "POST", "/api/v1/delivery/artifacts/builds", ArtifactBuildPage{}, ArtifactBuildQuery{}},
 	{"deliveryArtifacts", "POST", "/api/v1/delivery/artifacts", ArtifactPage{}, ArtifactQuery{}},
 	{"deliveryVerify", "POST", "/api/v1/delivery/artifacts/verify", ArtifactEntry{}, ArtifactRef{}},
 	{"deliveryPruneReview", "POST", "/api/v1/delivery/artifacts/review", Ticket{}, ArtifactReview{}},
@@ -268,6 +269,9 @@ var Endpoints = []Endpoint{
 	{"graphProgress", "POST", "/api/v1/engine/progress", RunDetail{}, RunRef{}},
 	{"graphCancel", "POST", "/api/v1/engine/cancel", Done{}, RunRef{}},
 	{"graphAbandon", "POST", "/api/v1/engine/abandon", Done{}, RunRef{}},
+	{"graphRetryPreview", "POST", "/api/v1/engine/deploy-retry/preview", DeployRetryPreview{}, DeployRetryRef{}},
+	{"graphRetryReview", "POST", "/api/v1/engine/deploy-retry/review", Ticket{}, DeployRetryRef{}},
+	{"graphRetryDeploy", "POST", "/api/v1/engine/deploy-retry/apply", GraphRun{}, DeployRetryApply{}},
 	{"graphSteps", "GET", "/api/v1/engine/steps", []StepSpec{}, nil},
 	{"graphList", "GET", "/api/v1/engine", []GraphSummary{}, nil},
 	{"graphDetail", "POST", "/api/v1/engine/detail", GraphRecord{}, GraphRef{}},

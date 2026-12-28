@@ -18,6 +18,7 @@ import (
 )
 
 type Graphs interface {
+	ArtifactBuild(context.Context, *sql.Tx, access.Subject, string, string) (api.ArtifactBuild, error)
 	LinkedAttempt(context.Context, *sql.Tx, access.Subject, string, string, string) (api.GraphRef, error)
 	CheckProjectScope(context.Context, *sql.Tx, string, string, string) error
 	Evidence(context.Context, *sql.Tx, access.Subject, contract.Comparison) (contract.Observation, error)
