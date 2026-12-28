@@ -100,6 +100,9 @@ func (s *Service) RenameSpace(ctx context.Context, in api.RenameSpace) error {
 		if !manage {
 			return ErrDenied
 		}
+		if err := s.bus.RequireSpace(ctx, tx, space.ID); err != nil {
+			return err
+		}
 		if space.Name != in.Previous {
 			return ErrConflict
 		}

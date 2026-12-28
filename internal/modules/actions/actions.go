@@ -38,5 +38,5 @@ func restore(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-var Bundle = module.Bundle{Manifest: manifest, Migrations: files, Page: page, OnDisable: disable, BeforeResume: restore,
+var Bundle = module.Bundle{Space: &spaceHooks, Manifest: manifest, Migrations: files, Page: page, OnDisable: disable, BeforeResume: restore,
 	Objects: &module.ObjectProvider{ScopeOnly: true, Read: "actions.read", Source: "nodes", AuditOperations: app.AuditOperations}}

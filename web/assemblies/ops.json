@@ -7,7 +7,8 @@
       "003_lifecycle.sql",
       "004_archives.sql",
       "005_audit_page.sql",
-      "006_host_roles.sql"
+      "006_host_roles.sql",
+      "007_space_states.sql"
     ]
   },
   {
@@ -23,7 +24,8 @@
       "008_authenticator.sql",
       "009_installation.sql",
       "010_recovery.sql",
-      "011_session_source.sql"
+      "011_session_source.sql",
+      "012_primary_space.sql"
     ]
   },
   {
@@ -44,7 +46,8 @@
     "id": "services",
     "migrations": [
       "001_services.sql",
-      "002_networks.sql"
+      "002_networks.sql",
+      "003_incident_history.sql"
     ],
     "page": {
       "title": "服务监控",
@@ -68,7 +71,8 @@
       "001_nodes.sql",
       "002_groups.sql",
       "003_imports.sql",
-      "004_servers.sql"
+      "004_servers.sql",
+      "005_space_drain.sql"
     ],
     "page": {
       "title": "节点与类型",
@@ -94,7 +98,11 @@
       "004_metrics.sql",
       "005_inspection.sql",
       "006_maintenance_links.sql",
-      "007_metric_history.sql"
+      "007_metric_history.sql",
+      "008_mount_alerts.sql",
+      "009_group_inspections.sql",
+      "010_metric_interface.sql",
+      "011_monitor_policy.sql"
     ],
     "page": {
       "title": "SSH 接入",

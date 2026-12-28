@@ -6,6 +6,9 @@ package api
 // The web generator needs all contracts before it filters each assembly.
 func init() {
 	Endpoints = append(Endpoints, []Endpoint{
+		{"notificationInbox", "POST", "/api/v1/notifications/inbox", NotificationInboxPage{}, NotificationInboxQuery{}},
+		{"notificationRead", "POST", "/api/v1/notifications/inbox/read", NotificationInboxPage{}, NotificationRead{}},
+		{"notificationSubscription", "PUT", "/api/v1/notifications/inbox/subscription", NotificationInboxPage{}, NotificationSubscription{}},
 		{"smtpSettings", "GET", "/api/v1/notifications/smtp", SMTP{}, nil},
 		{"smtpPreview", "POST", "/api/v1/notifications/smtp/preview", SMTPImpact{}, SMTP{}},
 		{"smtpReview", "POST", "/api/v1/notifications/smtp/review", Ticket{}, SMTPReview{}},

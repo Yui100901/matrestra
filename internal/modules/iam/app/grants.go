@@ -188,7 +188,9 @@ func (s *Service) administrators(ctx context.Context, tx *sql.Tx, space string) 
 			return err
 		}
 	}
-	return nil
+	// Revoking a source-space seat must never strand a previously stopped
+	// space without an administrator able to restore it.
+	return s.ensureRecovery(ctx, tx, "")
 }
 
 func bump(ctx context.Context, tx *sql.Tx, space string) error {

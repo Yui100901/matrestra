@@ -60,6 +60,11 @@ func (m *Manager) Invoke(ctx context.Context, id, kind, name string, fn func(con
 		if err != nil {
 			return err
 		}
+		if kind != "menu" {
+			if err := m.bus.RequireSpace(ctx, tx, who.Space); err != nil {
+				return err
+			}
+		}
 		return fn(ctx, tx, who)
 	})
 }

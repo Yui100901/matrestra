@@ -31,7 +31,7 @@ func (s *Service) planAccess(ctx context.Context, tx *sql.Tx, a access.Subject, 
 // Revision is the exclusive upper cursor. Zero starts at the newest save.
 func (s *Service) Versions(ctx context.Context, in api.OpsRef) (api.OpsVersionPage, error) {
 	out := api.OpsVersionPage{Items: []api.OpsVersion{}}
-	err := s.Run(ctx, "ops.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "ops.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if !domain.ID.MatchString(in.ID) || in.Revision < 0 {
 			return access.ErrInvalid
 		}
@@ -76,7 +76,7 @@ func (s *Service) Versions(ctx context.Context, in api.OpsRef) (api.OpsVersionPa
 
 func (s *Service) Version(ctx context.Context, in api.OpsRef) (api.OpsDefinition, error) {
 	var out api.OpsDefinition
-	err := s.Run(ctx, "ops.detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "ops.detail", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if !domain.ID.MatchString(in.ID) || in.Revision < 1 {
 			return access.ErrInvalid
 		}

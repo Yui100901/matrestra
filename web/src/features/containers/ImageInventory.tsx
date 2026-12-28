@@ -7,7 +7,7 @@ import Resources, { Retention } from './Resources'
 import { PageLink } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { LoadState, Panel } from '../../ui'
-import { Code, HostFacts, reference, stamp, status, Summary, target } from './Common'
+import { Code, ContainerLogLink, HostFacts, reference, stamp, status, Summary, target } from './Common'
 import type { ImagePlan } from './ImageAction'
 import { ImageTools } from './ImageTools'
 import s from '../../patterns/Fields.module.css'
@@ -68,6 +68,7 @@ function Detail({ client, host, page, open, prepare, registry, item, containers 
         <span className={s.grow}>{v.name}</span>
         <Tag color={v.state === 'running' ? 'success' : undefined}>{status[v.state] ?? v.state}</Tag>
         <PageLink to="containers" params={{ project: host.projectId, target: host.targetId, container: v.id }} label="查看容器" />
+        <ContainerLogLink host={host} name={v.name} />
       </div>)}
     </div>
     {!!records.length && <div>

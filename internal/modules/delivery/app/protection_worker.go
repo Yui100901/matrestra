@@ -22,7 +22,11 @@ func (s *Service) registerProtection(w *work.Worker) {
 	w.Handlers[work.Route{Module: "delivery", Name: "protect_tick"}] = s.protectTick
 	w.Timers = append(w.Timers, work.Schedule{ID: "delivery.protect", Spec: work.Spec{Module: "delivery", Kind: "protect_tick", Recovery: work.Retry}, Every: 30 * time.Second, Due: func(ctx context.Context, tx *sql.Tx, now time.Time) (bool, error) {
 		var due bool
-		err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM delivery_protection WHERE (next_at>0 AND next_at<=?) OR (cleanup_at>0 AND cleanup_at<=?))`, now.UnixMilli(), now.UnixMilli()).Scan(&due)
+		stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+		if maskErr != nil {
+			return false, maskErr
+		}
+		err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM delivery_protection WHERE instr(?, '|'||space_id||'|')=0 AND ((next_at>0 AND next_at<=?) OR (cleanup_at>0 AND cleanup_at<=?)))`, stopped, now.UnixMilli(), now.UnixMilli()).Scan(&due)
 		return due, err
 	}})
 }
@@ -159,9 +163,12 @@ func (s *Service) protectTick(_ context.Context, _ work.Job) (work.Command, erro
 		now := s.Bus.Now()
 		var k protectionScope
 		var next, cleanup int64
-		err := tx.QueryRowContext(ctx, `SELECT space_id,project_id,service,next_at,cleanup_at FROM delivery_protection WHERE
-       (next_at>0 AND next_at<=?) OR (cleanup_at>0 AND cleanup_at<=?)
-       ORDER BY CASE WHEN next_at>0 AND (cleanup_at=0 OR next_at<=cleanup_at) THEN next_at ELSE cleanup_at END LIMIT 1`, now.UnixMilli(), now.UnixMilli()).Scan(&k.Space, &k.Project, &k.Service, &next, &cleanup)
+		stopped, maskErr := s.Bus.ScheduleExclusions(ctx, tx)
+		if maskErr != nil {
+			return maskErr
+		}
+		err := tx.QueryRowContext(ctx, `SELECT space_id,project_id,service,next_at,cleanup_at FROM delivery_protection WHERE instr(?, '|'||space_id||'|')=0 AND ((next_at>0 AND next_at<=?) OR (cleanup_at>0 AND cleanup_at<=?))
+       ORDER BY CASE WHEN next_at>0 AND (cleanup_at=0 OR next_at<=cleanup_at) THEN next_at ELSE cleanup_at END LIMIT 1`, stopped, now.UnixMilli(), now.UnixMilli()).Scan(&k.Space, &k.Project, &k.Service, &next, &cleanup)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}

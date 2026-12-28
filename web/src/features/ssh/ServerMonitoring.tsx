@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Alert, Button, InputNumber, Modal, Progress, Select, Switch, Tag } from 'antd'
-import type { Server, SSHMetrics, SSHMetricsSettings, SSHHistoryPoint } from '../../api/generated'
+import { Alert, Button, Input, InputNumber, Modal, Progress, Select, Switch, Tag } from 'antd'
+import type { NodeGroup, Server, SSHMetrics, SSHMetricsSettings, SSHHistoryPoint } from '../../api/generated'
 import { type Client, reason } from '../../api/client'
 import { useNavigation, PageLink } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
@@ -8,17 +8,27 @@ import { useQuery } from '../../patterns/useQuery'
 import { Panel } from '../../ui'
 import { bytes } from './ServerInfo'
 import Inspections from './Inspections'
+import GroupInspections from './GroupInspections'
+import MaintenanceWindows from './MaintenanceWindows'
+import MonitorPolicy from './MonitorPolicy'
 import IncidentSnapshots from './IncidentSnapshots'
 import DirectoryOwnership, { CapacityChange, type Sources } from './DirectoryOwnership'
 import s from '../../patterns/Fields.module.css'
 import css from './ServerMonitoring.module.css'
 
-type Props = Sources & { client: Client; servers: Server[]; initial: string[] }
+type Props = Sources & { client: Client; servers: Server[]; groups?: NodeGroup[]; initial: string[] }
 type Metric = 'cpu' | 'memory' | 'disk'
 type Snapshot = { id: string; data?: SSHMetrics; error?: string }
 const keys: Metric[] = ['cpu', 'memory', 'disk']
 type Trend = Metric | 'rx' | 'tx'
 const labels = { cpu: 'CPU', memory: '内存', disk: '最高磁盘占用', rx: '接收速率', tx: '发送速率' }
+const mountStates: Record<string, string> = {
+  normal: '正常', pending: '连续超限', open: '告警中', recovering: '连续低于恢复值', unknown: '未判定',
+}
+const ended: Record<string, string> = {
+  mount_changed: '挂载身份变化，原告警结束', unmounted: '原挂载点已移除，告警结束',
+  identity_unknown: '旧记录缺少挂载标识，告警结束',
+}
 const when = (ms?: number) => ms ? new Date(ms).toLocaleString() : '尚无记录'
 const percent = (n?: number | null) => n == null ? '未知' : n.toFixed(1) + '%'
 const status: Record<string, string> = { maintenance: '维护期间采样', ready: '采样有效', partial: '部分读数缺失', running: '正在采集', timeout: '采集超时',
@@ -85,7 +95,7 @@ function Chart({ points, metric, settings, mount }: { points: SSHHistoryPoint[];
       format(Math.min(...graph.valid)) + ' 至 ' + format(Math.max(...graph.valid)) : '时段内暂无有效读数'}</div>
     {metric === 'disk' && selected?.mount && <div className={s.code}>{selected.mount}</div>}
     {metric === 'disk' && selected?.disk && <div>已用 {bytes(selected.disk.usedBytes)} · 可用 {bytes(selected.disk.availableBytes)}</div>}
-    {threshold && <small>{mount && metric === 'disk' && '最高磁盘占用规则 · '}高于 {threshold.high}% 告警 · 低于 {threshold.low}% 恢复</small>}
+    {threshold && <small>{metric === 'disk' && '各挂载点独立判定 · '}高于 {threshold.high}% 告警 · 低于 {threshold.low}% 恢复</small>}
   </div>
 }
 
@@ -110,9 +120,10 @@ function Editor({ client, data, name, close, refresh }: { client: Client; data: 
         {numberField('连续超限次数', v.consecutive, 1, 10, consecutive => edit({ ...v, consecutive }))}
       </div>
       {keys.map(k => <div className={s.fields} key={k}>
-        {numberField(labels[k] + '告警值（%）', v[k].high, 2, 99, high => edit({ ...v, [k]: { ...v[k], high } }))}
-        {numberField(labels[k] + '恢复值（%）', v[k].low, 1, 98, low => edit({ ...v, [k]: { ...v[k], low } }))}
+        {numberField((k === 'disk' ? '挂载点' : labels[k]) + '告警值（%）', v[k].high, 2, 99, high => edit({ ...v, [k]: { ...v[k], high } }))}
+        {numberField((k === 'disk' ? '挂载点' : labels[k]) + '恢复值（%）', v[k].low, 1, 98, low => edit({ ...v, [k]: { ...v[k], low } }))}
       </div>)}
+      <div className={s.muted}>每个可识别的可写挂载点分别累计，连续 {v.consecutive} 次超限才告警，连续 {v.consecutive} 次低于恢复值才恢复。</div>
       {invalid && <Alert type="warning" title={v.enabled && !data.canCollect ? '请先核对连接凭据并通过 SSH 连通测试。' : '恢复值必须低于告警值。'} />}
       <div className={s.note}>后台使用当前成员的授权和已核验连接采样。保存后重新累计持续次数，旧规则未恢复的告警将标记为策略结束。</div>
     </div>
@@ -122,18 +133,26 @@ function Editor({ client, data, name, close, refresh }: { client: Client; data: 
 function Detail({ client, server, data, refresh, sources }: { sources: Sources; client: Client; server: Server; data: SSHMetrics; refresh: () => void }) {
   const [edit, open] = useState(false)
   const [range, change] = useState(0)
+  const [until, setUntil] = useState(0)
+  const [at, setAt] = useState('')
+  const requestedEnd = new Date(at).getTime() + 59999
   const [mount, selectMount] = useState('')
-  const [network, selectNetwork] = useState('')
+  const [draft, selectNetwork] = useState<{ name: string; revision: number }>()
+  const saveInterface = useAction()
+  const preferred = data.preferred?.name ?? ''
+  const revision = data.preferred?.revision ?? 0
+  const network = draft?.name ?? preferred
   const { busy, run, error } = useAction()
   const v = data.settings, last = data.collection, sample = data.sample
-  const history = useQuery(client, 'sshHistory', { target: v.target, hours: range, mount, interface: network },
-    true, String(data.points.at(-1)?.at))
+  const history = useQuery(client, 'sshHistory', { target: v.target, hours: range, mount, interface: network, until },
+    true, String(data.monitor?.revision) + '.' + (until || String(data.points.at(-1)?.at)))
   const detail = history.data
-  const series = detail?.points ?? (!range && !mount && !network ? data.points : [])
+  const series = detail?.points ?? (!until && !range && !mount && !network ? data.points : [])
   const disks = [...new Set([mount, ...detail?.mounts ?? []])].filter(Boolean)
-  const interfaces = [...new Set([network, ...detail?.interfaces ?? []])].filter(Boolean)
+  const interfaces = [...new Set([network, preferred, ...detail?.interfaces ?? []])].filter(Boolean)
   const stale = !!last?.expiresAt && Date.now() >= last.expiresAt
   const active = data.events.filter(e => !e.closedAt)
+  const alerts = new Map(data.mountAlerts?.map(a => [a.mount, a]))
   return <>
     <Panel title="资源趋势" extra={<div className={s.actions}>
       {data.canManage && <Button onClick={() => open(true)}>监控设置</Button>}
@@ -145,7 +164,8 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
       <div className={s.stack}>
         {error && <Alert type="error" title={error} />}
         <div className={s.actions}>
-          <Tag color={v.enabled && data.nextAt ? 'green' : 'default'}>{!v.enabled ? '仅手动采集' : !data.nextAt ? '定时采集已暂停' : '每 ' + v.intervalSeconds + ' 秒采集'}</Tag>
+          <Tag color={v.enabled && data.nextAt && data.monitor?.enabled !== false ? 'green' : 'default'}>{!v.enabled ? '仅手动采集' :
+            data.monitor?.enabled === false ? '空间定时采集已暂停' : !data.nextAt ? '定时采集已暂停' : '每 ' + v.intervalSeconds + ' 秒采集'}</Tag>
           {last && <Tag color={last.status === 'ready' && !stale ? 'green' : 'orange'}>{status[last.status] ?? '采集失败'}</Tag>}
           <span>最近样本 {when(last?.sampledAt)}{stale ? ' · 已过期' : ''}</span>
         </div>
@@ -159,7 +179,14 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
             series.length + ' 条 · ' + when(series[0]?.at) + ' 至 ' + when(series.at(-1)?.at) : '暂无数据'} · 缺失读数断开显示</span>
         </div>
         {history.error && <Alert type="warning" title={history.error} action={<Button onClick={history.reload}>重读历史</Button>} />}
-        {detail?.limitReached && <Alert type="info" title="已达到 3200 条留存上限，较早的记录可能已被覆盖。" />}
+        <div className={s.actions}>
+          <label>截止时间<Input aria-label="趋势截止时间" type="datetime-local" value={at} onChange={e => setAt(e.target.value)} /></label>
+          <Button disabled={!Number.isFinite(requestedEnd) || requestedEnd < 1 || requestedEnd - 59999 > Date.now()}
+            onClick={() => setUntil(Math.min(requestedEnd, Date.now()))}>查看该时段</Button>
+          {!!until && <Button onClick={() => { setAt(''); setUntil(0) }}>回到最新采样</Button>}
+          <span className={s.muted}>{data.monitor?.retentionDays ? '保留 ' + data.monitor.retentionDays + ' 天 · 每 24 小时最多 3200 条' : '保留最近 3200 条'}</span>
+        </div>
+        {detail?.limitReached && <Alert type="info" title="本次已显示 3200 条，可调整截止时间查看更早的采样。" />}
         {detail?.partial && <span className={s.muted}>部分网卡或挂载点读数缺失，历史中每次最多保留 64 个网卡和 64 个挂载点。</span>}
         <div className={s.fields}>
           <div className={s.field}>磁盘挂载点
@@ -167,9 +194,19 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
               options={[{ value: '', label: '每次占用最高的挂载点' }, ...disks.map(value => ({ value, label: value }))]} />
           </div>
           {!!interfaces.length && <div className={s.field}>网络接口
-            <Select aria-label="网络接口" value={network} onChange={selectNetwork}
+            <Select aria-label="网络接口" value={network} disabled={saveInterface.busy}
+              onChange={name => { selectNetwork(name === preferred ? undefined : { name, revision }); saveInterface.clear() }}
               options={[{ value: '', label: '自动选择' + (detail?.interface && !network ? ' · ' + detail.interface : '') },
                 ...interfaces.map(value => ({ value, label: value }))]} />
+            {data.canManage && !until && draft && network !== preferred && <Button size="small" loading={saveInterface.busy}
+              disabled={draft.revision !== revision || !!network && !detail?.rxBytes}
+              onClick={() => void saveInterface.run(async () => {
+                await client.call('sshMetricInterface', { target: v.target, name: network, revision: draft.revision })
+                refresh()
+              })}>{network ? '设为首选网卡' : '恢复自动选择'}</Button>}
+            {preferred && <span className={s.muted}>首选网卡 · {preferred}</span>}
+            {draft && draft.revision !== revision && network !== preferred && <span className={s.problem}>首选网卡已更改，请重新选择。</span>}
+            {saveInterface.error && <span className={s.problem}>{saveInterface.error}</span>}
           </div>}
         </div>
         {detail?.swapTotal != null && detail.swapFree != null && <span className={s.muted}>
@@ -190,21 +227,26 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
       {!data.events.length && <div className={s.muted}>{v.enabled ? '尚无超限事件。' : '开启定时采集后将按阈值记录事件。'}</div>}
       {data.events.map(e => <div key={e.id} className={s.row}>
         <div className={s.grow}>
-          <strong>{labels[e.metric as Metric] ?? e.metric} {e.mount}</strong> · 规则修订 {e.revision}
+          <strong>{e.metric === 'disk' ? '挂载点' : labels[e.metric as Metric] ?? e.metric} {e.mount}</strong> · 规则修订 {e.revision}
           <div>{when(e.openedAt)} · {percent(e.triggered)}，连续 {e.consecutive} 次高于 {e.limit.high}%</div>
-          {e.closedAt && <div>{when(e.closedAt)} · {e.recovered == null ? '策略已结束' : '恢复至 ' + percent(e.recovered) + '，低于 ' + e.limit.low + '%'}</div>}
+          {e.closedAt && <div>{when(e.closedAt)} · {e.recovered == null ? ended[e.endReason ?? ''] ?? '策略已结束' : '恢复至 ' + percent(e.recovered) + '，低于 ' + e.limit.low + '%'}</div>}
         </div>
         <Tag color={!e.closedAt ? 'red' : e.recovered == null ? 'default' : 'green'}>{!e.closedAt ? '告警中' : e.recovered == null ? '已结束' : '已恢复'}</Tag>
       </div>)}
     </Panel>
     <IncidentSnapshots key={v.target.revision} client={client} data={data} refresh={refresh} />
     <Panel title={'挂载容量 · ' + (sample?.disks.length ?? 0) + ' 个挂载点'}>
+      {v.enabled && <div className={s.muted}>每个挂载点独立告警和恢复。采集不完整、维护期间、样本过期或无法识别可写挂载点时暂停判定。</div>}
       {!sample?.disks.length && <span className={s.muted}>尚未读到挂载点。</span>}
       {sample?.disks.map((d, i) => {
         const ratio = d.totalBytes ? 100 * d.usedBytes / d.totalBytes : undefined
+        const a = stale ? undefined : alerts.get(d.mount)
         return <div key={i} className={s.row}>
           <div className={s.grow}>
             <strong>{d.mount}</strong> · 可用 {bytes(d.availableBytes)}
+            {v.enabled && <Tag color={a?.status === 'open' ? 'red' : a?.status === 'normal' ? 'green' : a?.count ? 'orange' : 'default'}>
+              {mountStates[a?.status ?? 'unknown'] ?? '未判定'}{a?.count ? ' ' + a.count + '/' + v.consecutive : ''}
+            </Tag>}
             <div className={s.muted}>已用 {bytes(d.usedBytes)} · 总量 {bytes(d.totalBytes)}</div>
             <CapacityChange data={data} disk={d} points={mount === d.mount ? detail?.points : undefined} />
             <Progress percent={Math.round((ratio ?? 0) * 10) / 10} format={() => percent(ratio)}
@@ -218,10 +260,21 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
   </>
 }
 
-export default function ServerMonitoring({ client, servers, initial, ...sources }: Props) {
+export default function ServerMonitoring(props: Props) {
+  const { params } = useNavigation()
+  if (params.get('view') === 'monitor-policy' && !params.has('server')) return <MonitorPolicy client={props.client} />
+  if (params.get('view') === 'maintenance' && !params.has('server')) {
+    return <MaintenanceWindows client={props.client} servers={props.servers} groups={props.groups ?? []} />
+  }
+  return <Metrics {...props} />
+}
+
+function Metrics({ client, servers, initial, groups = [], ...sources }: Props) {
   const { params, replaceQuery } = useNavigation()
   const compare = params.get('view') === 'compare'
-  const selected = [...new Set(initial)].filter(id => servers.some(v => v.id === id))
+  const group = compare && !initial.length ? groups.find(v => v.id === params.get('group')) : undefined
+  const requested = group ? group.members.map(m => m.id) : initial
+  const selected = [...new Set(requested)].filter(id => servers.some(v => v.id === id))
   const key = JSON.stringify(selected)
   const [version, update] = useState(0)
   const [stored, set] = useState<{ client: Client; key: string; rows: Snapshot[] }>()
@@ -255,12 +308,15 @@ export default function ServerMonitoring({ client, servers, initial, ...sources 
   const chosen = servers.find(v => v.id === current?.id)
   return <div className={s.stack}>
     <div className={s.actions}>
+      {compare && !!groups.length && <Select aria-label="按组巡检" className={s.grow} allowClear value={group?.id} placeholder="选择服务器分组"
+        options={groups.map(v => ({ value: v.id, label: v.name + ' · ' + v.members.length + ' 台', disabled: !v.members.length || v.members.length > 32 }))}
+        onChange={id => replaceQuery(p => { p.delete('nodes'); if (id) p.set('group', id); else p.delete('group') })} />}
       {compare && <Select aria-label="比较服务器" className={s.grow} mode="multiple" showSearch={{ optionFilterProp: 'label' }} value={selected}
         placeholder="选择要比较的服务器" maxCount={32} options={servers.map(v => ({ value: v.id, label: v.name + ' · ' + v.id.slice(0, 6) }))}
-        onChange={ids => replaceQuery(p => { if (ids.length) p.set('nodes', ids.join(',')); else p.delete('nodes') })} />}
+        onChange={ids => replaceQuery(p => { p.delete('group'); if (ids.length) p.set('nodes', ids.join(',')); else p.delete('nodes') })} />}
       <Button onClick={refresh}>刷新数据</Button>
     </div>
-    {initial.length !== selected.length && <Alert type="warning" title="部分目标重复或不可见，请重新选择。" />}
+    {requested.length !== selected.length && <Alert type="warning" title="部分目标重复或不可见，请重新选择。" />}
     {selected.length > 32 ? <Alert type="warning" title="每次最多比较 32 台服务器，请减少选择。" /> :
       !!selected.length && !rows && <span>正在读取资源历史…</span>}
     {compare && <Panel title="服务器对比">
@@ -286,7 +342,10 @@ export default function ServerMonitoring({ client, servers, initial, ...sources 
         </div>
       })}
     </Panel>}
-    {!!rows?.length && initial.length === selected.length && rows.every(v => v.data) &&
+    {group && !!rows?.length && requested.length === selected.length && rows.every(v => v.data) &&
+      <GroupInspections key={group.id + group.revision + key} group={group} client={client} refresh={refresh}
+        rows={rows.map(v => ({ id: v.id, name: name(v.id), data: v.data! }))} />}
+    {!!rows?.length && requested.length === selected.length && rows.every(v => v.data) &&
       <Inspections client={client} key={key} refresh={refresh} referenceId={base?.settings.target.nodeId}
         rows={rows.map(v => ({ id: v.id, name: name(v.id), data: v.data! }))} />}
     {current?.error && <Alert type="warning" title="无法读取服务器监控" description={current.error}

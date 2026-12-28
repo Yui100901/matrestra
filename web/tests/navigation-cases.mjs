@@ -124,7 +124,7 @@ export function paths({ node, server, endpoint, snapshot, graph, service, projec
     entry('grant-groups', '授权组', binding, 'iam/authorization', undefined, { group: grant.id }),
     entry('delegation', '委派上限', binding + ' iam.delegation', 'iam/authorization'),
     entry('inbox', '通知与告警', 'notices.read', 'notices/list', { all: true }),
-    entry('notifications', '邮件通知', 'notifications.receive', 'notifications/email'),
+    entry('notifications', '通知中心', 'notifications.receive', 'notifications/email'),
     entry('device-overview', '设备总览', 'identity.read', 'devices/overview', {}),
   ]
   assert.equal(new Set(all.map(p => p.id)).size, 41)

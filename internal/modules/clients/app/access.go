@@ -44,6 +44,9 @@ func (s *Service) session(ctx context.Context, tx *sql.Tx, id string, hash []byt
 	if err != nil {
 		return Access{}, err
 	}
+	if err := s.Bus.RequireSpace(ctx, tx, c.Space); err != nil {
+		return Access{}, access.ErrSession
+	}
 	app, err := application(ctx, tx, c.Space, c.AppID)
 	if err != nil {
 		return Access{}, err

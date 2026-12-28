@@ -65,6 +65,7 @@ function Facts({ item: v }: { item: ContainerOperation }) {
   return <div className={s.stack}>
     <div className={s.note}>
       <Summary item={v} />
+      {v.batchId && <Code label="回收批次" value={v.batchId} />}
       <div>操作人 {v.applicant}{(transfer || !!runtimeImpact[v.kind]) && v.expiresAt > 0 && v.state === 'preview' && ' · 有效期至 ' + stamp(v.expiresAt)}</div>
       {v.reason && <div>理由与安排　{v.reason}</div>}
       {v.finishedAt > 0 && <div>结束时间　{stamp(v.finishedAt)}</div>}
@@ -118,7 +119,8 @@ function Facts({ item: v }: { item: ContainerOperation }) {
   </div>
 }
 
-export default function RecordView({ client, item: v, back, reload, restore, quick, consumed, hosts, open }: {
+export default function RecordView({ client, item: v, back, backLabel, reload, restore, quick, consumed, hosts, open }: {
+  backLabel?: string
   client: Client, item: ContainerOperation, quick: boolean, consumed: () => void, back: () => void, reload: () => void, restore?: () => void, hosts:ContainerHost[], open:(id:string)=>void
 }) {
   const [comment, edit] = useState('')
@@ -150,7 +152,7 @@ export default function RecordView({ client, item: v, back, reload, restore, qui
       else confirm({ change, impact: await client.call('containerDecisionPreview', change) })
     })
   }
-  return <Panel title="操作详情" extra={<Button disabled={busy} onClick={back}>{v.projectId ? '返回项目记录' : '返回服务器清单'}</Button>}>
+  return <Panel title="操作详情" extra={<Button disabled={busy} onClick={back}>{backLabel ?? (v.projectId ? '返回项目记录' : '返回服务器清单')}</Button>}>
     <div className={s.stack}>
       <Facts item={v} />
       {v.actions.includes('inspect') && <div>只读核对会查询容器状态并更新记录，不会再次部署或恢复。</div>}

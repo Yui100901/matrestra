@@ -15,7 +15,7 @@ import (
 
 func (s *Service) HistoryPage(ctx context.Context, in api.GraphHistoryFilter) (api.GraphHistoryPage, error) {
 	out := api.GraphHistoryPage{Items: []api.GraphRun{}}
-	err := s.Run(ctx, "engine.history.page", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "engine.history.page", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if err := s.Demand(ctx, tx, "engine.read", contract.Scope(in.ID)); err != nil {
 			return err
 		}

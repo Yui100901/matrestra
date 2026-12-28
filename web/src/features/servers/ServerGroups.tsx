@@ -75,7 +75,7 @@ export function GroupEditor({ client, servers, groups, manageable, draft, close,
   </Modal>
 }
 
-export function ServerGroups({ groups, manageable, manage, servers, edit }: Groups & { edit: (m: Membership) => void }) {
+export function ServerGroups({ groups, manageable, manage, servers, edit, inspect }: Groups & { inspect?: boolean; edit: (m: Membership) => void }) {
   const byId = new Map(servers.map(v => [v.id, v]))
   return !groups.length ? <Alert type="info" showIcon title="暂无服务器分组"
     description={manage ? '可以先按环境或用途建组，也可以在清单勾选服务器后建组。' : '请向管理人员申请可见的服务器分组。'} /> :
@@ -88,6 +88,8 @@ export function ServerGroups({ groups, manageable, manage, servers, edit }: Grou
       </div>
       <footer className={css.actions}>
         <PageLink to="servers" params={{ group: g.id }} label="查看成员" />
+        {inspect && !!g.members.length && g.members.length <= 32 &&
+          <PageLink to="servers" params={{ group: g.id, view: 'compare' }} label="分组巡检" />}
         {!!g.members.length && <PageLink to="ops" params={{ group: g.id, kind: 'command' }} label="群体控制" />}
         {manage && g.members.every(m => manageable.has(m.id)) && <>
           <Button onClick={() => edit({ group: g })}>编辑分组</Button>

@@ -5,6 +5,17 @@ type SSHMetricLimit struct {
 	Low  int `json:"low"`
 }
 
+type SSHMetricInterface struct {
+	Name     string `json:"name"`
+	Revision int64  `json:"revision"`
+}
+
+type SSHMetricInterfaceChange struct {
+	Target   SSHRef `json:"target"`
+	Name     string `json:"name"`
+	Revision int64  `json:"revision"`
+}
+
 // The binding revision and monitor revision are independent. An old
 // schedule must never follow a newly configured SSH endpoint.
 type SSHMetricsSettings struct {
@@ -26,6 +37,7 @@ type SSHMetricPoint struct {
 }
 
 type SSHMetricEvent struct {
+	EndReason   string         `json:"endReason,omitempty"`
 	ID          string         `json:"id"`
 	Revision    int64          `json:"revision"`
 	Metric      string         `json:"metric"`
@@ -38,14 +50,23 @@ type SSHMetricEvent struct {
 	Recovered   *float64       `json:"recovered,omitempty"`
 }
 
+type SSHMountAlert struct {
+	Mount  string `json:"mount"`
+	Status string `json:"status"`
+	Count  int    `json:"count,omitempty"`
+}
+
 type SSHMetrics struct {
-	Inspections SSHInspections     `json:"inspections"`
-	Settings    SSHMetricsSettings `json:"settings"`
-	NextAt      int64              `json:"nextAt,omitempty"`
-	CanManage   bool               `json:"canManage"`
-	CanCollect  bool               `json:"canCollect"`
-	Collection  *SSHCollection     `json:"collection,omitempty"`
-	Sample      *SSHServerSample   `json:"sample,omitempty"`
-	Points      []SSHMetricPoint   `json:"points"`
-	Events      []SSHMetricEvent   `json:"events"`
+	Monitor     *SSHMonitorPolicy   `json:"monitor,omitempty"`
+	Preferred   *SSHMetricInterface `json:"preferred,omitempty"`
+	MountAlerts []SSHMountAlert     `json:"mountAlerts,omitempty"`
+	Inspections SSHInspections      `json:"inspections"`
+	Settings    SSHMetricsSettings  `json:"settings"`
+	NextAt      int64               `json:"nextAt,omitempty"`
+	CanManage   bool                `json:"canManage"`
+	CanCollect  bool                `json:"canCollect"`
+	Collection  *SSHCollection      `json:"collection,omitempty"`
+	Sample      *SSHServerSample    `json:"sample,omitempty"`
+	Points      []SSHMetricPoint    `json:"points"`
+	Events      []SSHMetricEvent    `json:"events"`
 }

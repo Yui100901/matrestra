@@ -40,7 +40,7 @@
 
 ## 成员和空间
 
-成员管理（`/members`）和空间管理（`/spaces`）的修改均以当前会话鉴权。这里仅重置他人密码会请求再次验证身份。
+成员管理（`/members`）和空间管理（`/spaces`）的修改均以当前会话鉴权。重置他人密码、暂停空间写入、归档和恢复都要再次验证身份。
 
 | 入口与动作 | 接口 | 当前交互、实际影响与理由 | 回归证据 |
 | --- | --- | --- | --- |
@@ -51,6 +51,7 @@
 | [空间管理](../web/src/features/account/Spaces.tsx)创建空间 | `/spaces` | `platform.spaces`，一次保存写入一次，留在原空间的空间管理页。普通创建者获得新空间的内置空间管理权，已安装的 root 同步到新空间。后续风险复查须计入初始授权。 | `TestAccountSpaces`、`TestInstallationRootExistingSpacesAndProtection`、`accounts.mjs` |
 | 查看空间详情与成员 | `/spaces/detail` | `platform.spaces`，只接受本人启用的成员身份所在空间。查看目录还需要两侧的 `iam.members`，非当前空间另查目标内置管理员资格。无目录权限时不返回成员和数量。保持会话、空间与操作身份不变。 | `TestSpaceDetailDoesNotSwitchSession`、`TestSpaceDetailBothDirectories`、`member-spaces.mjs` |
 | 修改空间显示名 | `/spaces/rename` | `platform.spaces`，比较旧名称，仅更改显示名。操作其他空间还需目标空间启用成员身份和有效内置空间管理员或安装管理员资格。 | `TestMemberRecoveryAndNames`、`TestMemberRecoveryBoundaries` |
+| [暂停写入、归档和恢复](space-lifecycle.md) | `/spaces/lifecycle` 及其 `preview`、`review`、`apply` | 当前空间的 `platform.spaces` 与目标空间的内置管理资格均须有效。每个动作都要预览并单独验证身份。 | `TestSpaceLifecycle*`、`space-lifecycle.mjs` |
 
 ### 重置他人密码的签发、取消和消费
 

@@ -3,9 +3,11 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { launch, withHost } from './runtime.mjs'
 import { api, assign, bootstrap, enable, member, noOverflow } from './live.mjs'
+import { checkDockerFleet } from './containers-fleet.mjs'
 
 const browser = await launch()
 try {
+  await checkDockerFleet(browser)
   await withHost('dist-containers', async (url, code) => {
     const admin = await browser.newPage()
     const page = await browser.newPage({viewport:{width:360,height:820}})

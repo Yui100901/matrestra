@@ -14,7 +14,7 @@ import (
 // progress for group or graph dispatches. Never expire or send while listing.
 func (s *Service) Tasks(ctx context.Context, q api.TaskQuery) (api.ActionTaskPage, error) {
 	out := api.ActionTaskPage{Items: []api.TaskSummary{}}
-	err := s.Run(ctx, "actions.tasks", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "actions.tasks", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if err := tasklist.Validate(q); err != nil {
 			return err
 		}

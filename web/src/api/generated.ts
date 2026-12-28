@@ -152,6 +152,7 @@ export interface ContainerOperation {
   projectId: string;
   id: string;
   revision: number;
+  batchId?: string;
   recreation?: ContainerRecreation | null;
   artifactId?: string;
   create?: ContainerCreate | null;
@@ -274,6 +275,8 @@ export interface ContainerImage {
   digests: Array<string>;
 }
 export interface ContainerVolume {
+  managed?: boolean;
+  identity?: string;
   protected?: boolean;
   name: string;
   driver: string;
@@ -287,6 +290,8 @@ export interface ContainerInventory {
   volumes: Array<ContainerVolume>;
 }
 export interface ContainerPreview {
+  volumeIdentity?: string;
+  batchId?: string;
   create?: ContainerCreate | null;
   image?: string;
   tag?: string;
@@ -1230,6 +1235,111 @@ export interface TargetPage {
   canExecute: boolean;
   canDeploy: boolean;
   canReconcile: boolean;
+}
+export interface ExternalJob {
+  projectId: string;
+  service: string;
+  serviceRevision: number;
+  id: string;
+  revision: number;
+  name: string;
+  cron: string;
+  timeZone: string;
+  graceMinutes: number;
+  enabled: boolean;
+  hasToken: boolean;
+  subscribed: boolean;
+  status: string;
+  nextDue: number;
+  pendingDeadline: number;
+  lastReceived: number;
+  lastSuccess: number;
+}
+export interface ExternalJobNotice {
+  jobId: string;
+  due: number;
+  kind: string;
+  at: number;
+}
+export interface ExternalJobPage {
+  items: Array<ExternalJob>;
+  notices: Array<ExternalJobNotice>;
+  canManage: boolean;
+}
+export interface ExternalJobScope {
+  projectId: string;
+  service: string;
+  serviceRevision: number;
+}
+export interface ExternalJobTimes {
+  slots: Array<number>;
+}
+export interface ExternalJobDraft {
+  projectId: string;
+  service: string;
+  serviceRevision: number;
+  cron: string;
+  timeZone: string;
+  graceMinutes: number;
+}
+export interface ExternalJobCycle {
+  due: number;
+  deadline: number;
+  state: string;
+  abnormalAt: number;
+  recoveredAt: number;
+}
+export interface ExternalJobReceipt {
+  id: string;
+  runId: string;
+  result: string;
+  plannedAt: number;
+  due: number;
+  summary: string;
+  receivedAt: number;
+}
+export interface ExternalJobHistory {
+  cycles: Array<ExternalJobCycle>;
+  receipts: Array<ExternalJobReceipt>;
+}
+export interface ExternalJobRef {
+  projectId: string;
+  service: string;
+  serviceRevision: number;
+  id: string;
+  revision: number;
+}
+export interface ExternalJobSubscription {
+  projectId: string;
+  service: string;
+  serviceRevision: number;
+  id: string;
+  revision: number;
+  enabled: boolean;
+}
+export interface ExternalJobChange {
+  projectId: string;
+  service: string;
+  serviceRevision: number;
+  id: string;
+  revision: number;
+  action: string;
+  requestId?: string;
+  name?: string;
+  cron?: string;
+  timeZone?: string;
+  graceMinutes?: number;
+  subscribe?: boolean;
+  receiptId?: string;
+  plannedAt?: number;
+}
+export interface ExternalJobResult {
+  job: ExternalJob;
+  token?: string;
+}
+export interface ExternalJobApply {
+  change: ExternalJobChange;
+  token: string;
 }
 export interface TargetImpact {
   target: DeployTarget;
@@ -2302,6 +2412,84 @@ export interface ServiceRef {
   revision: number;
   addressId?: string;
 }
+export interface ServiceIncidentEvidence {
+  at: number;
+  action: string;
+  outcome: string;
+}
+export interface ServiceIncidentActivity {
+  source: string;
+  id: string;
+  object?: string;
+  service?: string;
+  kind: string;
+  relation: string;
+  origin: string;
+  name: string;
+  status: string;
+  actor?: string;
+  at: number;
+  startedAt: number;
+  finishedAt?: number;
+  evidence: Array<ServiceIncidentEvidence>;
+}
+export interface ServiceIncidentRecord {
+  revision: number;
+  at: number;
+  action: string;
+  actor: string;
+  previous?: string;
+  owner?: string;
+  note?: string;
+  task?: ServiceIncidentActivity | null;
+}
+export interface ServiceIncidentCase {
+  serviceId: string;
+  incidentId: string;
+  revision: number;
+  state: string;
+  owner?: string;
+  recoveredAt?: number;
+  reviewedAt?: number;
+  canClaim: boolean;
+  canManage: boolean;
+  canHost: boolean;
+  candidates: Array<Recipient>;
+  taskSources: Array<string>;
+  history: Array<ServiceIncidentRecord>;
+}
+export interface ServiceIncidentRef {
+  serviceId: string;
+  incidentId: string;
+}
+export interface ServiceIncidentTask {
+  source: string;
+  id: string;
+}
+export interface ServiceIncidentApply {
+  serviceId: string;
+  incidentId: string;
+  revision: number;
+  action: string;
+  ownerId?: string;
+  ownerRevision?: number;
+  note?: string;
+  task?: ServiceIncidentTask | null;
+}
+export interface ServiceIncidentChanges {
+  from: number;
+  to: number;
+  next?: string;
+  items: Array<ServiceIncidentActivity>;
+}
+export interface ServiceIncidentQuery {
+  serviceId: string;
+  incidentId: string;
+  minutes: number;
+  host: boolean;
+  eventAt?: number;
+  cursor?: string;
+}
 export interface ServiceIncidentChange {
   current: ServiceIncident;
   next: string;
@@ -2335,17 +2523,48 @@ export interface SSHMountReport {
   observedAt: number;
   directories: Array<SSHDirectoryUsage>;
 }
+export interface SSHMaintenanceWork {
+  serverId: string;
+  projectId: string;
+  project: string;
+  service: string;
+  kind: string;
+  role: string;
+  status: string;
+  id?: string;
+  at?: number;
+  windowAt?: number;
+}
+export interface SSHMaintenanceAlternative {
+  label: string;
+  source: string;
+  health: string;
+  checkedAt?: number;
+}
 export interface SSHMaintenanceMatch {
+  alternatives?: Array<SSHMaintenanceAlternative>;
   serverId: string;
   name: string;
   address: string;
   target: ServiceRef;
   canManage: boolean;
 }
+export interface SSHMaintenanceTask {
+  id: string;
+  name: string;
+  servers: Array<string>;
+  status: string;
+  at: number;
+  windowAt?: number;
+}
 export interface SSHMaintenanceImpact {
+  delivery?: Array<SSHMaintenanceWork>;
   items: Array<SSHMaintenanceMatch>;
+  opsChecked?: boolean;
+  tasks?: Array<SSHMaintenanceTask>;
 }
 export interface SSHInspectionTarget {
+  windowId?: string;
   services?: Array<ServiceRef>;
   target: SSHRef;
   revision: number;
@@ -2353,6 +2572,9 @@ export interface SSHInspectionTarget {
   snapshotId?: string;
 }
 export interface SSHInspectionRequest {
+  groupId?: string;
+  groupRevision?: number;
+  allowOverlap?: boolean;
   fields?: Array<string>;
   referenceId?: string;
   intervalMinutes?: number;
@@ -2362,6 +2584,37 @@ export interface SSHInspectionRequest {
   endsAt?: number;
   reason?: string;
   intervalHours?: number;
+}
+export interface SSHMaintenance {
+  serviceCount?: number;
+  id: string;
+  startsAt: number;
+  endsAt: number;
+  reason: string;
+  endedAt?: number;
+}
+export interface SSHMaintenanceEntry {
+  target: SSHRef;
+  revision: number;
+  canManage: boolean;
+  windows: Array<SSHMaintenance>;
+}
+export interface SSHMonitorPolicy {
+  revision: number;
+  enabled: boolean;
+  concurrency: number;
+  retentionDays: number;
+}
+export interface SSHMonitorImpact {
+  policy: SSHMonitorPolicy;
+  servers: number;
+  samples: number;
+  stamp?: string;
+  cutoff: number;
+}
+export interface SSHMonitorApply {
+  policy: SSHMonitorPolicy;
+  token?: string;
 }
 export interface ServerUsage {
   cpu?: number | null;
@@ -2397,6 +2650,7 @@ export interface SSHHistory {
   partial?: boolean;
 }
 export interface SSHHistoryRequest {
+  until?: number;
   target: SSHRef;
   hours: number;
   mount?: string;
@@ -2434,6 +2688,10 @@ export interface SSHCollection {
   expiresAt?: number;
 }
 export interface SSHServerSample {
+  swapBytes?: number | null;
+  cgroup?: string;
+  docker?: string;
+  compose?: string;
   system?: string;
   kernel?: string;
   arch?: string;
@@ -2484,13 +2742,14 @@ export interface SSHDetail {
   binding: SSHBinding;
   history: Array<SSHVerification>;
 }
-export interface SSHMaintenance {
-  serviceCount?: number;
-  id: string;
-  startsAt: number;
-  endsAt: number;
-  reason: string;
-  endedAt?: number;
+export interface SSHMetricInterface {
+  name: string;
+  revision: number;
+}
+export interface SSHMountAlert {
+  mount: string;
+  status: string;
+  count?: number;
 }
 export interface SSHInspectionSnapshot {
   baselineFields?: Array<string>;
@@ -2536,6 +2795,7 @@ export interface SSHMetricPoint {
   mount?: string;
 }
 export interface SSHMetricEvent {
+  endReason?: string;
   id: string;
   revision: number;
   metric: string;
@@ -2548,6 +2808,9 @@ export interface SSHMetricEvent {
   recovered?: number | null;
 }
 export interface SSHMetrics {
+  monitor?: SSHMonitorPolicy | null;
+  preferred?: SSHMetricInterface | null;
+  mountAlerts?: Array<SSHMountAlert>;
   inspections: SSHInspections;
   settings: SSHMetricsSettings;
   nextAt?: number;
@@ -2558,11 +2821,64 @@ export interface SSHMetrics {
   points: Array<SSHMetricPoint>;
   events: Array<SSHMetricEvent>;
 }
+export interface SSHMetricInterfaceChange {
+  target: SSHRef;
+  name: string;
+  revision: number;
+}
+export interface SSHGroupBaseline {
+  version: number;
+  referenceId: string;
+  reportId: string;
+  fields: Array<string>;
+  confirmedAt: number;
+  sample: SSHServerSample;
+}
+export interface SSHGroupObservation {
+  serverId: string;
+  collection: SSHCollection;
+  sample?: SSHServerSample | null;
+}
+export interface SSHGroupReport {
+  id: string;
+  version: number;
+  createdAt: number;
+  scheduled: boolean;
+  items: Array<SSHGroupObservation>;
+}
+export interface SSHGroupInspection {
+  groupId: string;
+  groupRevision: number;
+  version: number;
+  canManage: boolean;
+  stale: boolean;
+  intervalMinutes: number;
+  nextAt?: number;
+  baselines: Array<SSHGroupBaseline>;
+  reports: Array<SSHGroupReport>;
+}
+export interface SSHGroupInspectionRequest {
+  action: string;
+  groupId: string;
+  groupRevision: number;
+  expectedVersion?: number;
+  expectedIntervalMinutes?: number;
+  intervalMinutes?: number;
+  referenceId?: string;
+  reportId?: string;
+  fields?: Array<string>;
+  targets?: Array<SSHInspectionTarget>;
+}
 export interface SSHInspectionResult {
   id: string;
   count: number;
 }
 export interface SSHStatus {
+  monitor?: string;
+  interface?: string;
+  rx?: number | null;
+  tx?: number | null;
+  rootDisk?: number | null;
   usage?: ServerUsage | null;
   collection?: SSHCollection | null;
   nodeId: string;
@@ -2899,6 +3215,7 @@ export interface RunStep {
   reason: string;
 }
 export interface StepAttempt {
+  checked?: boolean;
   operation: string;
   node: string;
   iteration: number;
@@ -2910,6 +3227,7 @@ export interface StepAttempt {
   finishedAt: number;
 }
 export interface RunDetail {
+  canAbandon?: boolean;
   run: GraphRun;
   steps: Array<RunStep>;
   attempts: Array<StepAttempt>;
@@ -4666,6 +4984,7 @@ export interface Space {
   name: string;
 }
 export interface Account {
+  spaceState?: string;
   viewKey: string;
   passwordChangeRecommended: boolean;
   scoped: Array<string>;
@@ -4709,6 +5028,48 @@ export interface SpaceDetail {
 }
 export interface SpaceDetailQuery {
   id: string;
+}
+export interface SpaceWork {
+  queued: number;
+  leased: number;
+  events: number;
+  receipts: number;
+  review: number;
+  running: number;
+  approvals: number;
+  subscriptions: number;
+  plans: number;
+  devices: number;
+}
+export interface SpaceLifecycle {
+  id: string;
+  state: string;
+  revision: number;
+  changedAt: number;
+  primary: boolean;
+  canPause: boolean;
+  canArchive: boolean;
+  canResume: boolean;
+  work: SpaceWork;
+  stamp: string;
+}
+export interface SpaceImpact {
+  before: SpaceLifecycle;
+  after: string;
+  action: string;
+}
+export interface SpaceTransition {
+  id: string;
+  action: string;
+  stamp: string;
+}
+export interface SpaceTransitionReview {
+  change: SpaceTransition;
+  proof: Proof;
+}
+export interface SpaceTransitionApply {
+  change: SpaceTransition;
+  token: string;
 }
 export interface CreateSpace {
   slug: string;
@@ -5046,6 +5407,54 @@ export interface UpdateMember {
   revision: number;
   enabled: boolean;
 }
+export interface NotificationItem {
+  id: string;
+  source: string;
+  kind: string;
+  level: string;
+  target: string;
+  incidentId?: string;
+  projectId?: string;
+  service?: string;
+  due?: number;
+  timeZone?: string;
+  name: string;
+  at: number;
+  readAt: number;
+  mount?: string;
+  usage?: number;
+  threshold?: number;
+  targets?: number;
+  failed?: number;
+  unconfirmed?: number;
+  pending?: number;
+  stopped?: number;
+}
+export interface NotificationSubscription {
+  revision: number;
+  minimum: string;
+  connection: boolean;
+  mounts: boolean;
+  operations: boolean;
+  incidents: boolean;
+  externalJobs: boolean;
+}
+export interface NotificationInboxPage {
+  items: Array<NotificationItem>;
+  subscription: NotificationSubscription;
+  sources: Array<string>;
+  unread: number;
+  total: number;
+}
+export interface NotificationInboxQuery {
+  source?: string;
+  level?: string;
+  state?: string;
+}
+export interface NotificationRead {
+  ids: Array<string>;
+  query: NotificationInboxQuery;
+}
 export interface SMTP {
   host: string;
   port: number;
@@ -5212,6 +5621,12 @@ export interface Requests {
   protectionStart: ProtectionCommand;
   protectionPin: ProtectionPin;
   deployTargets: ProjectRef;
+  externalJobs: ExternalJobScope;
+  externalJobPreview: ExternalJobDraft;
+  externalJobHistory: ExternalJobRef;
+  externalJobSubscribe: ExternalJobSubscription;
+  externalJobReview: ExternalJobChange;
+  externalJobApply: ExternalJobApply;
   targetPreview: DeployConfig;
   targetReview: TargetReview;
   targetApply: TargetApply;
@@ -5283,16 +5698,26 @@ export interface Requests {
   serviceNetworksApply: ServiceNetworkChange;
   serviceWeek: WeekQuery;
   serviceDetail: ServiceRef;
+  serviceIncident: ServiceIncidentRef;
+  serviceIncidentApply: ServiceIncidentApply;
+  serviceIncidentChanges: ServiceIncidentQuery;
   servicePreview: ServicePolicy;
   serviceReview: ServiceReview;
   serviceApply: ServiceApply;
   serviceProbe: ServiceRef;
   sshMountUsage: SSHRef;
   sshMaintenanceImpact: SSHInspectionRequest;
+  sshMaintenanceWindows: undefined;
+  sshMonitorPolicy: undefined;
+  sshMonitorPreview: SSHMonitorPolicy;
+  sshMonitorReview: SSHMonitorImpact;
+  sshMonitorApply: SSHMonitorApply;
   sshHistory: SSHHistoryRequest;
   sshIncident: SSHRef;
   sshDetail: NodeRef;
   sshMetrics: NodeRef;
+  sshMetricInterface: SSHMetricInterfaceChange;
+  sshGroupInspection: SSHGroupInspectionRequest;
   sshMetricsSettings: SSHMetricsSettings;
   sshInspection: SSHInspectionRequest;
   sshStatuses: undefined;
@@ -5326,6 +5751,7 @@ export interface Requests {
   graphTasks: GraphTaskQuery;
   graphProgress: RunRef;
   graphCancel: RunRef;
+  graphAbandon: RunRef;
   graphSteps: undefined;
   graphList: undefined;
   graphDetail: GraphRef;
@@ -5473,6 +5899,10 @@ export interface Requests {
   switchSpace: SwitchSpace;
   renameSpace: RenameSpace;
   spaceDetail: SpaceDetailQuery;
+  spaceLifecycle: SpaceDetailQuery;
+  spacePreview: SpaceTransition;
+  spaceReview: SpaceTransitionReview;
+  spaceApply: SpaceTransitionApply;
   createSpace: CreateSpace;
   audit: undefined;
   auditSearch: AuditQuery;
@@ -5513,6 +5943,9 @@ export interface Requests {
   memberPasswordReview: MemberPasswordReview;
   memberPasswordApply: MemberPasswordApply;
   updateMember: UpdateMember;
+  notificationInbox: NotificationInboxQuery;
+  notificationRead: NotificationRead;
+  notificationSubscription: NotificationSubscription;
   smtpSettings: undefined;
   smtpPreview: SMTP;
   smtpReview: SMTPReview;
@@ -5602,6 +6035,12 @@ export interface Responses {
   protectionStart: ProtectionJob;
   protectionPin: ProtectionCopy;
   deployTargets: TargetPage;
+  externalJobs: ExternalJobPage;
+  externalJobPreview: ExternalJobTimes;
+  externalJobHistory: ExternalJobHistory;
+  externalJobSubscribe: ExternalJob;
+  externalJobReview: Ticket;
+  externalJobApply: ExternalJobResult;
   targetPreview: TargetImpact;
   targetReview: Ticket;
   targetApply: DeployTarget;
@@ -5673,16 +6112,26 @@ export interface Responses {
   serviceNetworksApply: ServiceNetworks;
   serviceWeek: ScheduleWeek;
   serviceDetail: ServiceDetail;
+  serviceIncident: ServiceIncidentCase;
+  serviceIncidentApply: ServiceIncidentCase;
+  serviceIncidentChanges: ServiceIncidentChanges;
   servicePreview: ServiceImpact;
   serviceReview: Ticket;
   serviceApply: ServicePolicy;
   serviceProbe: ServiceDetail;
   sshMountUsage: SSHMountReport;
   sshMaintenanceImpact: SSHMaintenanceImpact;
+  sshMaintenanceWindows: Array<SSHMaintenanceEntry>;
+  sshMonitorPolicy: SSHMonitorPolicy;
+  sshMonitorPreview: SSHMonitorImpact;
+  sshMonitorReview: Ticket;
+  sshMonitorApply: SSHMonitorPolicy;
   sshHistory: SSHHistory;
   sshIncident: SSHIncident;
   sshDetail: SSHDetail;
   sshMetrics: SSHMetrics;
+  sshMetricInterface: SSHMetricInterface;
+  sshGroupInspection: SSHGroupInspection;
   sshMetricsSettings: SSHMetrics;
   sshInspection: SSHInspectionResult;
   sshStatuses: Array<SSHStatus>;
@@ -5716,6 +6165,7 @@ export interface Responses {
   graphTasks: TaskPage;
   graphProgress: RunDetail;
   graphCancel: Done;
+  graphAbandon: Done;
   graphSteps: Array<StepSpec>;
   graphList: Array<GraphSummary>;
   graphDetail: GraphRecord;
@@ -5863,6 +6313,10 @@ export interface Responses {
   switchSpace: Done;
   renameSpace: Done;
   spaceDetail: SpaceDetail;
+  spaceLifecycle: SpaceLifecycle;
+  spacePreview: SpaceImpact;
+  spaceReview: Ticket;
+  spaceApply: SpaceLifecycle;
   createSpace: Space;
   audit: Array<AuditEntry>;
   auditSearch: AuditPage;
@@ -5903,6 +6357,9 @@ export interface Responses {
   memberPasswordReview: Ticket;
   memberPasswordApply: Done;
   updateMember: Done;
+  notificationInbox: NotificationInboxPage;
+  notificationRead: NotificationInboxPage;
+  notificationSubscription: NotificationInboxPage;
   smtpSettings: SMTP;
   smtpPreview: SMTPImpact;
   smtpReview: Ticket;
@@ -5992,6 +6449,12 @@ export const endpoints = {
   protectionStart: { method: "POST", path: "/api/v1/delivery/protection/start" }, // ProtectionJob
   protectionPin: { method: "POST", path: "/api/v1/delivery/protection/pin" }, // ProtectionCopy
   deployTargets: { method: "POST", path: "/api/v1/delivery/targets" }, // TargetPage
+  externalJobs: { method: "POST", path: "/api/v1/delivery/external-jobs" }, // ExternalJobPage
+  externalJobPreview: { method: "POST", path: "/api/v1/delivery/external-jobs/preview" }, // ExternalJobTimes
+  externalJobHistory: { method: "POST", path: "/api/v1/delivery/external-jobs/history" }, // ExternalJobHistory
+  externalJobSubscribe: { method: "POST", path: "/api/v1/delivery/external-jobs/subscribe" }, // ExternalJob
+  externalJobReview: { method: "POST", path: "/api/v1/delivery/external-jobs/review" }, // Ticket
+  externalJobApply: { method: "POST", path: "/api/v1/delivery/external-jobs/apply" }, // ExternalJobResult
   targetPreview: { method: "POST", path: "/api/v1/delivery/targets/preview" }, // TargetImpact
   targetReview: { method: "POST", path: "/api/v1/delivery/targets/review" }, // Ticket
   targetApply: { method: "POST", path: "/api/v1/delivery/targets/apply" }, // DeployTarget
@@ -6063,16 +6526,26 @@ export const endpoints = {
   serviceNetworksApply: { method: "POST", path: "/api/v1/services/networks/apply" }, // ServiceNetworks
   serviceWeek: { method: "POST", path: "/api/v1/services/week" }, // ScheduleWeek
   serviceDetail: { method: "POST", path: "/api/v1/services/detail" }, // ServiceDetail
+  serviceIncident: { method: "POST", path: "/api/v1/services/incidents/detail" }, // ServiceIncidentCase
+  serviceIncidentApply: { method: "POST", path: "/api/v1/services/incidents/apply" }, // ServiceIncidentCase
+  serviceIncidentChanges: { method: "POST", path: "/api/v1/services/incidents/changes" }, // ServiceIncidentChanges
   servicePreview: { method: "POST", path: "/api/v1/services/preview" }, // ServiceImpact
   serviceReview: { method: "POST", path: "/api/v1/services/review" }, // Ticket
   serviceApply: { method: "POST", path: "/api/v1/services/apply" }, // ServicePolicy
   serviceProbe: { method: "POST", path: "/api/v1/services/probe" }, // ServiceDetail
   sshMountUsage: { method: "POST", path: "/api/v1/ssh/metrics/directories" }, // SSHMountReport
   sshMaintenanceImpact: { method: "POST", path: "/api/v1/ssh/inspection/impact" }, // SSHMaintenanceImpact
+  sshMaintenanceWindows: { method: "GET", path: "/api/v1/ssh/maintenance/windows" }, // Array<SSHMaintenanceEntry>
+  sshMonitorPolicy: { method: "GET", path: "/api/v1/ssh/monitor/policy" }, // SSHMonitorPolicy
+  sshMonitorPreview: { method: "POST", path: "/api/v1/ssh/monitor/preview" }, // SSHMonitorImpact
+  sshMonitorReview: { method: "POST", path: "/api/v1/ssh/monitor/review" }, // Ticket
+  sshMonitorApply: { method: "POST", path: "/api/v1/ssh/monitor/apply" }, // SSHMonitorPolicy
   sshHistory: { method: "POST", path: "/api/v1/ssh/metrics/history" }, // SSHHistory
   sshIncident: { method: "POST", path: "/api/v1/ssh/incident" }, // SSHIncident
   sshDetail: { method: "POST", path: "/api/v1/ssh/detail" }, // SSHDetail
   sshMetrics: { method: "POST", path: "/api/v1/ssh/metrics" }, // SSHMetrics
+  sshMetricInterface: { method: "POST", path: "/api/v1/ssh/metrics/interface" }, // SSHMetricInterface
+  sshGroupInspection: { method: "POST", path: "/api/v1/ssh/inspection/group" }, // SSHGroupInspection
   sshMetricsSettings: { method: "POST", path: "/api/v1/ssh/metrics/settings" }, // SSHMetrics
   sshInspection: { method: "POST", path: "/api/v1/ssh/inspection" }, // SSHInspectionResult
   sshStatuses: { method: "GET", path: "/api/v1/ssh/statuses" }, // Array<SSHStatus>
@@ -6106,6 +6579,7 @@ export const endpoints = {
   graphTasks: { method: "POST", path: "/api/v1/engine/tasks" }, // TaskPage
   graphProgress: { method: "POST", path: "/api/v1/engine/progress" }, // RunDetail
   graphCancel: { method: "POST", path: "/api/v1/engine/cancel" }, // Done
+  graphAbandon: { method: "POST", path: "/api/v1/engine/abandon" }, // Done
   graphSteps: { method: "GET", path: "/api/v1/engine/steps" }, // Array<StepSpec>
   graphList: { method: "GET", path: "/api/v1/engine" }, // Array<GraphSummary>
   graphDetail: { method: "POST", path: "/api/v1/engine/detail" }, // GraphRecord
@@ -6253,6 +6727,10 @@ export const endpoints = {
   switchSpace: { method: "POST", path: "/api/v1/me/switch" }, // Done
   renameSpace: { method: "POST", path: "/api/v1/spaces/rename" }, // Done
   spaceDetail: { method: "POST", path: "/api/v1/spaces/detail" }, // SpaceDetail
+  spaceLifecycle: { method: "POST", path: "/api/v1/spaces/lifecycle" }, // SpaceLifecycle
+  spacePreview: { method: "POST", path: "/api/v1/spaces/lifecycle/preview" }, // SpaceImpact
+  spaceReview: { method: "POST", path: "/api/v1/spaces/lifecycle/review" }, // Ticket
+  spaceApply: { method: "POST", path: "/api/v1/spaces/lifecycle/apply" }, // SpaceLifecycle
   createSpace: { method: "POST", path: "/api/v1/spaces" }, // Space
   audit: { method: "GET", path: "/api/v1/iam/audit" }, // Array<AuditEntry>
   auditSearch: { method: "POST", path: "/api/v1/iam/audit/search" }, // AuditPage
@@ -6293,6 +6771,9 @@ export const endpoints = {
   memberPasswordReview: { method: "POST", path: "/api/v1/iam/members/password/review" }, // Ticket
   memberPasswordApply: { method: "POST", path: "/api/v1/iam/members/password/apply" }, // Done
   updateMember: { method: "POST", path: "/api/v1/iam/members/status" }, // Done
+  notificationInbox: { method: "POST", path: "/api/v1/notifications/inbox" }, // NotificationInboxPage
+  notificationRead: { method: "POST", path: "/api/v1/notifications/inbox/read" }, // NotificationInboxPage
+  notificationSubscription: { method: "PUT", path: "/api/v1/notifications/inbox/subscription" }, // NotificationInboxPage
   smtpSettings: { method: "GET", path: "/api/v1/notifications/smtp" }, // SMTP
   smtpPreview: { method: "POST", path: "/api/v1/notifications/smtp/preview" }, // SMTPImpact
   smtpReview: { method: "POST", path: "/api/v1/notifications/smtp/review" }, // Ticket

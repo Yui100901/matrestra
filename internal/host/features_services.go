@@ -23,8 +23,12 @@ func mountServices(ctx context.Context, r chi.Router, rt access.Runtime, init st
 		return err
 	}
 	s := &services.Service{Runtime: rt, Direct: direct, Index: catalog.Index, Optional: map[string]services.Collector{}}
-	if err := attachCollectors(ctx, s, init); err != nil {
+	cases := services.NewIncidents(rt)
+	if err := attachCollectors(ctx, s, cases, init); err != nil {
 		return err
+	}
+	if adapter, ok := any(init.ports).(interface{ attachIncidentProjects(*services.Incidents) }); ok {
+		adapter.attachIncidentProjects(cases)
 	}
 	init.checks.snapshot("services", api.ModuleCheck{Code: "direct_http", Ready: true}, configured("extra_networks", len(direct.Allowed)))
 	if init.spaceChecks != nil {
@@ -42,5 +46,6 @@ func mountServices(ctx context.Context, r chi.Router, rt access.Runtime, init st
 	s.Register(init.worker)
 	init.search.Register("services", s.FindServices, "service")
 	serviceshttp.Mount(r, s)
+	serviceshttp.MountIncidents(r, cases)
 	return nil
 }

@@ -9,6 +9,7 @@ import (
 )
 
 func Mount(r chi.Router, s *app.Service) {
+	mountExternalJobs(r, s)
 	r.Post(api.Path("protectionPage"), httpx.Post(s.ProtectionPage))
 	r.Post(api.Path("protectionSave"), httpx.Post(s.ProtectionSave))
 	r.Post(api.Path("protectionStart"), httpx.Post(s.ProtectionStart))

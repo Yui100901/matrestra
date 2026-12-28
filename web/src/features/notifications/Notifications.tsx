@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Alert, Button, Checkbox, Input } from 'antd'
 import type { EmailProfile } from '../../api/generated'
 import { PageHeader, Panel, Status } from '../../ui'
+import { PageLink } from '../../patterns/Navigation'
 import { useRead } from '../../patterns/useRead'
 import { useAction } from '../../patterns/useAction'
 import Sensitive from '../../patterns/Sensitive'
@@ -10,6 +11,7 @@ import { has } from '../inventory/labels'
 import type { Context } from '../account/Workspace'
 import Channel from './Channel'
 import History from './History'
+import Inbox from './Inbox'
 import s from '../../patterns/Fields.module.css'
 
 type Plan = { profile: EmailProfile } & ({ action: 'verify'; address: string } | { action: 'test' } | { action: 'remove' })
@@ -34,6 +36,9 @@ export default function Notifications(props: Context) {
   const pendingOnly = plan?.action === 'remove' && !plan.profile.verified
   const device = has(account, 'notices.read') && has(account, 'events.subscribe')
   const service = has(account, 'services.read')
+  const inbox = has(account, 'ops.read') || (service && has(account, 'services.manage')) ||
+    (has(account, 'projects.read') && has(account, 'delivery.read') && has(account, 'delivery.artifacts')) ||
+    (has(account, 'nodes.read') && has(account, 'ssh.read') && has(account, 'ssh.collect'))
   function updated(message = '') {
     report(message)
     clear()
@@ -48,8 +53,10 @@ export default function Notifications(props: Context) {
     })
   }
   return <div className={s.stack}>
-    <PageHeader title="邮件通知" description="先验证本人邮箱，再选择需要的告警。邮件只提示状态变化，详情请登录控制台查看。"
-      actions={<Button onClick={() => updated()}>刷新状态</Button>} />
+    <PageHeader title="通知中心" description={inbox ? '查看服务器、运维任务和项目服务的消息。接收告警邮件前请验证本人邮箱。' :
+      '先验证本人邮箱，再选择需要的告警。邮件只提示状态变化，详情请登录控制台查看。'}
+      actions={<><PageLink to="inbox" label="设备通知与告警" /><Button onClick={() => updated()}>刷新状态</Button></>} />
+    {inbox && <Inbox {...props} epoch={epoch} />}
     {notice && <Alert type="success" showIcon title={notice} />}
     {(error || profile.error) && <Alert type="error" showIcon title={error || profile.error} />}
     {manage && <Channel {...props} saved={() => updated('已更新发信通道')} />}

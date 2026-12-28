@@ -38,11 +38,13 @@ type Source func(context.Context, *sql.Tx, access.Subject, string, string) (stri
 
 type Service struct {
 	access.Runtime
-	Vault              Vault
-	Sender             transport.Sender
-	Device, Monitoring Source
-	box                cipher.AEAD
-	codeKey            []byte
+	Vault                          Vault
+	Sender                         transport.Sender
+	Device, Monitoring             Source
+	Servers, Operations, Incidents InboxFeed
+	ExternalJobs                   InboxFeed
+	box                            cipher.AEAD
+	codeKey                        []byte
 }
 
 func New(rt access.Runtime, vault Vault, key []byte) (*Service, error) {

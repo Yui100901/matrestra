@@ -16,7 +16,7 @@ import (
 // Old addresses, capabilities and names never leave this boundary.
 func (s *Service) History(ctx context.Context, ref api.NodeRef) ([]api.NodeRevision, error) {
 	out := []api.NodeRevision{}
-	err := s.Run(ctx, "nodes.history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	err := s.LocalRead(ctx, "nodes.history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		n, err := Resolve(ctx, tx, a.Space, ref.ID)
 		if err != nil {
 			return err
@@ -90,7 +90,7 @@ func (s *Service) groupEffects(ctx context.Context, tx *sql.Tx, a access.Subject
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT s.frozen,s.requester,s.reviewer,coalesce(s.approved_at,0)
  FROM node_members m JOIN node_groups g ON g.space_id=m.space_id AND g.id=m.group_id
- JOIN node_snapshots s ON s.space_id=g.space_id AND s.group_id=g.id AND s.revision=g.revision
+ JOIN node_snapshots s ON s.space_id=g.space_id AND s.group_id=g.id AND s.revision=g.revision AND s.cancelled_at IS NULL
  WHERE m.space_id=? AND m.node_id=? AND g.retired=0`, a.Space, id)
 	if err != nil {
 		return nil, err
