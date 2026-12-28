@@ -23,14 +23,16 @@ export const settings: Record<string, Setting> = {
   agent_file: setting('ai', '适配器文件', 'AGENT_PATH', '已找到适配器文件，尚未验证协议兼容性。', '适配器文件缺失或不可用。'),
   model_catalog: setting('ai', 'AI 模型目录', 'AI_MODELS', '已加载模型目录，尚未验证凭据及模型响应。', '没有可用的模型目录，仍可使用离线模板。'),
   model_configuration: setting('ai', '模型目录格式', 'AI_MODELS', '目录格式有效。', '模型配置解析失败，请核对格式和条目。'),
-  ops_commands: setting('ops', '运维命令白名单', 'OPS_COMMANDS', '已加载允许的命令，数量包含内置命令。', '没有已登记命令。'),
-  ops_root: setting('ops', '运维文件根目录', 'OPS_ROOT', '已设置自定义根目录，未访问远程文件。', '使用默认根目录，未访问远程文件。', true),
-  ops_lifecycle: setting('ops', '主机重启与下线', 'OPS_LIFECYCLE', '宿主已允许，仍受目标权限和生产保护限制。', '宿主已关闭主机启停操作。', true),
+  ops_server_policies: { module: 'ops', name: '服务器独立策略', variables: '', optional: true,
+    yes: '按已保存独立运维策略的服务器计数。', no: '尚未单独设置服务器策略，使用默认配置。' },
+  ops_commands: setting('ops', '默认运维命令', 'OPS_COMMANDS', '已加载允许的命令，数量包含内置命令。', '没有已登记命令。'),
+  ops_root: setting('ops', '默认文件根目录', 'OPS_ROOT', '已设置自定义根目录，未访问远程文件。', '使用默认根目录，未访问远程文件。', true),
+  ops_lifecycle: setting('ops', '默认重启与下线策略', 'OPS_LIFECYCLE', '默认允许，仍受目标权限、服务器策略和生产保护限制。', '默认关闭。可逐台配置是否允许整机启停。', true),
   ops_host_policies: setting('ops', '运维部署保护', 'DEPLOY_HOSTS', '按已加载的部署策略检查生产保护。', '未加载部署主机策略。', true),
   extra_networks: setting('services', '服务监控内网放行网段', 'MONITOR_CIDRS', '已配置额外的允许网段，未验证具体目标。', '当前使用默认网络策略。访问内网服务前请核对允许网段。', true),
   gateways: setting('actions', '设备网关', 'GATEWAYS', '按不同地址和端口统计允许的网关。', '未登记主动下发网关。', true),
   gateway_mtls: setting('actions', '网关双向 TLS', 'GATEWAY_CA GATEWAY_CERT GATEWAY_KEY',
-    '已加载信任证书和匹配的客户端密钥对，客户端证书在有效期内。', '未加载完整证书配置，或客户端证书不在有效期内。', true),
+    '已启用网关的已登记证书均在有效期内。', '未启用网关，或存在证书缺失、过期的网关。', true),
 }
 
 export const hostTerms = (id: string) => id === 'platform' ?
@@ -41,11 +43,18 @@ export const hostTerms = (id: string) => id === 'platform' ?
 // module, search term or return address supplied by a caller.
 const linkedChecks = new Map([
   ['extra_networks', '进入服务监控设置内网放行范围'],
-  ['container_hosts', '在容器管理中选择项目和部署目标，检测并接入 Docker 主机'],
+  ['container_hosts', '进入服务器管理，选择一台服务器，检测并接入 Docker 引擎'],
   ['git_sources', '登记本空间允许使用的 Git 仓库来源'],
   ['build_hosts', '登记允许执行构建的隔离主机及策略'],
   ['deploy_hosts', '登记允许部署的目标主机及环境策略'],
-  ['model_catalog', '核对模型目录格式、条目和凭据引用'],
+  ['model_catalog', '进入 AI 助手 → 模型设置，登记模型、绑定凭据并测试连接'],
+  ['ops_commands', '进入服务器管理，选择服务器 → 运维设置，配置允许的命令和参数'],
+  ['ops_root', '进入服务器管理，选择服务器 → 运维设置，指定文件根目录'],
+  ['ops_lifecycle', '进入服务器管理，选择服务器 → 运维设置，核对重启与下线权限'],
+  ['ops_host_policies', '进入服务器管理，选择服务器，在交付用途中核对部署阶段和生产保护'],
+  ['ops_server_policies', '进入服务器管理，选择服务器 → 运维设置，查看或修改当前策略'],
+  ['gateways', '进入设备接入 → 设备网关，登记地址并验证连接'],
+  ['gateway_mtls', '进入设备接入 → 设备网关，核对信任证书和客户端证书并试连'],
   ['model_configuration', '核对模型清单格式并修正无效条目'],
   ['node_runtime', '核对 Node.js 环境及宿主进程的执行权限'],
   ['agent_file', '核对适配器文件及宿主进程的读取权限'],
@@ -84,13 +93,13 @@ export function deploymentChecklist(module: string, check: ModuleCheck) {
     '交付配置 · ' + setting.name,
     '当前空间 · ' + status(check) + '。' + (check.ready ? setting.yes : setting.no),
     check.code === 'git_sources' ? '进入项目管理 → 选择项目 → 仓库，添加 Git 仓库并保存。' :
-      '进入项目管理 → 选择项目 → 服务器，核验 SSH、关联项目并设置' + (check.code === 'build_hosts' ? '构建' : '部署') + '用途。',
-    '保存后直接生效。请回到交付页面核对项目和使用权限。',
+      '进入服务器管理，选择服务器，核验 SSH 后设置' + (check.code === 'build_hosts' ? '构建' : '部署') + '用途。',
+    '保存后直接生效。请回到项目管理，核对仓库、执行图及服务器使用权限。',
   ].join('\n')
-  if (module === 'services' || module === 'containers') return [
+  if (['services', 'containers', 'ops', 'actions'].includes(module) || check.code === 'model_catalog') return [
     '在线配置 · ' + setting.name,
     '当前空间与系统预设 · ' + status(check) + '。' + (check.ready ? setting.yes : setting.no),
-    linkedChecks.get(check.code) + '。保存后直接生效。',
+    linkedChecks.get(check.code) + '。保存后在此重新检查。',
   ].join('\n')
   const step = linkedChecks.get(check.code)
   return [
