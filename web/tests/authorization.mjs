@@ -193,6 +193,9 @@ try {
     await button(admin, '测试部署员').click()
     assert.ok(await check(admin, '仅看已授予').isChecked())
     await button(admin, '复制').click()
+    // The read-only and copy trees share this label. Wait for the new
+    // draft before comparing its initial filter to the previous view.
+    await text(admin, '复制自 测试部署员，保存后可单独编辑').waitFor()
     assert.ok(!await check(admin, '仅看已授予').isChecked())
     await name.fill('受限部署')
     await noOverflow(admin)
