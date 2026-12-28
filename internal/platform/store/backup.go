@@ -315,7 +315,11 @@ func Restore(ctx context.Context, src, dest string, key []byte, schemas []Schema
 }
 
 func Verify(ctx context.Context, src string, key []byte, schemas []Schema) error {
-	temp, err := os.MkdirTemp("", "matrestra-verify-")
+	return verifyIn(ctx, src, key, schemas, "")
+}
+
+func verifyIn(ctx context.Context, src string, key []byte, schemas []Schema, parent string) error {
+	temp, err := os.MkdirTemp(parent, "matrestra-verify-")
 	if err != nil {
 		return err
 	}

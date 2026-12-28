@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -136,7 +137,7 @@ func (b *InstanceBackups) List(ctx context.Context, key []byte) ([]BackupRecord,
 		}
 		rows = append(rows, *m.Online)
 	}
-	slices.SortFunc(rows, func(a, b BackupRecord) int { return int(b.Created - a.Created) })
+	slices.SortFunc(rows, func(a, b BackupRecord) int { return cmp.Compare(b.Created, a.Created) })
 	return rows, skipped, nil
 }
 
@@ -183,7 +184,7 @@ func (b *InstanceBackups) Create(ctx context.Context, id string, key []byte) (Ba
 		if err := b.capture(ctx, tmp, key, &row); err != nil {
 			return err
 		}
-		if err := Verify(ctx, tmp, key, b.Schemas); err != nil {
+		if err := verifyIn(ctx, tmp, key, b.Schemas, dir); err != nil {
 			return err
 		}
 		return ctx.Err()
@@ -247,16 +248,22 @@ func (b *InstanceBackups) capture(ctx context.Context, tmp string, key []byte, r
 			return err
 		}
 	}
+	sourceRoot, err := os.OpenRoot(b.DB.dir)
+	if err != nil {
+		return err
+	}
+	defer sourceRoot.Close()
 	add := func(directory, name string, validate func(*os.File) error) error {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		file, err := b.DB.OpenStored(directory, name)
+		relative := "files/" + directory + "/" + name
+		file, _, err := openSnapshotMember(sourceRoot, relative)
 		if err != nil {
 			return err
 		}
 		defer file.Close()
-		local := filepath.Join("files", directory, name)
+		local := filepath.FromSlash(relative)
 		if err := root.MkdirAll(filepath.Dir(local), 0700); err != nil {
 			return err
 		}
@@ -279,7 +286,7 @@ func (b *InstanceBackups) capture(ctx context.Context, tmp string, key []byte, r
 		if err := validate(f); err != nil {
 			return err
 		}
-		m.Digests[filepath.ToSlash(local)] = hex.EncodeToString(h.Sum(nil))
+		m.Digests[relative] = hex.EncodeToString(h.Sum(nil))
 		row.Bytes += size
 		return nil
 	}

@@ -173,6 +173,9 @@ func TestOnlineMissingOrUnverifiedFiles(t *testing.T) {
 	if _, err := b.Create(ctx, id, k); err == nil {
 		t.Fatal("missing member published")
 	}
+	if _, err := os.Lstat(filepath.Join(db.dir, "files")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("changed live file tree", err)
+	}
 	if err := db.PublishFile("example", "removed", func(f *os.File) error { return nil }); err != nil {
 		t.Fatal(err)
 	}
@@ -190,5 +193,32 @@ func TestOnlineMissingOrUnverifiedFiles(t *testing.T) {
 	b.WebDir = filepath.Join(db.dir, backupDirectory)
 	if _, err := b.Create(ctx, id, k); err == nil {
 		t.Fatal("published in web root")
+	}
+}
+
+func TestOnlineInstanceIsolation(t *testing.T) {
+	ctx, dir, k := t.Context(), t.TempDir(), key()
+	first := InstanceBackups{DB: database(t, filepath.Join(dir, "first"), k)}
+	other := InstanceBackups{DB: database(t, filepath.Join(dir, "other"), k)}
+	id := NewBackupID()
+	if _, err := first.Create(ctx, id, k); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(first.DB.dir, backupDirectory, id)
+	target, err := other.directory(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.CopyFS(filepath.Join(target, id), os.DirFS(src)); err != nil {
+		t.Fatal(err)
+	}
+	if records, skipped, err := other.List(ctx, k); err != nil || skipped != 1 || len(records) != 0 {
+		t.Fatal("trusted another instance", records, skipped, err)
+	}
+	if _, err := other.Export(ctx, id, k); err == nil {
+		t.Fatal("exported another instance")
+	}
+	if _, err := other.Verify(ctx, id, k); err == nil {
+		t.Fatal("verified another instance")
 	}
 }

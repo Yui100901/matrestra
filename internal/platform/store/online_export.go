@@ -31,7 +31,7 @@ func (b *InstanceBackups) verified(ctx context.Context, id string, key []byte) (
 		return "", manifest{}, err
 	}
 	path := filepath.Join(dir, id)
-	if err := Verify(ctx, path, key, b.Schemas); err != nil {
+	if err := verifyIn(ctx, path, key, b.Schemas, dir); err != nil {
 		return "", manifest{}, err
 	}
 	return path, m, ctx.Err()
@@ -132,41 +132,50 @@ func writeArchive(ctx context.Context, path string, t *tar.Writer, m manifest, k
 	return ctx.Err()
 }
 
-func archiveMember(ctx context.Context, t *tar.Writer, root *os.Root, name, expected string) (int64, error) {
+func openSnapshotMember(root *os.Root, name string) (*os.File, int64, error) {
 	local, err := filepath.Localize(name)
 	if err != nil {
-		return 0, ErrSnapshot
+		return nil, 0, ErrSnapshot
 	}
 	if name != DatabaseFile && name != configuration {
 		parts := strings.Split(name, "/")
 		if len(parts) != 3 || parts[0] != "files" {
-			return 0, ErrSnapshot
+			return nil, 0, ErrSnapshot
 		}
 		for _, p := range []string{"files", filepath.Dir(local)} {
 			if info, err := root.Lstat(p); err != nil || !info.IsDir() {
-				return 0, ErrSnapshot
+				return nil, 0, ErrSnapshot
 			}
 		}
 	}
 	info, err := root.Lstat(local)
 	if err != nil || !info.Mode().IsRegular() {
-		return 0, ErrSnapshot
+		return nil, 0, ErrSnapshot
 	}
 	f, err := root.Open(local)
+	if err != nil {
+		return nil, 0, err
+	}
+	actual, err := f.Stat()
+	if err != nil || !os.SameFile(info, actual) {
+		f.Close()
+		return nil, 0, ErrSnapshot
+	}
+	return f, info.Size(), nil
+}
+
+func archiveMember(ctx context.Context, t *tar.Writer, root *os.Root, name, expected string) (int64, error) {
+	f, size, err := openSnapshotMember(root, name)
 	if err != nil {
 		return 0, err
 	}
 	defer f.Close()
-	actual, err := f.Stat()
-	if err != nil || !os.SameFile(info, actual) {
-		return 0, ErrSnapshot
-	}
-	if err := t.WriteHeader(&tar.Header{Name: name, Mode: 0600, Size: info.Size()}); err != nil {
+	if err := t.WriteHeader(&tar.Header{Name: name, Mode: 0600, Size: size}); err != nil {
 		return 0, err
 	}
 	h := sha256.New()
 	n, err := io.Copy(io.MultiWriter(t, h), contextFile{ctx, f})
-	if err != nil || n != info.Size() || hex.EncodeToString(h.Sum(nil)) != expected {
+	if err != nil || n != size || hex.EncodeToString(h.Sum(nil)) != expected {
 		return 0, ErrSnapshot
 	}
 	return n, nil
