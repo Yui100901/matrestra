@@ -1,6 +1,7 @@
 package api
 
 type SSHInspectionTarget struct {
+	WindowID    string       `json:"windowId,omitempty"`
 	Services    []ServiceRef `json:"services,omitempty"`
 	Target      SSHRef       `json:"target"`
 	Revision    int64        `json:"revision"`
@@ -9,6 +10,9 @@ type SSHInspectionTarget struct {
 }
 
 type SSHInspectionRequest struct {
+	GroupID         string                `json:"groupId,omitempty"`
+	GroupRevision   int64                 `json:"groupRevision,omitempty"`
+	AllowOverlap    bool                  `json:"allowOverlap,omitempty"`
 	Fields          []string              `json:"fields,omitempty"`
 	ReferenceID     string                `json:"referenceId,omitempty"`
 	IntervalMinutes int                   `json:"intervalMinutes,omitempty"`
@@ -30,6 +34,13 @@ type SSHMaintenanceImpact struct {
 	Items      []SSHMaintenanceMatch `json:"items"`
 	OpsChecked bool                  `json:"opsChecked,omitempty"`
 	Tasks      []SSHMaintenanceTask  `json:"tasks,omitempty"`
+}
+
+type SSHMaintenanceEntry struct {
+	Target    SSHRef           `json:"target"`
+	Revision  int64            `json:"revision"`
+	CanManage bool             `json:"canManage"`
+	Windows   []SSHMaintenance `json:"windows"`
 }
 
 type SSHMaintenanceWork struct {

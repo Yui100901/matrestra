@@ -68,7 +68,7 @@ func (s *Service) scheduleInspection(ctx context.Context, tx *sql.Tx, task attem
 	if err != nil {
 		return false, err
 	}
-	muted := maintenanceActive(v.Maintenance, at)
+	muted := maintenanceInEffect(v, at)
 	cadence := inspectionCadence(v.IntervalHours, v.IntervalMinutes)
 	if task.job == nil || cadence == 0 || v.NextAt > at {
 		return muted, nil
@@ -90,7 +90,7 @@ func scheduledReport(v *api.SSHInspections, at, cadence int64) string {
 }
 
 func validateInspection(in api.SSHInspectionRequest, now int64) bool {
-	if len(in.Targets) == 0 || len(in.Targets) > 32 || !baselineFields(in) {
+	if len(in.Targets) == 0 || len(in.Targets) > 32 || !baselineFields(in) || in.AllowOverlap && in.Action != "maintenance" {
 		return false
 	}
 	switch in.Action {
@@ -100,7 +100,7 @@ func validateInspection(in api.SSHInspectionRequest, now int64) bool {
 			return false
 		}
 	case "maintenance":
-		if in.StartsAt <= 0 || in.StartsAt >= in.EndsAt || in.EndsAt <= now || in.Reason == "" || utf8.RuneCountInString(in.Reason) > 160 || strings.IndexFunc(in.Reason, unicode.IsControl) != -1 {
+		if in.StartsAt <= 0 || in.StartsAt >= in.EndsAt || in.EndsAt <= now || in.EndsAt > 253402300799999 || in.Reason == "" || utf8.RuneCountInString(in.Reason) > 160 || strings.IndexFunc(in.Reason, unicode.IsControl) != -1 {
 			return false
 		}
 	default:
@@ -108,7 +108,7 @@ func validateInspection(in api.SSHInspectionRequest, now int64) bool {
 	}
 	seen := map[string]bool{}
 	for _, t := range in.Targets {
-		if len(t.Services) > 128 || len(t.Services) > 0 && in.Action != "maintenance" {
+		if len(t.Services) > 128 || len(t.Services) > 0 && in.Action != "maintenance" || t.WindowID != "" && in.Action != "end" {
 			return false
 		}
 		if t.Target.NodeID == "" || seen[t.Target.NodeID] || in.Action == "baseline" && t.SnapshotID == "" || in.Action == "record" && t.AttemptedAt == 0 {
@@ -128,6 +128,9 @@ func (s *Service) Inspection(ctx context.Context, in api.SSHInspectionRequest) (
 		now := s.Bus.Now().UnixMilli()
 		if !validateInspection(in, now) {
 			return access.ErrInvalid
+		}
+		if err := s.maintenanceGroup(ctx, tx, a, in); err != nil {
+			return err
 		}
 		var reference *api.SSHInspectionSnapshot
 		if in.ReferenceID != "" {
@@ -158,6 +161,7 @@ func (s *Service) Inspection(ctx context.Context, in api.SSHInspectionRequest) (
 			if v.Revision != t.Revision {
 				return access.ErrConflict
 			}
+			var window *api.SSHMaintenance
 			switch in.Action {
 			case "record":
 				d := api.SSHDetail{Binding: b}
@@ -197,19 +201,11 @@ func (s *Service) Inspection(ctx context.Context, in api.SSHInspectionRequest) (
 					return access.ErrConflict
 				}
 				v.Baseline = nil
-			case "maintenance":
-				if m := v.Maintenance; m != nil && m.EndedAt == 0 && m.EndsAt > now {
-					return access.ErrConflict
+			case "maintenance", "end":
+				window, err = changeWindow(&v, in, t, id, now)
+				if err != nil {
+					return err
 				}
-				if v.Maintenance != nil {
-					v.Windows = append([]api.SSHMaintenance{*v.Maintenance}, v.Windows[:min(len(v.Windows), inspectionLimit-1)]...)
-				}
-				v.Maintenance = &api.SSHMaintenance{ID: id, StartsAt: in.StartsAt, EndsAt: in.EndsAt, Reason: in.Reason, ServiceCount: len(t.Services)}
-			case "end":
-				if m := v.Maintenance; m == nil || m.EndedAt != 0 || m.EndsAt <= now {
-					return access.ErrConflict
-				}
-				v.Maintenance.EndedAt = now
 			case "schedule":
 				v.ScheduleID = ""
 				v.IntervalHours = in.IntervalHours
@@ -230,8 +226,8 @@ func (s *Service) Inspection(ctx context.Context, in api.SSHInspectionRequest) (
 			if err := saveInspections(ctx, tx, a.Space, node, v); err != nil {
 				return err
 			}
-			if in.Action == "maintenance" || in.Action == "end" {
-				if err := s.updateSilence(ctx, tx, a, t, *v.Maintenance); err != nil {
+			if window != nil {
+				if err := s.updateSilence(ctx, tx, a, t, *window); err != nil {
 					return err
 				}
 			}

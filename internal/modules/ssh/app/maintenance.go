@@ -22,6 +22,9 @@ func (s *Service) MaintenanceImpact(ctx context.Context, in api.SSHInspectionReq
 		if (in.StartsAt != 0 || in.EndsAt != 0) && (in.StartsAt <= 0 || in.StartsAt >= in.EndsAt || in.EndsAt > 253402300799999) {
 			return access.ErrInvalid
 		}
+		if err := s.maintenanceGroup(ctx, tx, a, in); err != nil {
+			return err
+		}
 		selected := map[string]api.SSHRef{}
 		bindings := map[string]api.SSHBinding{}
 		for _, target := range in.Targets {
@@ -153,7 +156,14 @@ type maintenanceLinks struct {
 }
 
 func (s *Service) updateSilence(ctx context.Context, tx *sql.Tx, a access.Subject, t api.SSHInspectionTarget, m api.SSHMaintenance) error {
-	data := []byte{}
+	links, err := readSilence(ctx, tx, a.Space, t.Target.NodeID)
+	if err != nil {
+		return err
+	}
+	now := s.Bus.Now().UnixMilli()
+	links = slices.DeleteFunc(links, func(v maintenanceLinks) bool {
+		return v.Window.ID == m.ID || v.Window.EndedAt != 0 || v.Window.EndsAt <= now || v.Binding != t.Target
+	})
 	if len(t.Services) > 0 {
 		if s.MaintenanceTarget == nil {
 			return access.ErrDenied
@@ -169,14 +179,32 @@ func (s *Service) updateSilence(ctx context.Context, tx *sql.Tx, a access.Subjec
 				return err
 			}
 		}
-		var err error
-		data, err = json.Marshal(maintenanceLinks{a, t.Target, m, t.Services})
+		links = append(links, maintenanceLinks{a, t.Target, m, t.Services})
+	}
+	data := []byte{}
+	if len(links) != 0 {
+		data, err = json.Marshal(links)
 		if err != nil {
 			return err
 		}
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE ssh_inspections SET silence=? WHERE space_id=? AND node_id=?`, data, a.Space, t.Target.NodeID)
+	_, err = tx.ExecContext(ctx, `UPDATE ssh_inspections SET silence=? WHERE space_id=? AND node_id=?`, data, a.Space, t.Target.NodeID)
 	return err
+}
+
+func readSilence(ctx context.Context, tx *sql.Tx, space, node string) ([]maintenanceLinks, error) {
+	var raw []byte
+	if err := tx.QueryRowContext(ctx, `SELECT silence FROM ssh_inspections WHERE space_id=? AND node_id=?`, space, node).Scan(&raw); err != nil || len(raw) == 0 {
+		return nil, err
+	}
+	var links []maintenanceLinks
+	if raw[0] == '{' {
+		// Previously one active silence was stored as a single object.
+		links = make([]maintenanceLinks, 1)
+		return links, json.Unmarshal(raw, &links[0])
+	}
+	err := json.Unmarshal(raw, &links)
+	return links, err
 }
 
 // ServiceMuted is invoked inside the service observation transaction. A
@@ -185,12 +213,17 @@ func (s *Service) ServiceMuted(ctx context.Context, tx *sql.Tx, space string, re
 	if addr.Source != "ssh" || addr.ID != ref.AddressID || s.Bus.Require(ctx, tx, "ssh") != nil {
 		return false
 	}
-	var raw []byte
-	if err := tx.QueryRowContext(ctx, `SELECT silence FROM ssh_inspections WHERE space_id=? AND node_id=?`, space, addr.Target).Scan(&raw); err != nil || len(raw) == 0 {
+	links, err := readSilence(ctx, tx, space, addr.Target)
+	if err != nil {
 		return false
 	}
-	var v maintenanceLinks
-	if json.Unmarshal(raw, &v) != nil || !maintenanceActive(&v.Window, now) || v.Actor.Space != space || v.Binding.NodeID != addr.Target || v.Binding.Revision != addr.SourceRevision || !slices.Contains(v.Addresses, ref) {
+	return slices.ContainsFunc(links, func(v maintenanceLinks) bool {
+		return s.linkMuted(ctx, tx, space, ref, addr, now, v)
+	})
+}
+
+func (s *Service) linkMuted(ctx context.Context, tx *sql.Tx, space string, ref api.ServiceRef, addr api.ServiceAddress, now int64, v maintenanceLinks) bool {
+	if !maintenanceActive(&v.Window, now) || v.Actor.Space != space || v.Binding.NodeID != addr.Target || v.Binding.Revision != addr.SourceRevision || !slices.Contains(v.Addresses, ref) {
 		return false
 	}
 	if s.MaintenanceTarget == nil || s.MaintenanceTarget(ctx, tx, v.Actor, v.Binding, ref) != nil {

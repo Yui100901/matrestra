@@ -9,6 +9,7 @@ import { Panel } from '../../ui'
 import { bytes } from './ServerInfo'
 import Inspections from './Inspections'
 import GroupInspections from './GroupInspections'
+import MaintenanceWindows from './MaintenanceWindows'
 import IncidentSnapshots from './IncidentSnapshots'
 import DirectoryOwnership, { CapacityChange, type Sources } from './DirectoryOwnership'
 import s from '../../patterns/Fields.module.css'
@@ -247,7 +248,15 @@ function Detail({ client, server, data, refresh, sources }: { sources: Sources; 
   </>
 }
 
-export default function ServerMonitoring({ client, servers, initial, groups = [], ...sources }: Props) {
+export default function ServerMonitoring(props: Props) {
+  const { params } = useNavigation()
+  if (params.get('view') === 'maintenance' && !params.has('server')) {
+    return <MaintenanceWindows client={props.client} servers={props.servers} groups={props.groups ?? []} />
+  }
+  return <Metrics {...props} />
+}
+
+function Metrics({ client, servers, initial, groups = [], ...sources }: Props) {
   const { params, replaceQuery } = useNavigation()
   const compare = params.get('view') === 'compare'
   const group = compare && !initial.length ? groups.find(v => v.id === params.get('group')) : undefined

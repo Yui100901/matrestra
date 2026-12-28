@@ -125,6 +125,30 @@ func TestSSHGroupBaseline(t *testing.T) {
 	if len(v.Reports) != 3 || !v.Reports[0].Scheduled || v.Reports[0].Version != 2 || v.Reports[0].Items[0].Sample == nil {
 		t.Fatal("missing scheduled inspection", v)
 	}
+	request := api.SSHInspectionRequest{Action: "maintenance", GroupID: g.ID, GroupRevision: g.Revision,
+		Reason: "group-window", StartsAt: a.now.UnixMilli(), EndsAt: a.now.Add(time.Hour).UnixMilli()}
+	available, err := a.svc.MaintenanceWindows(a.actor)
+	if err != nil || len(available) != 2 {
+		t.Fatal("whole group", err)
+	}
+	for _, row := range available {
+		request.Targets = append(request.Targets, api.SSHInspectionTarget{Target: row.Target, Revision: row.Revision})
+	}
+	incomplete := request
+	incomplete.Targets = incomplete.Targets[:1]
+	if _, err := a.svc.Inspection(a.actor, incomplete); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("partial group maintenance", err)
+	}
+	if _, err := a.svc.MaintenanceImpact(a.actor, request); err != nil {
+		t.Fatal("group maintenance preview", err)
+	}
+	if _, err := a.svc.Inspection(a.actor, request); err != nil {
+		t.Fatal("group maintenance", err)
+	}
+	visible, err := a.svc.MaintenanceWindows(limited)
+	if err != nil || len(visible) != 1 || len(visible[0].Windows) != 1 || visible[0].Target != a.binding.SSHRef {
+		t.Fatal("restricted group window", visible, err)
+	}
 	b.changeSecret(t, api.VaultChange{Action: "rotate"}, password)
 	call(reader, view, access.ErrConflict)
 	b.attach(t)
@@ -138,6 +162,9 @@ func TestSSHGroupBaseline(t *testing.T) {
 	call(a.actor, confirm, access.ErrConflict)
 	g.Members = g.Members[:1]
 	g = saveGroup(t, registry, a.actor, g)
+	if _, err := a.svc.MaintenanceImpact(a.actor, request); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("changed maintenance scope", err)
+	}
 	call(a.actor, view, access.ErrConflict)
 	view.GroupRevision = g.Revision
 	if v = call(a.actor, view, nil); !v.Stale || len(v.Baselines) != 0 || len(v.Reports) != 0 {

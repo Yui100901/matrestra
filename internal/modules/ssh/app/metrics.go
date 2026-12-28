@@ -141,7 +141,7 @@ func (s *Service) Metrics(ctx context.Context, in api.NodeRef) (api.SSHMetrics, 
 		if out.Settings.Enabled && out.Sample != nil {
 			now := s.Bus.Now().UnixMilli()
 			state := policy.Mounts
-			if out.Collection == nil || out.Collection.ExpiresAt <= now || maintenanceActive(out.Inspections.Maintenance, now) ||
+			if out.Collection == nil || out.Collection.ExpiresAt <= now || maintenanceInEffect(out.Inspections, now) ||
 				out.Collection.Status != "ready" && out.Collection.Status != "partial" {
 				state = mountWindow{}
 			}
