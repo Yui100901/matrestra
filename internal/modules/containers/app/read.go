@@ -55,9 +55,15 @@ func (s *Service) List(ctx context.Context, in api.ContainerQuery) (api.Containe
 }
 
 func (s *Service) records(ctx context.Context, tx *sql.Tx, a access.Subject, in api.ContainerQuery, target string, out *api.ContainerPage) error {
+	// A transfer is personal, except when a project reconciler needs to
+	// resolve an uncertain remote receipt. Exclude other users' receipts
+	// before pagination so they also cannot affect the visible counts.
+	manage := in.ProjectID != "" && s.reconcile(ctx, tx, api.ContainerHost{ContainerTarget: api.ContainerTarget{ProjectID: in.ProjectID}}) == nil
+	images := in.ProjectID != "" && s.Demand(ctx, tx, "containers.image", projects.Scope(in.ProjectID)) == nil
 	rows, err := tx.QueryContext(ctx, `SELECT snapshot FROM containers_operations
  WHERE space_id=? AND project_id=? AND (?='' OR json_extract(CAST(snapshot AS TEXT),'$.host.targetId')=?) AND (state!='preview' OR applicant=?) AND (?='' OR id=?)
- ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ?`, a.Space, in.ProjectID, target, target, a.Member, in.ID, in.ID, in.Offset)
+ AND (json_type(CAST(snapshot AS TEXT),'$.transfer') IS NULL OR (? AND applicant=?) OR (? AND state IN ('review','running','queued')))
+ ORDER BY created_at DESC,id DESC LIMIT 51 OFFSET ?`, a.Space, in.ProjectID, target, target, a.Member, in.ID, in.ID, images, a.Member, manage, in.Offset)
 	if err != nil {
 		return err
 	}

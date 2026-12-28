@@ -51,16 +51,23 @@ func (c *Client) Tags(ctx context.Context, secret []byte, after string) ([]strin
 // Platform inspects the verified manifest and its small pinned config only.
 // Browsing a project's registry never fetches layers or accesses a Docker daemon.
 func (c *Client) Platform(ctx context.Context, secret []byte, digest string) (string, error) {
+	pin, err := c.Describe(ctx, secret, digest)
+	return pin.Platform, err
+}
+
+// Describe binds both the immutable registry manifest and the daemon's
+// config digest before trusting a platform or simulating a tag replacement.
+func (c *Client) Describe(ctx context.Context, secret []byte, digest string) (domain.Pin, error) {
 	if !domain.Digest(digest) {
-		return "", ErrRegistry
+		return domain.Pin{}, ErrRegistry
 	}
 	h, raw, err := c.request(ctx, secret, http.MethodGet, c.prefix+"manifests/"+digest, "", nil, http.StatusOK, domain.MaxMeta)
 	if err != nil || h.Get("Docker-Content-Digest") != digest {
-		return "", ErrRegistry
+		return domain.Pin{}, ErrRegistry
 	}
 	manifest, err := domain.ParseManifest(raw, digest)
 	if err != nil {
-		return "", ErrRegistry
+		return domain.Pin{}, ErrRegistry
 	}
 	_, config, err := c.request(ctx, secret, http.MethodGet, c.prefix+"blobs/"+manifest.Config.Digest, "", nil, http.StatusOK, manifest.Config.Size)
 	var meta struct {
@@ -69,11 +76,11 @@ func (c *Client) Platform(ctx context.Context, secret []byte, digest string) (st
 		Variant string `json:"variant"`
 	}
 	if err != nil || !manifest.Config.Matches(config) || json.Unmarshal(config, &meta) != nil {
-		return "", ErrRegistry
+		return domain.Pin{}, ErrRegistry
 	}
 	platform := meta.OS + "/" + meta.Arch
 	if !domain.Platform(platform) || meta.Variant != "" && !(platform == "linux/arm64" && meta.Variant == "v8") {
-		return "", ErrRegistry
+		return domain.Pin{}, ErrRegistry
 	}
-	return platform, nil
+	return domain.Pin{ID: manifest.Config.Digest, Manifest: digest, Platform: platform}, nil
 }

@@ -124,6 +124,17 @@ export interface ContainerHost {
   registry: string;
   registryVersion: number;
 }
+export interface ImageTransferReceipt {
+  source: ContainerTarget;
+  sourceRepository: string;
+  targetRepository: string;
+  targetTag: string;
+  platform: string;
+  previous: string;
+  replace: boolean;
+  attempt: number;
+  retryOf?: string;
+}
 export interface ContainerRecreation {
   original: string;
   previousImage: string;
@@ -152,6 +163,7 @@ export interface ContainerOperation {
   projectId: string;
   id: string;
   revision: number;
+  transfer?: ImageTransferReceipt | null;
   batchId?: string;
   recreation?: ContainerRecreation | null;
   artifactId?: string;
@@ -303,6 +315,26 @@ export interface ContainerPreview {
   name: string;
   reason: string;
 }
+export interface ImageTransferPlan {
+  requestId: string;
+  source: ContainerTarget;
+  sourcePolicy: number;
+  target: ContainerTarget;
+  targetPolicy: number;
+  tag: string;
+  targetTag: string;
+  toRegistry: boolean;
+  replace: boolean;
+}
+export interface ContainerRef {
+  projectId: string;
+  id: string;
+  revision: number;
+}
+export interface ImageTransferHistory {
+  items: Array<ContainerOperation>;
+  more: boolean;
+}
 export interface ContainerImpact {
   requiresProof: boolean;
   user?: string;
@@ -361,11 +393,6 @@ export interface RegistryTagQuery {
 export interface ImageArchiveInput {
   target: ContainerTarget;
   file: Blob;
-}
-export interface ContainerRef {
-  projectId: string;
-  id: string;
-  revision: number;
 }
 export interface RegistryPin {
   digest: string;
@@ -5531,6 +5558,9 @@ export interface Requests {
   containerInventory: ContainerTarget;
   containerReport: ContainerTarget;
   containerPreview: ContainerPreview;
+  imageTransferPreview: ImageTransferPlan;
+  imageTransferRetry: ContainerRef;
+  imageTransferHistory: ContainerQuery;
   containerDecisionPreview: ContainerDecision;
   containerReview: ContainerReview;
   containerApply: ContainerApply;
@@ -5942,6 +5972,9 @@ export interface Responses {
   containerInventory: ContainerInventory;
   containerReport: ContainerInventory;
   containerPreview: ContainerOperation;
+  imageTransferPreview: ContainerOperation;
+  imageTransferRetry: ContainerOperation;
+  imageTransferHistory: ImageTransferHistory;
   containerDecisionPreview: ContainerImpact;
   containerReview: Ticket;
   containerApply: ContainerOperation;
@@ -6353,6 +6386,9 @@ export const endpoints = {
   containerInventory: { method: "POST", path: "/api/v1/containers/inventory" }, // ContainerInventory
   containerReport: { method: "POST", path: "/api/v1/containers/report" }, // ContainerInventory
   containerPreview: { method: "POST", path: "/api/v1/containers/preview" }, // ContainerOperation
+  imageTransferPreview: { method: "POST", path: "/api/v1/containers/image-transfers/preview" }, // ContainerOperation
+  imageTransferRetry: { method: "POST", path: "/api/v1/containers/image-transfers/retry" }, // ContainerOperation
+  imageTransferHistory: { method: "POST", path: "/api/v1/containers/image-transfers" }, // ImageTransferHistory
   containerDecisionPreview: { method: "POST", path: "/api/v1/containers/decision-preview" }, // ContainerImpact
   containerReview: { method: "POST", path: "/api/v1/containers/review" }, // Ticket
   containerApply: { method: "POST", path: "/api/v1/containers/apply" }, // ContainerOperation
