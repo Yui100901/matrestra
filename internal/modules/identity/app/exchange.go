@@ -107,6 +107,14 @@ func (s *Service) exchange(ctx context.Context, packet []byte, effect Effect, li
 		if req.KeyVersion != r.KeyVersion || (kind == "enroll") != (req.Operation == "enroll") {
 			return nil
 		}
+		state, _, err := s.Bus.SpaceState(ctx, tx, r.space)
+		if err != nil {
+			return err
+		}
+		if state != work.SpaceActive && (state != work.SpaceDraining || !drainReceipt(req)) {
+			out.Code = device.Unavailable
+			return nil
+		}
 		out = device.Reply(now, req, device.Denied)
 		// Expired signed packets fail the freshness check before this lookup.
 		// Keep receipts an additional day and trim in bounded batches.
@@ -130,7 +138,7 @@ func (s *Service) exchange(ctx context.Context, packet []byte, effect Effect, li
 		if _, err := tx.ExecContext(ctx, "SAVEPOINT device_effect"); err != nil {
 			return err
 		}
-		op := operation{link: link, s: s, ctx: ctx, tx: tx, r: r, now: now.UnixMilli(), req: req}
+		op := operation{link: link, s: s, ctx: ctx, tx: tx, r: r, now: now.UnixMilli(), req: req, draining: state == work.SpaceDraining}
 		code, err := op.run(kid, effect)
 		if err != nil {
 			return err
@@ -179,4 +187,15 @@ func (s *Service) exchange(ctx context.Context, packet []byte, effect Effect, li
 	}
 	s.notify(notify)
 	return out, nil
+}
+
+// The receiving module additionally verifies the original intent, node,
+// device key, session generation and exact attempt before writing a receipt.
+func drainReceipt(req device.Request) bool {
+	if req.Operation == "disconnect" {
+		return true
+	}
+	var q device.ActionRequest
+	return req.Operation == "action" && device.Decode(req.Body, &q) == nil && q.Valid() &&
+		(q.Mode == "received" || q.Mode == "result" || q.Mode == "query")
 }

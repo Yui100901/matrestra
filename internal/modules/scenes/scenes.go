@@ -16,4 +16,4 @@ var page []byte
 //go:embed migrations/*.sql
 var files embed.FS
 
-var Bundle = module.Bundle{Manifest: manifest, Page: page, Migrations: files, Objects: &module.ObjectProvider{ScopeOnly: true, Read: "scenes.read", List: app.Targets}}
+var Bundle = module.Bundle{Space: &spaceHooks, Manifest: manifest, Page: page, Migrations: files, Objects: &module.ObjectProvider{ScopeOnly: true, Read: "scenes.read", List: app.Targets}}

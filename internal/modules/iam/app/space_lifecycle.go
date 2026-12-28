@@ -8,14 +8,23 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/module"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
+
+// RegisterSpaceHooks connects live process state during host startup, before
+// the listener or workers start. Static schema hooks come from each Bundle.
+func (s *Service) RegisterSpaceHooks(h module.SpaceHooks) {
+	s.spaceHooks = append(s.spaceHooks, h)
+}
 
 // These operations settle a durable intent, with the owning module still
 // responsible for verifying the original space, identity and operation.
 func spaceSettlement(action string) bool {
 	switch action {
-	case "actions.reconcile", "ai.control.reconcile", "logs.close", "services.result", "ssh.collect_result", "ssh.probe_result", "ssh.incident_result", "ssh.directory_result", "containers.observed", "ssh.observed":
+	case "actions.get", "actions.history", "actions.reconcile", "batches.get", "ai.control.reconcile", "logs.close",
+		"services.result", "ssh.collect_result", "ssh.probe_result", "ssh.incident_result", "ssh.directory_result",
+		"containers.observed", "ssh.observed":
 		return true
 	}
 	return false

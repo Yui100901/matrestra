@@ -231,7 +231,10 @@ func (s *Service) Effect(ctx context.Context, tx *sql.Tx, d identity.Subject, re
 	var reply device.ActionReply
 	var err error
 	if q.Mode == "pull" {
-		if err = s.Bus.Require(ctx, tx, "actions"); err == nil {
+		if err = s.Bus.RequireSpace(ctx, tx, d.Space); err == nil {
+			err = s.Bus.Require(ctx, tx, "actions")
+		}
+		if err == nil {
 			reply.Command, err = s.pull(ctx, tx, d)
 		}
 	} else {
