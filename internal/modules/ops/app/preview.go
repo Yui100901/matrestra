@@ -380,7 +380,7 @@ func (s *Service) Preview(ctx context.Context, ch api.OpsChange) (api.OpsPreview
 					if err != nil || v.Status != "success" {
 						return access.ErrConflict
 					}
-					if d := f.Change.Definition; d.RestoreRun != "" && (v.Before != d.Baseline || !v.Changed) {
+					if d := f.Change.Definition; d.Kind == "write" && !writeReceipt(d, f.Targets[i], v, true) {
 						return access.ErrConflict
 					}
 					checks[i] = v

@@ -84,7 +84,13 @@ func files(req wire.Request, result *api.OpsResult) error {
 		}
 		return nil
 	}
-	next := digest([]byte(req.Content))
+	// A comparison may already pin each target to a distinct observed
+	// version. Reject drift even during preflight, before issuing approval.
+	if (!req.Check || req.Expected != "") && req.Expected != before || req.Baseline != "" && req.Baseline != before {
+		result.Status, result.Exit = "blocked", -1
+		return nil
+	}
+	next := req.ContentDigest
 	if req.RestoreRun != "" {
 		if req.Content != "" || req.BackupRun != "" || !constraints.ID.MatchString(req.RestoreRun) || req.RestoreDigest == "" || before == "missing" || req.Baseline != before {
 			result.Status, result.Exit = "blocked", -1
@@ -104,10 +110,6 @@ func files(req wire.Request, result *api.OpsResult) error {
 	result.Changed = before != next
 	if req.Check {
 		return unix.Faccessat(dir.FD(), ".", unix.W_OK, 0)
-	}
-	if req.Expected != before || req.Baseline != "" && req.Baseline != before {
-		result.Status, result.Exit = "blocked", -1
-		return nil
 	}
 	if !result.Changed {
 		return nil

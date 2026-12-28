@@ -8,12 +8,13 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	op "github.com/Yui100901/matrestra/internal/modules/ops/app"
+	"github.com/Yui100901/matrestra/internal/modules/ops/domain/constraints"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
 func TestOpsRestoreBindsWriteReceiptThroughApply(t *testing.T) {
 	r := operations(t)
-	before, after := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	before, after := strings.Repeat("a", 64), constraints.FileDigest("updated")
 	revision := before
 	var backup string
 	r.svc.Invoke = func(ctx context.Context, c op.Call, guard op.Guard) (api.OpsResult, error) {

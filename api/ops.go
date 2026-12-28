@@ -17,6 +17,7 @@ type OpsDefinition struct {
 	Preset     string   `json:"preset,omitempty"`
 	Path       string   `json:"path"`
 	Content    string   `json:"content"`
+	Validation string   `json:"validation,omitempty"`
 	Baseline   string   `json:"baseline"`
 	Cron       string   `json:"cron"`
 	Zone       string   `json:"zone"`

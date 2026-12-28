@@ -122,6 +122,9 @@ func (s *Service) perform(ctx context.Context, j work.Job, r run, i int) (api.Op
 		}
 	case err != nil || call.Err() != nil:
 		result.Status = "unknown"
+	case out.Status == "success" && r.Frozen.Change.Definition.Kind == "write" && !writeReceipt(r.Frozen.Change.Definition, r.Frozen.Targets[i], out, false):
+		// A mismatched acknowledgement cannot prove whether the file changed.
+		result.Status = "unknown"
 	case out.Status == "blocked":
 		result.Status = "blocked"
 	case out.Status == "success" && out.Exit == 0 || out.Status == "failed" && out.Exit != 0 || out.Status == "timeout" && out.Exit == -1:
@@ -130,7 +133,7 @@ func (s *Service) perform(ctx context.Context, j work.Job, r run, i int) (api.Op
 			result.After, result.Changed = out.After, out.Changed
 			result.Backup = kind == "write" && out.Status == "success" && out.Backup && out.Changed && r.Frozen.Change.Definition.RestoreRun == ""
 		}
-		result.Retryable = out.Status == "failed" && out.Exit == 75 && out.Retryable
+		result.Retryable = r.Frozen.Change.Definition.Kind == "command" && out.Status == "failed" && out.Exit == 75 && out.Retryable
 		result.Output = domain.SafeOutput(out.Output)
 		result.Stderr = domain.SafeOutput(out.Stderr)
 		if out.DurationMs > 0 && out.DurationMs <= 12000 {

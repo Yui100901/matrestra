@@ -2270,6 +2270,7 @@ export interface OpsDefinition {
   preset?: string;
   path: string;
   content: string;
+  validation?: string;
   baseline: string;
   cron: string;
   zone: string;

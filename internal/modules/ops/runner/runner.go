@@ -68,8 +68,14 @@ func (c Config) Invoke(client remote.Session, call app.Call) (api.OpsResult, err
 				return api.OpsResult{}, remote.ErrRemote
 			}
 			request.RestoreRun, request.RestoreDigest = d.RestoreRun, call.RestoreDigest
-		} else if d.Kind == "write" && !call.Check {
-			request.BackupRun = call.RunID
+		} else if d.Kind == "write" {
+			if !constraints.ValidFile(d.Content, d.Validation) {
+				return api.OpsResult{}, remote.ErrRemote
+			}
+			request.Validation, request.ContentDigest = d.Validation, constraints.FileDigest(d.Content)
+			if !call.Check {
+				request.BackupRun = call.RunID
+			}
 		}
 		if !constraints.Relative(d.Path) {
 			return api.OpsResult{}, remote.ErrRemote
