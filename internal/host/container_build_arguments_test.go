@@ -96,6 +96,30 @@ func TestGraphImageBuildArguments(t *testing.T) {
 	if err != nil || bytes.Contains(data, []byte("canary-release")) || bytes.Contains(data, []byte("latest-release")) {
 		t.Fatal("leaked build argument")
 	}
+	// A restore must retain the same immutable setting reference even though
+	// the selected project variable has advanced since publication.
+	draft.Nodes[1].BuildArgs = nil
+	if _, err = h.graphs.Save(h.actor, api.SaveGraph{ID: saved.ID, Name: saved.Name, Revision: saved.Revision, Draft: draft}); err != nil {
+		t.Fatal("edit arguments", err)
+	}
+	restore := api.RestoreGraph{GraphRef: input.GraphRef, Latest: pub.Version, Revision: saved.Revision + 1, ProjectID: project, Digest: preview.Plan.Digest}
+	restored, err := h.graphs.Restore(h.actor, restore)
+	if err != nil || restored.Latest != pub.Version || restored.Revision != restore.Revision+1 {
+		t.Fatal("restore historical ARG bindings", err)
+	}
+	current, err := h.graphs.Detail(h.actor, api.GraphRef{ID: saved.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, n := range current.Draft.Nodes {
+		if n.ID == node.ID {
+			found = len(n.BuildArgs) == 1 && n.BuildArgs[0] == arg
+		}
+	}
+	if !found {
+		t.Fatal("historical argument was lost or replaced with the new setting version")
+	}
 	if err = h.s.Withdraw(h.admin, withdraw(grant)); err != nil {
 		t.Fatal(err)
 	}
