@@ -576,6 +576,10 @@
 | internal/modules/scenes/app/change.go#Apply | ConsumeImpact | #369 复查实例修订、目标与授权 |
 | internal/modules/engine/app/rules.go#RuleReview | Acknowledge | #369 停用、替换、API 及纯计算启用 |
 | internal/modules/engine/app/rules.go#RuleApply | ConsumeImpact | #369 绑定图版本、修订、来源与下游投递 |
+| internal/modules/engine/app/retry.go#RetryReview | Acknowledge | #369 核对手动发布批次、原失败部署、目标与产物 |
+| internal/modules/engine/app/retry.go#RetryDeploy | ConsumeImpact | #369 限定同一失败尝试只产生一次单机补发 |
+| web/src/features/engine/RetryDeployment.tsx | Sensitive | #369 展示原机器、版本、提交和服务切换影响 |
+| web/src/features/engine/RetryDeployment.tsx | graphRetryReview | #369 仅在确认时签发单机补发凭证 |
 | web/src/features/batches/Composer.tsx | batchReview | #369 确认普通目标与排除项 |
 | web/src/features/scenes/Editor.tsx | sceneReview | #369 确认受影响实例和操作 |
 | web/src/features/engine/Rules.tsx | graphRuleReview | #369 依据只读预检确认启停及修订变化 |

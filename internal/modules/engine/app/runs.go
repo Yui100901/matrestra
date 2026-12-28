@@ -63,7 +63,14 @@ func (s *Service) Start(ctx context.Context, in api.StartGraph) (api.GraphRun, e
 			err = access.ErrConflict
 		}
 		if err == nil {
-			_, err = s.entryValues(ctx, tx, a, plan, in.Entry, "MANUAL", in.Inputs)
+			err = s.checkEnvironment(ctx, tx, a, in.ID, plan.Draft, in.Entry, "MANUAL")
+		}
+		if err == nil {
+			var inputs []api.GraphValue
+			inputs, err = s.entryValues(ctx, tx, a, plan, in.Entry, "MANUAL", in.Inputs)
+			if err == nil {
+				err = s.checkProducts(ctx, tx, a, plan, in.ID, in.Entry, inputs, "", nil)
+			}
 		}
 		if err != nil {
 			l.Reason = rejection(err)
@@ -116,9 +123,17 @@ func (s *Service) launch(ctx context.Context, tx *sql.Tx, a access.Subject, in a
 	if invocation == "" && in.Version != latest {
 		return empty, access.ErrConflict
 	}
+	if err := s.checkEnvironment(ctx, tx, a, in.ID, p.Plan.Draft, in.Entry, source); err != nil {
+		return empty, err
+	}
 	inputs, err := s.entryValues(ctx, tx, a, p.Plan, in.Entry, source, in.Inputs)
 	if err != nil {
 		return empty, err
+	}
+	if source != "UPSTREAM" && source != "MANUAL" {
+		if err := s.checkProducts(ctx, tx, a, p.Plan, in.ID, in.Entry, inputs, "", nil); err != nil {
+			return empty, err
+		}
 	}
 	digest := domain.ValueDigest(inputs)
 	var previous string
@@ -214,7 +229,7 @@ func (s *Service) persist(ctx context.Context, tx *sql.Tx, x *execution) error {
 	outcome := "failed"
 	if x.Status == "success" {
 		// Pinned computations cannot fan out through unrelated upstream rules.
-		if x.State.Invocation == "" {
+		if x.State.Invocation == "" && x.Source != retrySource && x.State.RetryOf == nil {
 			if err := s.downstream(ctx, tx, x); err != nil {
 				return err
 			}
@@ -268,21 +283,26 @@ func (s *Service) Progress(ctx context.Context, ref api.RunRef) (api.RunDetail, 
 		if _, err := s.settings(ctx, tx, a, p.Plan.Draft, x.Entry); err != nil {
 			return err
 		}
-		out = api.RunDetail{Run: x.GraphRun, Steps: x.State.Steps, Attempts: []api.StepAttempt{}}
+		out = api.RunDetail{Run: x.GraphRun, Steps: slices.Clone(x.State.Steps), Attempts: []api.StepAttempt{}, RetryOf: x.State.RetryOf}
+		if x.State.RetryOf != nil {
+			// Input snapshots are not successful or skipped executions in this retry.
+			out.Steps = slices.DeleteFunc(out.Steps, func(st api.RunStep) bool { return st.Node == x.Entry || st.Status == "skipped" })
+		}
 		for i, st := range out.Steps {
 			if !slices.ContainsFunc(p.Plan.Draft.Nodes, func(n api.GraphNode) bool { return n.ID == st.Node && n.Type == "engine.end" }) {
 				out.Steps[i].Outputs = []api.GraphValue{}
 			}
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT job,node,iteration,generation,recovery,status,input_digest,started_at,finished_at
-   FROM engine_attempts WHERE space_id=? AND run_id=? ORDER BY rowid`, a.Space, ref.ID)
+		rows, err := tx.QueryContext(ctx, `SELECT job,node,iteration,generation,recovery,status,input_digest,started_at,finished_at,
+   COALESCE((SELECT r.id FROM engine_runs r WHERE r.space_id=a.space_id AND r.source='DEPLOY_RETRY' AND r.request_key=a.job AND r.graph_id=?),'')
+   FROM engine_attempts a WHERE space_id=? AND run_id=? ORDER BY a.rowid`, x.GraphID, a.Space, ref.ID)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var op api.StepAttempt
-			if err := rows.Scan(&op.Operation, &op.Node, &op.Iteration, &op.Generation, &op.Recovery, &op.Status, &op.InputDigest, &op.StartedAt, &op.FinishedAt); err != nil {
+			if err := rows.Scan(&op.Operation, &op.Node, &op.Iteration, &op.Generation, &op.Recovery, &op.Status, &op.InputDigest, &op.StartedAt, &op.FinishedAt, &op.RetryRunID); err != nil {
 				return err
 			}
 			out.Attempts = append(out.Attempts, op)
@@ -291,6 +311,9 @@ func (s *Service) Progress(ctx context.Context, ref api.RunRef) (api.RunDetail, 
 			return err
 		}
 		out.CanAbandon, err = s.canAbandon(ctx, tx, a, &x, out.Attempts)
+		if err == nil && p.Available {
+			s.retryCandidates(ctx, tx, a, x, p.Plan, out.Attempts)
+		}
 		return err
 	})
 	return out, err

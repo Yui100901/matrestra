@@ -6,7 +6,7 @@ import type { ChainScope } from './ProjectScope'
 export const imageSteps = [
   ['containers.build', '构建镜像'], ['containers.dockerfile', 'Dockerfile 构建镜像'], ['containers.deploy', '部署测试容器'],
   ['containers.push', '推送镜像'], ['containers.pull', '拉取镜像'],
-  ['containers.compose', '发布服务栈'],
+  ['containers.compose', '发布服务栈'], ['containers.record', '登记镜像产物'],
   ['containers.export', '导出镜像'], ['containers.import', '导入镜像'],
 ] as const
 
@@ -49,6 +49,10 @@ export function dockerInputs(type: string, project: Project, left?: GraphNode): 
     if (products.length === 1) connect('artifact', products[0]!.value)
     const parameters = left.parameters?.filter(p => p.kind === 'artifact')
     if (parameters?.length === 1) connect('artifact', parameters[0]!.name)
+  }
+  if (type === 'containers.record' && ['containers.build', 'containers.dockerfile'].includes(left.type)) {
+    const source = project.docker.find(h => hostPin(h) === left.inputs?.find(i => i.name === 'target')?.value)
+    return [...dockerBinding(project.id, source), { name: 'image', from: left.id, port: 'image' }]
   }
   if (['containers.deploy', 'containers.export', 'containers.push'].includes(type) &&
       ['containers.build', 'containers.dockerfile', 'containers.pull', 'containers.import'].includes(left.type)) {
@@ -100,6 +104,16 @@ export function imagePlan(nodes: GraphNode[], project: Project) {
     if (!dynamic && !host) issue = 'Docker 服务器、平台或版本已变化，请重新选择并发布。'
     if (managed && (!host || dynamic || !/^sha256:[a-f0-9]{64}$/.test(value('definition') || '')))
       issue = '请核对项目服务、服务器修订与固定清单。可通过 Docker 预设重新导入。'
+    if (n.type === 'containers.record') {
+      const source = n.inputs?.find(i => i.name === 'image')
+      const push = n.inputs?.find(i => i.name === 'manifest')
+      if (!/^[a-z][a-z0-9_]{0,39}@[1-9][0-9]*$/.test(value('product') || '') ||
+        !nodes.some(v => v.id === source?.from && source.port === 'image' && ['containers.build', 'containers.dockerfile'].includes(v.type) &&
+          v.inputs?.some(i => i.name === 'target' && i.value === value('target'))) ||
+        push && !nodes.some(v => v.id === push.from && push.port === 'manifest' && v.type === 'containers.push' &&
+          v.inputs?.some(i => i.name === 'target' && i.value === value('target'))))
+        issue = '请选择镜像产物定义，并绑定同机的镜像构建步骤和可选推送步骤。'
+    }
     if (host && n.type === 'containers.push' && !host.registryVersion) issue = '推送镜像需要先配置仓库凭据。'
     if (host && n.type === 'containers.pull' && !host.registry) issue = '拉取镜像需要先配置镜像仓库。'
     if (n.type === 'containers.dockerfile' && !n.inputs?.some(i => (i.name === 'context' || i.name === 'dockerfile') && i.from) &&

@@ -19,8 +19,12 @@ func snapshot(j work.Job, x *execution, plan api.GraphPlan, d domain.Dispatch) (
 	}
 	for _, n := range plan.Draft.Nodes {
 		if n.ID == x.Entry && n.Type == "engine.start" {
+			if x.State.RetryOf != nil && (x.Source != retrySource || d.Node.Type != "delivery.deploy" || d.Node.Version != 1) {
+				return contract.Task{}, work.ErrLease
+			}
 			return contract.Task{Job: j, Actor: x.ActorRecord, Run: x.GraphRun, Step: d.Node.ID, Iteration: d.Iteration,
-				RetryExit75: d.Node.RetryExit75, Uses: outputUses(plan.Draft, d.Node.ID), Ports: n.Parameters, Parameters: slices.Clone(entry.Outputs), Inputs: slices.Clone(d.Inputs)}, nil
+				RetryOf:     x.State.RetryOf,
+				RetryExit75: d.Node.RetryExit75, Uses: outputUses(plan.Draft, d.Node.ID), Ports: n.Parameters, Environment: slices.Clone(n.Environment), Parameters: slices.Clone(entry.Outputs), Inputs: slices.Clone(d.Inputs)}, nil
 		}
 	}
 	return contract.Task{}, work.ErrLease
@@ -40,6 +44,9 @@ func (s *Service) GuardTask(ctx context.Context, tx *sql.Tx, t contract.Task) er
 	if x.Status != "running" || x.ActorRecord != t.Actor || x.ID != t.Run.ID || x.GraphID != t.Run.GraphID || x.Version != t.Run.Version || x.Cause != j.Cause || x.InputDigest != domain.ValueDigest(t.Parameters) {
 		return work.ErrLease
 	}
+	if x.Source != t.Run.Source || (t.RetryOf == nil) != (x.State.RetryOf == nil) || t.RetryOf != nil && *t.RetryOf != *x.State.RetryOf {
+		return work.ErrLease
+	}
 	var digest string
 	err = tx.QueryRowContext(ctx, `SELECT input_digest FROM engine_attempts WHERE space_id=? AND run_id=? AND job=? AND generation=? AND node=? AND iteration=? AND status='running'`, j.Space, j.Target, j.ID, j.Generation, t.Step, t.Iteration).Scan(&digest)
 	if err == sql.ErrNoRows || err == nil && digest != domain.ValueDigest(t.Inputs) {
@@ -55,7 +62,15 @@ func (s *Service) GuardTask(ctx context.Context, tx *sql.Tx, t contract.Task) er
 	if err := s.Background(ctx, tx, x.ActorRecord, "engine.run", contract.Scope(x.GraphID)); err != nil {
 		return err
 	}
-	return s.guardRule(ctx, tx, x, plan)
+	for _, n := range plan.Draft.Nodes {
+		if n.ID == x.Entry {
+			if !slices.Equal(n.Environment, t.Environment) {
+				return work.ErrLease
+			}
+			return s.guardRule(ctx, tx, x, plan)
+		}
+	}
+	return work.ErrLease
 }
 
 // Install is only called by the host during assembly, before handlers or

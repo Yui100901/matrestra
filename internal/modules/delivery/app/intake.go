@@ -134,7 +134,7 @@ func (in *intake) receiver(ctx context.Context) runner.ProductReceiver {
 
 func (in *intake) finish(reply runner.Reply) {
 	r, b := in.result, in.b
-	capture(r, reply, b.Credential != "")
+	capture(r, reply, b.Credential != "" || b.Environment.private)
 	if r.Status == "success" && (len(in.items) != len(b.Definition.Products) || len(in.items) != reply.ProductCount || b.Credential != "" && len(in.items) > 0) {
 		r.Status, r.Output, reply.Failure = "failed", "", "product_stream"
 	}

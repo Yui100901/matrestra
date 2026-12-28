@@ -163,7 +163,8 @@ type DockerfileReceipt struct {
 }
 
 type ContainerOperation struct {
-	Compose *ComposeRelease `json:"compose,omitempty"`
+	Registration *ImageRegistration `json:"registration,omitempty"`
+	Compose      *ComposeRelease    `json:"compose,omitempty"`
 	ContainerRef
 	Dockerfile    *DockerfileReceipt    `json:"dockerfile,omitempty"`
 	Transfer      *ImageTransferReceipt `json:"transfer,omitempty"`

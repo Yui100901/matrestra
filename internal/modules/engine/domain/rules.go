@@ -35,9 +35,12 @@ func ValidateBinding(plan api.GraphPlan, r api.RuleSpec) error {
 				ports[i].Required = false
 			}
 		}
-		if b := r.Artifact; b != nil {
+		if r.Artifacts != nil && (r.Artifact != nil || len(r.Artifacts) == 0 || len(r.Artifacts) > len(ports)) {
+			return ErrInput
+		}
+		for _, b := range ArtifactBindings(r) {
 			p, ok := port(ports, b.Parameter)
-			if r.Source != "UPSTREAM" || !ok || p.Kind != "artifact" {
+			if r.Source != "UPSTREAM" || !ok || p.Kind != "artifact" || r.Artifacts != nil && p.Default != nil {
 				return ErrInput
 			}
 		}

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -45,6 +46,15 @@ func Text(s string, limit int) bool {
 
 // SafePort also applies to incomplete drafts whose step is not installed.
 func SafePort(p api.GraphPort) bool {
+	if q := p.Product; q != nil {
+		_, ok := api.PortProduct(api.ProductPort(q.Name))
+		if p.Kind != "artifact" || !ok || q.Kind != "file" && q.Kind != "directory" ||
+			q.Path == "" || !Text(q.Path, len(q.Path)) || path.IsAbs(q.Path) || path.Clean(q.Path) != q.Path ||
+			strings.ContainsAny(q.Path, "\\:") || q.Path == ".." || strings.HasPrefix(q.Path, "../") ||
+			q.Path == "." && q.Kind != "directory" {
+			return false
+		}
+	}
 	return !strings.HasPrefix(strings.ToUpper(p.Name), "MATRESTRA_") && (!privateName.MatchString(p.Name) || p.Kind == "credential")
 }
 
@@ -108,6 +118,9 @@ func checkPorts(ports []api.GraphPort, entry bool) bool {
 	}
 	seen := map[string]bool{}
 	for _, p := range ports {
+		if !entry && p.Product != nil {
+			return false
+		}
 		if p.Setting != nil && (!entry || !ValidSetting(p)) {
 			return false
 		}

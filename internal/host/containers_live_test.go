@@ -20,13 +20,14 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
-// With explicit lab opt-in, exercise the six installed handlers in one
+// With explicit lab opt-in, exercise the seven installed handlers in one
 // published graph. Only provisioning of the SSH identity and file original
 // is synthetic. Network traffic uses the restricted socket and TLS registry.
 func TestContainerGraphOnEngine(t *testing.T) {
 	f := acceptance.Graph(t)
 	h := newContainerLab(t, "test")
 	h.executable(t, f.Probe)
+	defineImageProduct(t, h)
 	_, owner, _ := h.operator(t, "registryadmin", "vault.manage")
 	change := func(v api.VaultChange, value string) api.Credential {
 		t.Helper()
@@ -69,7 +70,8 @@ func TestContainerGraphOnEngine(t *testing.T) {
 		containerNode(h.source, "build", literalInput("artifact", h.file.ID)),
 		containerNode(h.source, "export", from("image", "build")),
 		containerNode(h.source, "import", from("package", "export")),
-		containerNode(h.source, "push", from("image", "import"), literalInput("tag", "candidate")),
+		containerNode(h.source, "push", from("image", "build"), literalInput("tag", "candidate")),
+		containerNode(h.source, "record", literalInput("product", "app@1"), from("image", "build"), from("manifest", "push")),
 		containerNode(h.source, "pull", from("manifest", "push")),
 		containerNode(h.source, "deploy", from("image", "pull"), literalInput("name", f.Name)))
 	page, err := h.service.List(h.actor, api.ContainerQuery{ProjectID: h.source.ProjectID})
@@ -86,13 +88,17 @@ func TestContainerGraphOnEngine(t *testing.T) {
 		}
 		results[o.Kind] = o
 	}
-	if run.Run.Status != "success" || len(results) != 6 {
+	if run.Run.Status != "success" || len(results) != 7 {
 		t.Fatal("graph", run.Run.Status, len(results))
 	}
 	if !domain.Digest(results["build"].Image) || results["deploy"].Health != "healthy" ||
 		results["deploy"].Image != results["pull"].Image || results["push"].Manifest != results["pull"].Manifest ||
-		results["export"].PackageID != results["import"].PackageID {
+		!domain.Digest(results["import"].Image) || results["export"].PackageID != results["import"].PackageID {
 		t.Fatal("image or package binding")
+	}
+	versions, err := h.service.ImageProductVersions(h.actor, api.ImageProductQuery{ProjectID: h.source.ProjectID, Name: "app"})
+	if err != nil || len(versions.Items) != 1 || versions.Items[0].Manifest != results["push"].Manifest || versions.Items[0].Registration.BuiltBy != results["build"].ID || versions.Items[0].Registration.PushedBy != results["push"].ID {
+		t.Fatal("unverified image product copy", err)
 	}
 	query := api.RegistryQuery{Target: h.source, Tag: "candidate"}
 	pin, err := h.service.Resolve(h.actor, query)
@@ -107,5 +113,5 @@ func TestContainerGraphOnEngine(t *testing.T) {
 	if _, err := h.service.Resolve(h.actor, query); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("rotated credential still in use")
 	}
-	t.Log("six graph steps, vault, private TLS registry, healthy deployment and rotation verified")
+	t.Log("seven graph steps, vault, private TLS registry, healthy deployment and rotation verified")
 }

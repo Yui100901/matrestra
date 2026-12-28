@@ -5,6 +5,7 @@ import type { ContainerHost, GraphDraft, GraphNode, StepSpec } from '../../api/g
 import EditorModal from '../../patterns/EditorModal'
 import { useQuery } from '../../patterns/useQuery'
 import { useAction } from '../../patterns/useAction'
+import { ImageVersions } from './ImageProductFields'
 import { ComposeDetails } from './ComposeDetails'
 import ComposeSource from './ComposeSource'
 import type { Reader } from './composePlan'
@@ -28,12 +29,15 @@ export function useComposeReader(enabled: boolean) {
 
 type Props = Context & {
   form: Settings; update: (next: Settings) => void; host?: ContainerHost
+  version?: string
   result: ReturnType<typeof dockerPreset>; previous?: boolean; built?: boolean
 }
 
-export function DockerPresetFields({ client, project, busy, form, update, host, result, previous, built }: Props) {
+export function DockerPresetFields({ client, project, busy, form, update, host, result, previous, built, version }: Props) {
   const patch = (change: Partial<Settings>) => update({ ...form, ...change })
   const [lookup, load] = useState('')
+  const [browse, openVersions] = useState(!!version)
+  const [all, showAll] = useState(false)
   const freeze = useAction()
   const managed = form.action === 'compose' && !!form.managed
   const production = managed && host?.stage === 'production'
@@ -97,6 +101,15 @@ export function DockerPresetFields({ client, project, busy, form, update, host, 
             onChange={e => patch({ digest: e.target.value.trim() })} />
         </label>}
       </div>
+      {project.catalog.some(s => s.type === 'containers.record') && <>
+        <div className={s.actions}>
+          <Button size="small" disabled={busy} onClick={() => openVersions(!browse)}>{browse ? '收起历史镜像' : '从项目镜像版本选择'}</Button>
+          {version && browse && <Button size="small" disabled={busy} onClick={() => showAll(!all)}>{all ? '返回指定版本' : '查看其他版本'}</Button>}
+        </div>
+        {browse && <ImageVersions key={all ? 'all' : version} client={client} projectId={project.id} target={host}
+          id={all ? undefined : version} allowRegistry={form.action !== 'push'} disabled={busy}
+          choose={source => { patch({ ...source, artifact: undefined }); openVersions(false) }} />}
+      </>}
       {local && choose('选择目标机镜像', digest => patch({ digest }))}
       {form.source === 'artifact' && <div className={s.field}>构建来源 · 当前项目可执行产物
         {project.renderResource({ name: 'image', kind: 'artifact', label: '可执行产物', required: true },

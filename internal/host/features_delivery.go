@@ -34,6 +34,17 @@ func mountDelivery(ctx context.Context, r chi.Router, rt access.Runtime, init st
 	s.CheckEnvironment = projects.Environment
 	s.Variables = projectService(rt).DeliveryVariables
 	s.ResolveSetting = projectService(rt).ResolveSetting
+	s.ResolveSet = projectService(rt).DeliverySet
+	key, err := rt.Bus.DB.Subkey(ctx, init.master, delivery.EnvironmentKeyPurpose)
+	if err != nil {
+		return err
+	}
+	err = s.EnableEnvironmentFiles(key)
+	clear(key)
+	if err != nil {
+		return err
+	}
+	init.ports.engine.CheckEnvironmentSources = s.CheckEnvironmentSources
 	if err := s.RecoverStreams(ctx); err != nil {
 		return err
 	}
@@ -52,6 +63,7 @@ func mountDelivery(ctx context.Context, r chi.Router, rt access.Runtime, init st
 			return []api.ModuleCheck{configured("git_sources", git), configured("build_hosts", build), configured("deploy_hosts", deploy)}, nil
 		}
 	}
+	init.ports.engine.CheckArtifact = s.CheckGraphArtifact
 	init.ports.delivery = s
 	s.Register(init.worker)
 	init.search.Register("delivery", s.FindRepositories, "repository")

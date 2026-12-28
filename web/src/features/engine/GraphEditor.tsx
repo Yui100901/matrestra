@@ -13,6 +13,8 @@ import EditorModal from '../../patterns/EditorModal'
 import Canvas from './Canvas'
 import Compare from './Compare'
 import Inspector from './Inspector'
+import { useEnvironmentReview } from './EnvironmentReview'
+import { environmentReviewPlan } from './environmentPlan'
 import { PinnedInputs } from './Ports'
 import Runs from './Runs'
 import PresetSteps from './PresetSteps'
@@ -59,6 +61,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
   const [issues, report] = useState<GraphIssue[]>([])
   const [conflict, stale] = useState<GraphRecord>()
   const [review, preview] = useState<Review>()
+  const layers = useEnvironmentReview(client, environmentReviewPlan(review?.plan.draft, project?.id ?? base.projectId ?? '', project))
   const operations = project && review ? projectPlan(review.plan.draft.nodes, project) : []
   const dockerSteps = project && review ? imagePlan(review.plan.draft.nodes, project) : []
   const [runs, activity] = useState(false)
@@ -136,7 +139,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
     })
   }
   function publish() {
-    if (!review || !publishable) return
+    if (!review || !publishable || layers.blocked) return
     command(async () => {
       const result = await client.call('graphPublish', { id: base.id, revision: base.revision, digest: review.plan.digest })
       preview(undefined)
@@ -272,7 +275,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
     </Modal>}
     {review && <EditorModal title="发布前核对" width={680} onCancel={() => { preview(undefined); clear() }}
       footer={<div className={s.actions}><Button disabled={busy} onClick={() => { preview(undefined); clear() }}>关闭预检</Button>
-        <Button type="primary" disabled={!publishable || busy} onClick={publish}>确认发布</Button></div>}>
+        <Button type="primary" disabled={!publishable || busy || layers.blocked} onClick={publish}>确认发布</Button></div>}>
       <div className={s.stack}>
         {error && <Alert showIcon type="error" title={error} />}
         <Alert type={dirty ? 'warning' : 'info'} showIcon title={dirty ? '请先保存草稿，再重新预检。' :
@@ -309,6 +312,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
         {publishable && review.affected.map(r => <div key={r.id}>
           {r.spec.entry} · v{r.spec.version} · 规则修订 {r.revision} <CopyableID value={r.id} label="复制规则编号" />
         </div>)}
+        {layers.rows}
         <PinnedInputs client={client} nodes={review.plan.draft.nodes} />
         <Compare before={review.prior?.plan.draft} draft={review.plan.draft} />
         <div>计划摘要 <CopyableID value={review.plan.digest} label="复制计划摘要" /></div>

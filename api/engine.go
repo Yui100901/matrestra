@@ -10,15 +10,16 @@ type GraphInput struct {
 }
 
 type GraphPort struct {
-	Name      string      `json:"name"`
-	Kind      string      `json:"kind"`
-	Label     string      `json:"label"`
-	Required  bool        `json:"required"`
-	Default   *string     `json:"default,omitempty"`
-	Options   []string    `json:"options,omitempty"`
-	Limit     int         `json:"limit,omitempty"`
-	Overrides []string    `json:"overrides,omitempty"`
-	Setting   *SettingRef `json:"setting,omitempty"`
+	Product   *BuildProduct `json:"product,omitempty"`
+	Name      string        `json:"name"`
+	Kind      string        `json:"kind"`
+	Label     string        `json:"label"`
+	Required  bool          `json:"required"`
+	Default   *string       `json:"default,omitempty"`
+	Options   []string      `json:"options,omitempty"`
+	Limit     int           `json:"limit,omitempty"`
+	Overrides []string      `json:"overrides,omitempty"`
+	Setting   *SettingRef   `json:"setting,omitempty"`
 }
 
 type StepSpec struct {
@@ -34,15 +35,16 @@ type StepSpec struct {
 }
 
 type GraphNode struct {
-	ID         string       `json:"id"`
-	Type       string       `json:"type"`
-	Version    int64        `json:"version"`
-	Label      string       `json:"label,omitempty"`
-	X          int          `json:"x"`
-	Y          int          `json:"y"`
-	Sources    []string     `json:"sources"`
-	Parameters []GraphPort  `json:"parameters,omitempty"`
-	Inputs     []GraphInput `json:"inputs,omitempty"`
+	ID          string                   `json:"id"`
+	Type        string                   `json:"type"`
+	Version     int64                    `json:"version"`
+	Label       string                   `json:"label,omitempty"`
+	X           int                      `json:"x"`
+	Y           int                      `json:"y"`
+	Sources     []string                 `json:"sources"`
+	Parameters  []GraphPort              `json:"parameters,omitempty"`
+	Environment []GraphEnvironmentSource `json:"environment,omitempty"`
+	Inputs      []GraphInput             `json:"inputs,omitempty"`
 	// Output declarations belong to end nodes, with matching input names.
 	Outputs     []GraphPort `json:"outputs,omitempty"`
 	Repeat      int         `json:"repeat,omitempty"`

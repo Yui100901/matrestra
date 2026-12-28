@@ -21,7 +21,7 @@ func safeDraft(d api.GraphDraft) bool {
 		return false
 	}
 	for _, n := range d.Nodes {
-		if !domain.Text(n.Label, 120) || len(n.Inputs) > 32 || len(n.Parameters) > 32 || len(n.Outputs) > 32 {
+		if !domain.ValidEnvironmentSources(n) || !domain.Text(n.Label, 120) || len(n.Inputs) > 32 || len(n.Parameters) > 32 || len(n.Outputs) > 32 {
 			return false
 		}
 		for _, p := range slices.Concat(n.Parameters, n.Outputs) {
@@ -110,6 +110,10 @@ func (s *Service) saveGraph(ctx context.Context, tx *sql.Tx, a access.Subject, i
 	if err != nil {
 		return err
 	}
+	if err := s.checkEnvironment(ctx, tx, a, out.ID, in.Draft, "", ""); err != nil {
+		*out = api.GraphSummary{}
+		return err
+	}
 	if _, err := s.settings(ctx, tx, a, in.Draft, ""); err != nil {
 		*out = api.GraphSummary{}
 		return err
@@ -183,6 +187,9 @@ func (s *Service) PreviewDraft(ctx context.Context, tx *sql.Tx, a access.Subject
 	plan, issues := s.compile(ctx, tx, a, r, in.Draft)
 	out.Issues = issues
 	if len(issues) == 0 {
+		if err := s.checkEnvironment(ctx, tx, a, in.ID, plan.Draft, "", ""); err != nil {
+			return api.GraphPreview{}, err
+		}
 		if _, err := s.settings(ctx, tx, a, plan.Draft, ""); err != nil {
 			return api.GraphPreview{}, err
 		}
@@ -213,6 +220,9 @@ func (s *Service) Publish(ctx context.Context, in api.PublishGraph) (api.GraphVe
 		plan, issues := s.compile(ctx, tx, a, r, d.Draft)
 		if len(issues) > 0 {
 			return access.ErrInvalid
+		}
+		if err := s.checkEnvironment(ctx, tx, a, in.ID, plan.Draft, "", ""); err != nil {
+			return err
 		}
 		if plan.Digest != in.Digest {
 			return access.ErrConflict

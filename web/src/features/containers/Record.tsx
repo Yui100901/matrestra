@@ -28,6 +28,7 @@ export const outcomes: Record<string, string> = {
   transfer_present: '目标已包含同一镜像，无需重复写入。',
   image_changed: '镜像或标签已改变，请重新预览。',
   process_changed: '容器在预览后改变或已不可用，未发出更改指令。请重新读取清单。',
+  image_not_recorded: '镜像版本未登记。请核对构建结果、产物定义修订与服务器权限。',
   compose_refused: '服务栈未发布。请核对目标状态、健康检查、端口占用及命名卷归属。',
   restored_original: '新容器未通过核验，已恢复原容器及其运行状态。候选容器保留在本机。',
   stale_or_denied: '权限、目标、有效期或策略已变化，请重新预览。',
@@ -132,6 +133,11 @@ function Facts({ item: v }: { item: ContainerOperation }) {
     {v.beforeState && <div>操作前 {status[v.beforeState] ?? v.beforeState}{v.afterState && ' → 核验结果 ' + (status[v.afterState] ?? v.afterState)}</div>}
     {(transfer || !!runtimeImpact[v.kind]) && v.state === 'preview' && <Alert type="warning" title={impact(v)} />}
     {v.kind === 'capture' && v.state === 'success' && <Alert type="info" title="应用包已加密保存，源容器保持停止。" />}
+    {v.registration && <div className={s.note}>
+      <strong>{v.name} · 产物定义修订 {v.registration.revision}</strong>
+      <Code label="来源构建记录" value={v.registration.builtBy} />
+      {v.registration.pushedBy && <Code label="来源推送记录" value={v.registration.pushedBy} />}
+    </div>}
     {v.compose && <div className={s.stack}>
       <strong>服务栈 · {v.name}</strong>
       <Code label="固定清单" value={v.compose.manifestId} />
@@ -154,7 +160,7 @@ function Facts({ item: v }: { item: ContainerOperation }) {
       <Code label="配置摘要" value={v.configuration} />
       <Code label={v.kind==='recover' ? '原重建记录' : transfer ? '应用包' : '镜像包'} value={v.packageId} />
       <Code label={v.kind === 'build' || v.kind === 'dockerfile' ? '原件摘要' : '包摘要'} value={v.kind === 'deploy' || v.compose ? '' : v.digest} />
-      {v.bytes > 0 && <div className={s.muted}>{v.dockerfile ? '上下文大小' : '包大小'}　{v.bytes.toLocaleString()} 字节</div>}
+      {v.bytes > 0 && <div className={s.muted}>{v.registration ? '镜像大小' : v.dockerfile ? '上下文大小' : '包大小'}　{v.bytes.toLocaleString()} 字节</div>}
       <Code label="执行图运行" value={v.runId} />
       <Code label={['tag', 'untag'].includes(v.kind) ? '本地标签' : '仓库标签'} value={v.registryTag} />
     </div>

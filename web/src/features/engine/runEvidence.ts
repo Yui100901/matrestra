@@ -8,13 +8,15 @@ export function matchingRuns(history: GraphRun[], search: string, status?: strin
 
 // Evidence is portable, so never copy raw outputs, parameters, operator data,
 // scripts or logs, even if a future API version adds fields to a step.
-export function runEvidence({ run, steps, attempts }: RunDetail) {
+export function runEvidence({ run, steps, attempts, retryOf }: RunDetail) {
   const { id, graphId, version, entry, source, parent, cause, status, inputDigest, startedAt, finishedAt } = run
   return {
     run: { id, graphId, version, entry, source, parent, cause, status, inputDigest, startedAt, finishedAt },
+    ...(retryOf ? { retryOf: { runId: retryOf.runId, operation: retryOf.operation } } : {}),
     steps: steps.map(({ node, status, iteration, dueAt, reason }) => ({ node, status, iteration, dueAt, reason })),
-    attempts: attempts.map(({ operation, node, iteration, generation, status, inputDigest, startedAt, finishedAt }) =>
-      ({ operation, node, iteration, generation, status, inputDigest, startedAt, finishedAt })),
+    attempts: attempts.map(({ operation, node, iteration, generation, status, inputDigest, startedAt, finishedAt, retryRunId }) =>
+      ({ operation, node, iteration, generation, status, inputDigest, startedAt, finishedAt,
+        ...(retryRunId ? { retryRunId } : {}) })),
   }
 }
 
