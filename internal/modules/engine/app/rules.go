@@ -65,6 +65,7 @@ func (s *Service) Rules(ctx context.Context, ref api.GraphRef) (api.GraphRules, 
 			}
 			if !manage {
 				r.Spec.Inputs = []api.GraphValue{}
+				r.Spec.Artifact, r.Spec.Artifacts = nil, nil
 				r.Spec.Project = api.ProjectUse{}
 				r.Spec.Issuer = ""
 			}
@@ -118,6 +119,7 @@ func (s *Service) validateRule(ctx context.Context, tx *sql.Tx, a access.Subject
 			return empty, err
 		}
 	}
+	var parent api.GraphPlan
 	expected := api.RuleSpec{GraphID: v.GraphID, Version: v.Version, Entry: v.Entry, Source: v.Source, CooldownSeconds: v.CooldownSeconds, Inputs: v.Inputs, Project: v.Project}
 	switch v.Source {
 	case "API":
@@ -133,15 +135,18 @@ func (s *Service) validateRule(ctx context.Context, tx *sql.Tx, a access.Subject
 		if err := s.Background(ctx, tx, a, "engine.read", contract.Scope(v.Upstream.ID)); err != nil {
 			return empty, err
 		}
-		parent, err := s.activePlan(ctx, tx, a.Space, v.Upstream)
+		var err error
+		parent, err = s.activePlan(ctx, tx, a.Space, v.Upstream)
 		if err != nil {
 			return empty, err
 		}
-		if v.Source == "UPSTREAM" && v.Artifact != nil {
-			if !domain.ArtifactPort(parent, *v.Artifact) {
-				return empty, access.ErrInvalid
+		if v.Source == "UPSTREAM" {
+			for _, binding := range domain.ArtifactBindings(v) {
+				if !domain.ArtifactPort(parent, binding) {
+					return empty, access.ErrInvalid
+				}
 			}
-			expected.Artifact = v.Artifact
+			expected.Artifact, expected.Artifacts = v.Artifact, v.Artifacts
 		}
 		expected.Upstream = v.Upstream
 	case "RESOURCE_EVENT", "APP", "WEBHOOK":
@@ -183,7 +188,7 @@ func (s *Service) validateRule(ctx context.Context, tx *sql.Tx, a access.Subject
 	if err != nil {
 		return empty, err
 	}
-	if err := domain.ValidateBinding(plan, v); err != nil {
+	if err := domain.ValidateBinding(plan, v); err != nil || v.Source == "UPSTREAM" && !domain.CompatibleProducts(parent, plan, v) {
 		return empty, access.ErrInvalid
 	}
 	if _, err := s.settings(ctx, tx, a, plan.Draft, v.Entry); err != nil {

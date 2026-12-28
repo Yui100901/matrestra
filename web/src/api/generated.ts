@@ -655,11 +655,17 @@ export interface AssistantPlan {
   graphId: string;
   graphRevision: number;
 }
+export interface BuildProduct {
+  name: string;
+  kind: string;
+  path: string;
+}
 export interface SettingRef {
   id: string;
   version: number;
 }
 export interface GraphPort {
+  product?: BuildProduct | null;
   name: string;
   kind: string;
   label: string;
@@ -1232,11 +1238,6 @@ export interface MigrationApply {
   change: MigrationChange;
   token?: string;
 }
-export interface BuildProduct {
-  name: string;
-  kind: string;
-  path: string;
-}
 export interface ProductDefinition {
   projectId: string;
   product: BuildProduct;
@@ -1605,6 +1606,24 @@ export interface DeployReview {
 export interface DeployApply {
   ref: DeployRef;
   token: string;
+}
+export interface ArtifactBuild {
+  runId: string;
+  name: string;
+  createdAt: number;
+  version: number;
+}
+export interface ArtifactBuildPage {
+  items: Array<ArtifactBuild>;
+  artifacts?: Array<Artifact>;
+  more: boolean;
+}
+export interface ArtifactBuildQuery {
+  projectId: string;
+  products: Array<BuildProduct>;
+  search?: string;
+  before?: string;
+  runId?: string;
 }
 export interface ArtifactPage {
   kept?: Array<string>;
@@ -2458,6 +2477,7 @@ export interface ArtifactBinding {
   parameter: string;
 }
 export interface RuleSpec {
+  artifacts?: Array<ArtifactBinding>;
   artifact?: ArtifactBinding | null;
   graphId: string;
   version: number;
@@ -5955,6 +5975,7 @@ export interface Requests {
   deployInspect: DeployRef;
   deployCheckReview: DeployReview;
   deployCheck: DeployApply;
+  deliveryArtifactBuilds: ArtifactBuildQuery;
   deliveryArtifacts: ArtifactQuery;
   deliveryVerify: ArtifactRef;
   deliveryPruneReview: ArtifactReview;
@@ -6397,6 +6418,7 @@ export interface Responses {
   deployInspect: Deployment;
   deployCheckReview: Ticket;
   deployCheck: Deployment;
+  deliveryArtifactBuilds: ArtifactBuildPage;
   deliveryArtifacts: ArtifactPage;
   deliveryVerify: ArtifactEntry;
   deliveryPruneReview: Ticket;
@@ -6839,6 +6861,7 @@ export const endpoints = {
   deployInspect: { method: "POST", path: "/api/v1/delivery/deployments/inspect" }, // Deployment
   deployCheckReview: { method: "POST", path: "/api/v1/delivery/deployments/reconcile-review" }, // Ticket
   deployCheck: { method: "POST", path: "/api/v1/delivery/deployments/reconcile" }, // Deployment
+  deliveryArtifactBuilds: { method: "POST", path: "/api/v1/delivery/artifacts/builds" }, // ArtifactBuildPage
   deliveryArtifacts: { method: "POST", path: "/api/v1/delivery/artifacts" }, // ArtifactPage
   deliveryVerify: { method: "POST", path: "/api/v1/delivery/artifacts/verify" }, // ArtifactEntry
   deliveryPruneReview: { method: "POST", path: "/api/v1/delivery/artifacts/review" }, // Ticket

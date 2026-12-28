@@ -122,6 +122,7 @@ var Endpoints = []Endpoint{
 	{"deployCheckReview", "POST", "/api/v1/delivery/deployments/reconcile-review", Ticket{}, DeployReview{}},
 	{"deployCheck", "POST", "/api/v1/delivery/deployments/reconcile", Deployment{}, DeployApply{}},
 
+	{"deliveryArtifactBuilds", "POST", "/api/v1/delivery/artifacts/builds", ArtifactBuildPage{}, ArtifactBuildQuery{}},
 	{"deliveryArtifacts", "POST", "/api/v1/delivery/artifacts", ArtifactPage{}, ArtifactQuery{}},
 	{"deliveryVerify", "POST", "/api/v1/delivery/artifacts/verify", ArtifactEntry{}, ArtifactRef{}},
 	{"deliveryPruneReview", "POST", "/api/v1/delivery/artifacts/review", Ticket{}, ArtifactReview{}},
