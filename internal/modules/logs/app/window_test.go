@@ -31,7 +31,7 @@ func TestSlowSubscriberRotationAndIsolation(t *testing.T) {
 		t.Fatal("window key")
 	}
 	for i := range 7 {
-		err := r.pull(t.Context(), now, fast.window, func(ctx context.Context, c contract.Cursor) (contract.Batch, error) {
+		err := r.pull(t.Context(), now, fast.window, nil, func(ctx context.Context, c contract.Cursor) (contract.Batch, error) {
 			b := contract.Batch{Next: c}
 			for range 100 {
 				b.Next.Offset++
@@ -60,7 +60,7 @@ func TestSlowSubscriberRotationAndIsolation(t *testing.T) {
 		t.Fatal("retention, redaction or isolation")
 	}
 	for _, kind := range []string{"rotation", "truncated", "gap"} {
-		err := r.pull(t.Context(), now, fast.window, func(context.Context, contract.Cursor) (contract.Batch, error) {
+		err := r.pull(t.Context(), now, fast.window, nil, func(context.Context, contract.Cursor) (contract.Batch, error) {
 			return contract.Batch{Notice: kind}, nil
 		})
 		if err != nil {

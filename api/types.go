@@ -191,6 +191,7 @@ var Endpoints = []Endpoint{
 	{"logSources", "GET", "/api/v1/logs", LogSources{}, nil},
 	{"logReview", "POST", "/api/v1/logs/review", Ticket{}, LogReview{}},
 	{"logApply", "POST", "/api/v1/logs/apply", LogSource{}, LogApply{}},
+	{"logHistory", "POST", "/api/v1/logs/history", LogHistoryPage{}, LogHistoryQuery{}},
 	{"logOpen", "POST", "/api/v1/logs/open", LogCursor{}, LogRequest{}},
 	{"logPoll", "POST", "/api/v1/logs/poll", LogPage{}, LogCursor{}},
 	{"logExport", "POST", "/api/v1/logs/export", LogPage{}, LogCursor{}},

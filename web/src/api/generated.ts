@@ -2587,6 +2587,7 @@ export interface LogCursor {
   after: number;
 }
 export interface LogSummary {
+  retentionDays?: number;
   follow?: boolean;
   projectId?: string;
   deploymentId?: string;
@@ -2612,6 +2613,7 @@ export interface LogSources {
   kinds: Array<string>;
 }
 export interface LogSource {
+  retentionDays?: number;
   follow?: boolean;
   projectId?: string;
   deploymentId?: string;
@@ -2633,17 +2635,30 @@ export interface LogApply {
   source: LogSource;
   token?: string;
 }
-export interface LogRequest {
-  id: string;
-  revision: number;
-  filter: string;
-  position: string;
-}
 export interface LogLine {
   sequence: number;
   at: number;
   text: string;
   notice: string;
+}
+export interface LogHistoryPage {
+  lines: Array<LogLine>;
+  before?: number;
+}
+export interface LogHistoryQuery {
+  id: string;
+  revision: number;
+  before?: number;
+  from?: number;
+  until?: number;
+  filter?: string;
+  level?: string;
+}
+export interface LogRequest {
+  id: string;
+  revision: number;
+  filter: string;
+  position: string;
 }
 export interface LogPage {
   cursor: LogCursor;
@@ -6242,6 +6257,7 @@ export interface Requests {
   logSources: undefined;
   logReview: LogReview;
   logApply: LogApply;
+  logHistory: LogHistoryQuery;
   logOpen: LogRequest;
   logPoll: LogCursor;
   logExport: LogCursor;
@@ -6695,6 +6711,7 @@ export interface Responses {
   logSources: LogSources;
   logReview: Ticket;
   logApply: LogSource;
+  logHistory: LogHistoryPage;
   logOpen: LogCursor;
   logPoll: LogPage;
   logExport: LogPage;
@@ -7148,6 +7165,7 @@ export const endpoints = {
   logSources: { method: "GET", path: "/api/v1/logs" }, // LogSources
   logReview: { method: "POST", path: "/api/v1/logs/review" }, // Ticket
   logApply: { method: "POST", path: "/api/v1/logs/apply" }, // LogSource
+  logHistory: { method: "POST", path: "/api/v1/logs/history" }, // LogHistoryPage
   logOpen: { method: "POST", path: "/api/v1/logs/open" }, // LogCursor
   logPoll: { method: "POST", path: "/api/v1/logs/poll" }, // LogPage
   logExport: { method: "POST", path: "/api/v1/logs/export" }, // LogPage

@@ -15,6 +15,14 @@ import (
 
 func mountLogs(ctx context.Context, r chi.Router, rt access.Runtime, init startup) error {
 	s := &logs.Service{Runtime: rt, Providers: map[string]logs.Adapter{"service": logs.Stored(rt, "services", services.LogResource, services.Output)}}
+	key, err := rt.Bus.DB.Subkey(ctx, init.master, logs.HistoryKeyPurpose)
+	if err != nil {
+		return err
+	}
+	defer clear(key)
+	if err = s.EnableHistory(key); err != nil {
+		return err
+	}
 	if init.spaceHooks != nil {
 		init.spaceHooks(s.SpaceHooks())
 	}

@@ -5,6 +5,7 @@ type LogRef struct {
 	Revision int64  `json:"revision"`
 }
 type LogSource struct {
+	RetentionDays      int    `json:"retentionDays,omitempty"`
 	Follow             bool   `json:"follow,omitempty"`
 	ProjectID          string `json:"projectId,omitempty"`
 	DeploymentID       string `json:"deploymentId,omitempty"`
