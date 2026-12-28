@@ -31,7 +31,7 @@ type templateSession struct {
 }
 
 func (s *Service) templateSession(ctx context.Context, tx *sql.Tx, a access.Subject, q api.GraphTemplateQuery) (*templateSession, error) {
-	if q.Source.ProjectID == q.Target.ProjectID || q.Source.ID == q.Target.ID {
+	if q.Target.Preset || q.Source.ProjectID == q.Target.ProjectID || q.Source.ID == q.Target.ID {
 		return nil, access.ErrInvalid
 	}
 	if s.CheckProject == nil {
@@ -50,12 +50,22 @@ func (s *Service) templateSession(ctx context.Context, tx *sql.Tx, a access.Subj
 				return nil, err
 			}
 		}
-		v, err := s.previewBase(ctx, tx, a, p.ID, p.Revision)
-		if err != nil {
-			return nil, err
-		}
-		if err = tx.QueryRowContext(ctx, "SELECT project_id FROM engine_graphs WHERE space_id=? AND id=?", a.Space, v.ID).Scan(&v.ProjectID); err != nil {
-			return nil, err
+		var v api.GraphRecord
+		var err error
+		if p.Preset {
+			preset, err := s.readPreset(ctx, tx, a, api.FlowPresetRef{ProjectID: p.ProjectID, ID: p.ID, Revision: p.Revision}, false)
+			if err != nil {
+				return nil, err
+			}
+			v.ID, v.ProjectID, v.Revision, v.Draft = p.ID, p.ProjectID, p.Revision, preset.Draft
+		} else {
+			v, err = s.previewBase(ctx, tx, a, p.ID, p.Revision)
+			if err != nil {
+				return nil, err
+			}
+			if err = tx.QueryRowContext(ctx, "SELECT project_id FROM engine_graphs WHERE space_id=? AND id=?", a.Space, v.ID).Scan(&v.ProjectID); err != nil {
+				return nil, err
+			}
 		}
 		if v.ProjectID != p.ProjectID {
 			return nil, access.ErrDenied

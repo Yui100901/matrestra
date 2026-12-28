@@ -35,6 +35,7 @@ func checkProjectDeployment(t *testing.T, stage string, allow, multi, fail bool)
 	h := newTransfers(t, stage, permissions...)
 	g := graphService(t, h.roleLab)
 	g.CheckProject = h.service.CheckGraphProject
+	g.CheckServiceStart = h.svc.CheckServiceStart
 	h.svc.Graph = g
 	if err := g.Install(graphs.Provider{Spec: domain.Deploy(), Handler: deployStep{h.svc}}); err != nil {
 		t.Fatal(err)
@@ -79,7 +80,19 @@ func checkProjectDeployment(t *testing.T, stage string, allow, multi, fail bool)
 	if err != nil {
 		t.Fatal("publish", err)
 	}
-	run, err := g.Start(h.actor, api.StartGraph{GraphRef: api.GraphRef{ID: saved.ID, Version: graph.Version}, Key: rand.Text(), Entry: "entry", Inputs: []api.GraphValue{{Name: "file", Value: h.file.ID}}})
+	start := api.StartGraph{GraphRef: api.GraphRef{ID: saved.ID, Version: graph.Version}, Key: rand.Text(), Entry: "entry", Inputs: []api.GraphValue{{Name: "file", Value: h.file.ID}}}
+	start.Service = &api.GraphServiceStart{ProjectID: h.target.ProjectID, TargetID: h.target.ID, Revision: h.target.Revision + 1}
+	if _, err := g.Start(h.actor, start); err == nil {
+		t.Fatal("changed target revision accepted")
+	}
+	start.Service.Revision--
+	if !allow {
+		if _, err := g.Start(h.actor, start); err == nil {
+			t.Fatal("service link let test actor start a production graph")
+		}
+		start.Service = nil // Ordinary starts still verify the target at the step.
+	}
+	run, err := g.Start(h.actor, start)
 	if err != nil {
 		t.Fatal("start", err)
 	}
@@ -108,7 +121,7 @@ func checkProjectDeployment(t *testing.T, stage string, allow, multi, fail bool)
 		}
 		_, reader, _ := h.operator(t, "readgraphs", "projects.read", "engine.read")
 		links, err := g.ServiceLinks(reader, api.GraphServiceQuery{ProjectID: h.target.ProjectID, TargetIDs: []string{targets[1].ID, targets[0].ID}})
-		if err != nil || len(links) != 2 || links[0].TargetID != targets[1].ID || links[1].TargetID != targets[0].ID || links[0].Name != saved.Name || links[0].Version != graph.Version || !links[0].Published || links[0].Draft {
+		if err != nil || len(links) != 2 || len(links[0].Entries) != 1 || links[0].Entries[0].ID != "entry" || links[0].TargetID != targets[1].ID || links[1].TargetID != targets[0].ID || links[0].Name != saved.Name || links[0].Version != graph.Version || !links[0].Published || links[0].Draft {
 			t.Fatal("published graph for scoped reader", links, err)
 		}
 		_, viewer, _ := h.operator(t, "viewdeploy", "projects.read", "delivery.read", "delivery.artifacts")

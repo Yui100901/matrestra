@@ -17,6 +17,8 @@ import (
 )
 
 type Service struct {
+	CheckServiceStart       func(context.Context, *sql.Tx, access.Subject, api.GraphRef, api.GraphServiceStart) error
+	NotifyAttempt           func(context.Context, *sql.Tx, string, string, string, string) error
 	CheckFanout             func(context.Context, *sql.Tx, access.Subject, api.FanoutSpec, api.GraphRef) (string, error)
 	ArtifactSource          func(context.Context, *sql.Tx, access.Subject, api.ArtifactRef) (contract.ArtifactSource, error)
 	CheckEnvironmentSources func(context.Context, *sql.Tx, access.Subject, string, []api.GraphEnvironmentSource) error

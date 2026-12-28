@@ -3,9 +3,13 @@ import { ApartmentOutlined, BranchesOutlined, CloudOutlined, FolderOpenOutlined,
 import { runStatus } from '../../patterns/runStatus'
 import type { GraphSummary, Project } from '../../api/generated'
 import CopyableID from '../../patterns/CopyableID'
+import { PageLink } from '../../patterns/Navigation'
 import s from './Collection.module.css'
 
 const activities: Record<string, string> = { build: '构建', deployment: '部署' }
+const issues: Record<string, string> = {
+  failed: '部署失败', timeout: '部署超时', review: '部署待核对', health_failed: '发布健康检查失败', health_unknown: '发布健康结果未知',
+}
 const statuses: Record<string, string> = {
   success: '成功', failed: '失败', running: '执行中', pending: '等待执行', queued: '排队中', review: '待核对',
   paused: '已暂停', cancelled: '已取消', skipped: '已跳过', timeout: '超时',
@@ -18,6 +22,7 @@ export default function ProjectCard({ project, chains, manage, busy, open, actio
 }) {
   const { id, name, description, card, updatedAt } = project
   const delivery = card?.delivery
+  const match = card?.match
   const status = delivery?.latestStatus
   const latest = chains?.reduce<GraphSummary | undefined>((prev, graph) =>
     graph.recent && (!prev?.recent || graph.recent.startedAt > prev.recent.startedAt) ? graph : prev, undefined)
@@ -37,7 +42,10 @@ export default function ProjectCard({ project, chains, manage, busy, open, actio
         <Button aria-label={'更多操作 · ' + name} disabled={busy} type="text" icon={<MoreOutlined />} />
       </Dropdown>}
     </div>
-    <p className={s.description}>{description || '暂无项目说明'}</p>
+    {match ? <div className={s.description}><PageLink to="projects"
+      params={{ project: id, tab: 'delivery', panel: 'services', focusService: match.service }}
+      label={(match.issue ? issues[match.issue] || '服务异常' : '匹配服务') + ' · ' + match.name} /></div> :
+      <p className={s.description}>{description || '暂无项目说明'}</p>}
     <div className={s.metrics}>
       <span><CloudOutlined aria-hidden />环境 {card?.environments ?? 0} 个</span>
       {delivery && <span><BranchesOutlined aria-hidden />仓库 {delivery.repositories} 个</span>}

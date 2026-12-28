@@ -136,6 +136,31 @@ func TestDeliverySSHGit(t *testing.T) {
 	if err != nil || len(lock.Pins) != 1 || lock.Pins[0].Commit != sha || lock.Pins[0].CredentialVersion != 1 {
 		t.Fatal("ssh lock", err)
 	}
+	h.secrets.Consumers = map[string]credentialSource{"delivery": h.svc.CredentialConsumers}
+	h.secrets.Checks = map[string]credentialCheck{"repository": h.svc.VerifyCredentialConsumer}
+	credential := api.VaultUsageQuery{ID: x.credential.ID, Revision: x.credential.Revision}
+	usage, err := h.secrets.Usage(h.actor, credential)
+	if err != nil || len(usage.Current) != 1 || !usage.Current[0].CanVerify || len(usage.History) != 1 || usage.History[0].RecordID != lock.ID {
+		t.Fatal("registered source and lock", usage, err)
+	}
+	request := api.VaultConsumerCheck{Credential: credential, Location: usage.Current[0].VaultLocation}
+	if checked, e := h.secrets.VerifyConsumer(h.actor, request); e != nil || checked.Status != "connected" {
+		t.Fatal("registered source check", checked, e)
+	}
+	_, colleague, _ := h.operator(t, "gitcolleague", "projects.read", "delivery.read", "vault.manage")
+	if view, e := h.secrets.Usage(colleague, credential); e != nil || len(view.Current) != 1 || view.Current[0].CanVerify || len(view.History) != 0 {
+		t.Fatal("other member's locks", view, e)
+	}
+	_, blocked, _ := h.operator(t, "gitblocked", "vault.manage")
+	if view, e := h.secrets.Usage(blocked, credential); e != nil || len(view.Current)+len(view.History) != 0 {
+		t.Fatal("project permissions", view, e)
+	}
+	private, _ := json.Marshal(usage)
+	for _, s := range []string{src.URL, src.Fingerprint, seen.Address, seen.Ticket.Token, sha, h.user.ID} {
+		if strings.Contains(string(private), s) {
+			t.Fatal("repository details escaped")
+		}
+	}
 	metadata, _ := json.Marshal([]any{saved, refs, tree, lock, page})
 	if strings.Contains(string(metadata), "PRIVATE KEY") || strings.Contains(string(metadata), seen.Ticket.Token) {
 		t.Fatal("credential or observation leaked")
@@ -143,6 +168,9 @@ func TestDeliverySSHGit(t *testing.T) {
 	attempts := src.Auth.Load()
 	if err = src.Rotate(); err != nil {
 		t.Fatal(err)
+	}
+	if checked, e := h.secrets.VerifyConsumer(h.actor, request); e != nil || checked.Status != "failed" || src.Auth.Load() != attempts {
+		t.Fatal("failed check returned success or authenticated", checked, e)
 	}
 	got, err := h.svc.ConnectGit(h.actor, probe)
 	if err != nil || got.Failure != "host_key" || src.Auth.Load() != attempts {

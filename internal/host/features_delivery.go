@@ -46,6 +46,7 @@ func mountDelivery(ctx context.Context, r chi.Router, rt access.Runtime, init st
 	}
 	init.ports.engine.CheckEnvironmentSources = s.CheckEnvironmentSources
 	init.ports.engine.CheckFanout = s.CheckFanout
+	init.ports.engine.CheckServiceStart = s.CheckServiceStart
 	if err := s.RecoverStreams(ctx); err != nil {
 		return err
 	}
@@ -67,6 +68,10 @@ func mountDelivery(ctx context.Context, r chi.Router, rt access.Runtime, init st
 	init.ports.engine.CheckArtifact = s.CheckGraphArtifact
 	init.ports.engine.ArtifactSource = s.ArtifactSource
 	init.ports.delivery = s
+	if init.credentialSources != nil && init.credentialChecks != nil {
+		init.credentialSources["delivery"] = s.CredentialConsumers
+		init.credentialChecks["repository"] = s.VerifyCredentialConsumer
+	}
 	s.Register(init.worker)
 	init.search.Register("delivery", s.FindRepositories, "repository")
 	init.search.Register("delivery", s.FindBuilds, "build")

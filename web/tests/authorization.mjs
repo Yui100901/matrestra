@@ -145,10 +145,19 @@ try {
     await check(admin, '查看项目日志').check()
     const submit = button(admin, '保存变更')
     await submit.press('Enter')
+    await settledDialog(admin)
     await button(dialog, '取消').click()
+    await dialog.waitFor({ state: 'hidden' })
     await admin.waitForFunction(() => document.activeElement?.textContent === '保存变更')
     assert.deepEqual((await api(admin, url, 'iam/authorization')).roles.find(r => r.id === empty.id).permissions, [])
-    await submit.click()
+    // Wait for a fresh preview after cancelling. The second change must
+    // race the open review, never the first modal's exit animation.
+    const [again] = await Promise.all([
+      admin.waitForResponse(url + '/api/v1/iam/changes/preview'),
+      submit.click(),
+    ])
+    assert.equal(again.status(), 200)
+    await settledDialog(admin)
     await button(dialog, '确认提交').waitFor()
     await api(second, url, 'iam/roles', { name: '并发修订', permissions: [] })
     await dialog.getByText('授权记录已更新', { exact: false }).waitFor()

@@ -26,6 +26,7 @@ type Delivery interface {
 	VerifiedExecutable(context.Context, *sql.Tx, access.Subject, api.ArtifactRef) (api.Artifact, func(context.Context, io.Writer) error, error)
 	VerifiedBuildDirectory(context.Context, *sql.Tx, access.Subject, api.ArtifactRef) (api.Artifact, domain.BuildDirectory, error)
 	Targets(context.Context, api.ProjectRef) (api.TargetPage, error)
+	VisibleTargets(context.Context, *sql.Tx, access.Subject, string) ([]api.DeployTarget, error)
 }
 
 type Vault interface {

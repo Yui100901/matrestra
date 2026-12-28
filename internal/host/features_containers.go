@@ -77,6 +77,9 @@ func mountContainers(ctx context.Context, r chi.Router, rt access.Runtime, init 
 		return err
 	}
 	s.Register(init.worker)
+	if init.credentialSources != nil {
+		init.credentialSources["containers"] = s.CredentialConsumers
+	}
 	init.search.Register("containers", s.FindContainers, "container")
 	containershttp.Mount(r, s)
 	return nil

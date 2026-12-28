@@ -30,7 +30,9 @@ function useSession(client: Client, run: string, revision: number) {
         if (data.run !== run || data.after !== echo.length + data.echo.length) throw new Error('会话进度已变化，请重新核对。')
         echo = echo.concat(data.echo)
         update({ client, run, data: { ...data, echo } })
-        if (data.status === 'running') timer = window.setTimeout(poll, document.hidden ? 2000 : 450)
+        if (data.status === 'running' || data.busy?.length && !data.hold) {
+          timer = window.setTimeout(poll, document.hidden ? 2000 : data.status === 'running' ? 450 : 1000)
+        }
       } catch (err) {
         if (live && !client.signal.aborted) update({ client, run, error: reason(err) })
       }
@@ -74,24 +76,38 @@ export default function CommandSession({ client, detail, servers, disabled, prev
     refresh(n => n + 1)
   })
   const pending = data.targets.filter(v => ['pending', 'inflight'].includes(v.status) && !v.stopping)
-  const next = !running && ['success', 'failed', 'stopped'].includes(data.status) && detail.summary.status === data.status &&
-    !data.rounds.some(v => ['running', 'review', 'paused'].includes(v.status))
   const nodes = data.definition.nodes
+  const busy = new Map(data.busy?.map(v => [v.node, v.run]))
+  const available = nodes.filter(n => !busy.has(n))
+  const occupied = recipient ? busy.get(recipient) : undefined
+  const finished = ['success', 'failed', 'stopped'].includes(data.status) && detail.summary.status === data.status
+  const next = !data.hold && (recipient ? !occupied && (running || finished) : finished && !busy.size)
+  const other = [...new Set([...busy.values()].filter(run => run !== id))]
   return <section aria-label="命令会话" className={s.stack}>
     <div className={s.actions}>
       <strong>命令会话 · {detail.definition.command} {detail.definition.preset}</strong>
       <Tag>{state[data.status]}</Tag>
       <span className={s.grow}>{data.targets.length} 台接收</span>
       {running && data.targets.length > 1 && <Button danger loading={action.busy} disabled={disabled || !pending.length}
-        onClick={() => send()}>停止全部</Button>}
+        onClick={() => send()}>{other.length ? '停止本轮' : '停止全部'}</Button>}
     </div>
     {!!action.error && <Alert type="warning" title={action.error} />}
     {running && <div className={s.muted}>回显按完整行脱敏。停止请求发出后请等待主机确认，已发生的操作不会撤销。</div>}
     {data.limited && <div className={s.problem}>实时回显已达上限，结束后请核对逐机回执。</div>}
+    {data.hold ? <div className={s.problem}>
+      请先处理暂停或待核对的命令，再继续发送。{data.hold !== id && <PageLink to="ops" params={{ run: data.hold }} label="查看待处理轮次" />}
+    </div> : !!busy.size && <div className={s.muted}>
+      {available.length ? available.length + ' 台可单独续发，选择就绪服务器后输入命令。' : '所有服务器均有未结束的命令。'}
+      全部目标就绪后可再次广播。
+    </div>}
+    {!!other.length && <div className={s.actions}>
+      {other.map(run => <PageLink key={run} to="ops" params={{ run }} label={'查看执行中的轮次 · ' + run.slice(0, 6)} />)}
+    </div>}
     {nodes.length > 1 && <div className={s.actions}>
       <Button type={!recipient ? 'primary' : 'default'} onClick={() => focus('')}>全部目标（{nodes.length}）</Button>
       {nodes.map(node => <Button key={node} type={recipient === node ? 'primary' : 'default'} onClick={() => focus(node)}>
         {names.get(node) || '服务器'} · {node.slice(0, 6)}
+        {!data.hold && !!busy.size && <Tag aria-hidden="true" color={busy.has(node) ? 'processing' : 'success'}>{busy.has(node) ? '忙碌' : '就绪'}</Tag>}
       </Button>)}
     </div>}
     {running && <div className={terminal.grid}>
@@ -108,6 +124,7 @@ export default function CommandSession({ client, detail, servers, disabled, prev
       </div>)}
     </div>}
     {recipient && !data.targets.some(v => v.node === recipient) && <div className={s.muted}>本轮未向这台服务器发送命令。</div>}
+    {occupied && occupied !== id && <div className={s.muted}>这台服务器正在处理其他轮次，请先查看该轮回执。</div>}
     {next && <Broadcast key={recipient} client={client} servers={servers} session={data.session} recipient={recipient}
       value={manualCopy(data.definition, ' 续发')} disabled={disabled} preview={preview} />}
     {data.rounds.length > 1 && <details>

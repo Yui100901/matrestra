@@ -19,6 +19,7 @@ import (
 )
 
 type Providers struct {
+	MatchServices  func(context.Context, *sql.Tx, access.Subject, map[string]string, bool) (map[string]api.ProjectServiceMatch, error)
 	ServerMembers  func(context.Context, *sql.Tx, access.Subject, api.ServerProjectQuery) ([]api.NodePlacement, error)
 	ServerReleases func(context.Context, *sql.Tx, access.Subject, []api.ServerProject) error
 	DeliveryCards  func(context.Context, *sql.Tx, access.Subject, []string) (map[string]*api.ProjectDeliveryCard, error)
@@ -63,7 +64,7 @@ func (s *Service) Search(ctx context.Context, q api.ProjectQuery) (api.ProjectPa
 	}
 	if q.Offset < 0 || q.Limit < 1 || q.Limit > 200 || len(q.Keyword) > 512 ||
 		!slices.Contains([]string{"", "name", "name_desc", "updated"}, q.Order) ||
-		!slices.Contains([]string{"", "configured", "empty"}, q.Filter) {
+		!slices.Contains([]string{"", "configured", "empty", "abnormal"}, q.Filter) || q.Filter == "abnormal" && !q.Cards {
 		return out, access.ErrInvalid
 	}
 	err := s.LocalRead(ctx, "projects.search", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
@@ -73,7 +74,7 @@ func (s *Service) Search(ctx context.Context, q api.ProjectQuery) (api.ProjectPa
 		}
 		const collection = `SELECT id,name,revision,description,updated_at
  FROM project_workspaces w WHERE space_id=?1 AND retired=0
- AND (?2='' OR EXISTS(SELECT 1 FROM project_environments e
+ AND (?2 IN ('','abnormal') OR EXISTS(SELECT 1 FROM project_environments e
    WHERE e.space_id=w.space_id AND e.project_id=w.id)=(?2='configured'))
  ORDER BY CASE WHEN ?3='updated' THEN updated_at END DESC,
           CASE WHEN ?3='name_desc' THEN name END DESC,
@@ -85,6 +86,21 @@ func (s *Service) Search(ctx context.Context, q api.ProjectQuery) (api.ProjectPa
 		defer rows.Close()
 		keyword := strings.ToLower(strings.TrimSpace(q.Keyword))
 		var ids []string
+		abnormal := q.Filter == "abnormal"
+		var candidates []api.Project
+		terms := map[string]string{}
+		add := func(p api.Project) {
+			if out.Total >= q.Offset && len(out.Items) < q.Limit {
+				if q.Cards {
+					if p.Card == nil {
+						p.Card = &api.ProjectCard{}
+					}
+					ids = append(ids, p.ID)
+				}
+				out.Items = append(out.Items, p)
+			}
+			out.Total++
+		}
 		for rows.Next() {
 			var p api.Project
 			var description string
@@ -92,22 +108,48 @@ func (s *Service) Search(ctx context.Context, q api.ProjectQuery) (api.ProjectPa
 			if err := rows.Scan(&p.ID, &p.Name, &p.Revision, &description, &updated); err != nil {
 				return err
 			}
-			if !allow(contract.Scope(p.ID)) || (!strings.Contains(strings.ToLower(p.Name), keyword) &&
-				!strings.Contains(strings.ToLower(p.ID), keyword)) {
+			if !allow(contract.Scope(p.ID)) {
 				continue
 			}
-			if out.Total >= q.Offset && len(out.Items) < q.Limit {
-				if q.Cards {
-					p.Description, p.UpdatedAt = description, updated
-					p.Card = &api.ProjectCard{}
-					ids = append(ids, p.ID)
-				}
-				out.Items = append(out.Items, p)
+			if q.Cards {
+				p.Description, p.UpdatedAt = description, updated
 			}
-			out.Total++
+			hit := strings.Contains(strings.ToLower(p.Name), keyword) || strings.Contains(strings.ToLower(p.ID), keyword)
+			if !q.Cards || s.MatchServices == nil || keyword == "" && !abnormal {
+				if hit && !abnormal {
+					add(p)
+				}
+				continue
+			}
+			candidates = append(candidates, p)
+			if !hit {
+				terms[p.ID] = keyword
+			} else if abnormal {
+				terms[p.ID] = ""
+			}
 		}
 		if err := rows.Err(); err != nil {
 			return err
+		}
+		// Match before slicing so service-only hits affect both ordering and
+		// totals. A name hit can have any abnormal service. A service-only
+		// search must match the very service reporting the problem.
+		var matches map[string]api.ProjectServiceMatch
+		if len(terms) > 0 {
+			matches, err = s.MatchServices(ctx, tx, a, terms, abnormal)
+			if err != nil {
+				return err
+			}
+		}
+		for _, p := range candidates {
+			if _, need := terms[p.ID]; need {
+				match, ok := matches[p.ID]
+				if !ok {
+					continue
+				}
+				p.Card = &api.ProjectCard{Match: &match}
+			}
+			add(p)
 		}
 		if len(ids) == 0 {
 			return nil

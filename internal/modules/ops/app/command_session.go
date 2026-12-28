@@ -80,21 +80,55 @@ func startSession(r *run) {
 	r.Terminal = &terminalState{}
 }
 
-// Also check explicit retries and resumes. Do not start another round
-// while a sibling has an uncertain result or outstanding dispatch.
+// A session can have several live rounds, but a receiver may only be
+// reserved by one. Inspect all rounds, even ones outside the history window.
+// An unknown receipt or a paused plan still requires an explicit decision.
+func sessionReservations(ctx context.Context, tx *sql.Tx, actor access.Subject, session, skip string) ([]api.OpsSessionBusy, string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT r.id, r.status, json_extract(v.value,'$.node'), json_extract(v.value,'$.status')
+ FROM ops_runs r JOIN json_each(CAST(r.snapshot AS TEXT),'$.Results') v
+ WHERE r.space_id=? AND r.member=? AND r.id<>? AND r.status IN ('running','review','paused')
+ AND json_extract(CAST(r.snapshot AS TEXT),'$.Summary.session')=?
+ ORDER BY r.started_at,r.id,v.key`, actor.Space, actor.Member, skip, session)
+	if err != nil {
+		return nil, "", err
+	}
+	defer rows.Close()
+	var busy []api.OpsSessionBusy
+	var hold string
+	for rows.Next() {
+		var id, status, node, state string
+		if err := rows.Scan(&id, &status, &node, &state); err != nil {
+			return nil, "", err
+		}
+		if status != "running" || state == "unknown" {
+			hold = id
+		}
+		// A failed target might belong to a retry that has just been
+		// enqueued. Only release a definitive success or a confirmed stop.
+		if state != "success" && state != "stopped" {
+			busy = append(busy, api.OpsSessionBusy{Node: node, Run: id})
+		}
+	}
+	return busy, hold, rows.Err()
+}
+
+// Check inside the enqueue transaction, including explicit retries and
+// resumes. Automatic continuation retains its original reservation.
 func sessionAvailable(ctx context.Context, tx *sql.Tx, r *run) error {
 	if r.Terminal == nil || r.Summary.Status == "running" {
 		return nil
 	}
-	var active bool
-	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM ops_runs WHERE space_id=? AND member=? AND id<>?
- AND status IN ('running','review','paused') AND json_extract(CAST(snapshot AS TEXT),'$.Summary.session')=?)`,
-		r.Frozen.Actor.Space, r.Summary.Member, r.Summary.ID, r.Summary.Session).Scan(&active)
+	busy, hold, err := sessionReservations(ctx, tx, r.Frozen.Actor, r.Summary.Session, r.Summary.ID)
 	if err != nil {
 		return err
 	}
-	if active {
+	if hold != "" {
 		return access.ErrConflict
+	}
+	for _, v := range r.Results {
+		if domain.Eligible(v, r.Retry) && slices.ContainsFunc(busy, func(b api.OpsSessionBusy) bool { return b.Node == v.Node }) {
+			return access.ErrConflict
+		}
 	}
 	return nil
 }
@@ -150,6 +184,10 @@ func (s *Service) CommandSession(ctx context.Context, in api.OpsSessionQuery) (a
 		out = api.OpsCommandSession{Session: r.Summary.Session, Run: r.Summary.ID, Status: r.Summary.Status, Definition: d,
 			After: len(v.Echo), Echo: append([]api.OpsEcho{}, v.Echo[in.After:]...), Limited: v.Limited,
 			Targets: []api.OpsSessionTarget{}, Rounds: []api.OpsSessionRound{}}
+		out.Busy, out.Hold, err = sessionReservations(ctx, tx, a, out.Session, "")
+		if err != nil {
+			return err
+		}
 		for _, item := range r.Results {
 			out.Targets = append(out.Targets, api.OpsSessionTarget{Node: item.Node, Status: item.Status, Exit: item.Exit,
 				Stopping: v.Stop[item.Node] && (item.Status == "pending" || item.Status == "inflight")})

@@ -58,6 +58,8 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
   const [step, select] = useState<string>()
   const [fit, frame] = useState(0)
   const [template, pick] = useState<number>()
+  const [flow, showFlow] = useState(false)
+  const addFlow = project?.renderFlowTemplate ? () => showFlow(true) : undefined
   const [issues, report] = useState<GraphIssue[]>([])
   const [conflict, stale] = useState<GraphRecord>()
   const [review, preview] = useState<Review>()
@@ -161,7 +163,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
     ...canEdit ? [
       { key: 'undo', label: '撤销', icon: <UndoOutlined aria-hidden="true" />, disabled: !h.past.length || busy, onClick: () => change('undo') },
       { key: 'redo', label: '重做', icon: <RedoOutlined aria-hidden="true" />, disabled: !h.future.length || busy, onClick: () => change('redo') },
-      { key: 'template', label: '追加模板', disabled: busy, onClick: () => pick(0) },
+      { key: 'template', label: '追加模板', disabled: busy, onClick: addFlow ?? (() => pick(0)) },
       { key: 'arrange', label: '自动排布', disabled: empty || busy, onClick: () => edit(arrange(draft), true) },
     ] : [],
     ...canEdit && base.replaced ? [{
@@ -231,7 +233,7 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
           <p>先设置入口，再连接处理步骤和结束节点。也可以试用示例。</p>
           <div className={s.actions}>
             <Button type="primary" disabled={!start || busy} onClick={() => insert(start)}>添加开始节点</Button>
-            <Button disabled={busy} onClick={() => pick(0)}>预览数值加一</Button>
+            <Button disabled={busy} onClick={addFlow ?? (() => pick(0))}>{addFlow ? '添加执行流' : '预览数值加一'}</Button>
           </div>
           {!start && <p>缺少开始步骤，请检查模块是否已启用。</p>}
         </div>}
@@ -239,8 +241,10 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
       <section className={c.sidebar} aria-label="步骤与节点属性" ref={sidebar}>
         {canEdit && <PresetSteps draft={draft} selected={n} catalog={catalog} busy={busy} edit={(next, id) => { edit(next, true); choose(id) }} />}
         {canEdit && project && <ProjectTemplates client={client} project={project} name={name} draft={draft} selected={n} catalog={catalog}
+          addFlow={!empty ? addFlow : undefined}
           target={{ projectId: project.id, id: base.id, revision: base.revision, latest: base.latest }}
           unavailable={dirty || !!conflict || !base.id}
+          ruleSource={base.actions.includes('engine.rules') && !!base.latest && base.versions[0]?.revision === base.revision}
           appended={(summary, added) => {
             const updated = { ...base, ...summary, replaced: undefined, draft: {
               nodes: [...draft.nodes, ...added.nodes], edges: [...draft.edges, ...added.edges],
@@ -263,6 +267,9 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
         {base.id && <div className={s.muted}>执行图标识 <CopyableID value={base.id} label="复制执行图标识" /></div>}
       </section>
     </div>
+    {flow && canEdit && project?.renderFlowTemplate?.(draft,
+      (next, id) => { edit(next, true); choose(id); showFlow(false) },
+      () => { showFlow(false); pick(0) }, () => showFlow(false))}
     {candidate && fragment && <Modal open title="预览模板" width={850} okText="追加到画布" cancelText="取消" onCancel={() => pick(undefined)}
       okButtonProps={{ disabled: busy || !canEdit || draft.nodes.length + fragment.nodes.length > 256 || fragment.nodes.some(n => !specFor(n, catalog)) }}
       onOk={() => { const next = append(draft, fragment); edit(next, true); choose(next.nodes[draft.nodes.length]?.id ?? ''); pick(undefined) }}>

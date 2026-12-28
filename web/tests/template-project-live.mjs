@@ -29,7 +29,7 @@ try {
   const reuse = page.getByRole('button', { name: /复用项目链$/ })
   await reuse.click()
   const dialog = page.getByRole('dialog', { name: '复用项目链' })
-  await dialog.getByText('项目执行链或预设', { exact: false }).first().waitFor()
+  await dialog.getByRole('combobox', { name: '复用执行链' }).waitFor()
 
   async function choose(name, match) {
     const select = dialog.getByRole('combobox', { name })

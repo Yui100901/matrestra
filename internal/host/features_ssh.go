@@ -42,6 +42,10 @@ func mountSSH(ctx context.Context, r chi.Router, rt access.Runtime, init startup
 		p.bindUnitLocation(svc)
 	}
 	svc.RegisterMetrics(init.worker)
+	if init.credentialSources != nil && init.credentialChecks != nil {
+		init.credentialSources["ssh"] = svc.CredentialConsumers
+		init.credentialChecks["ssh"] = svc.VerifyCredentialConsumer
+	}
 	sshhttp.Mount(r, svc)
 	return nil
 }

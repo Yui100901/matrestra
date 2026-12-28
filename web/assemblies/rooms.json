@@ -145,7 +145,8 @@
       "007_settings.sql",
       "008_project.sql",
       "009_single_retry.sql",
-      "010_fanout.sql"
+      "010_fanout.sql",
+      "011_presets.sql"
     ],
     "page": {
       "title": "执行图",

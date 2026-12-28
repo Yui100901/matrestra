@@ -37,6 +37,17 @@ try {
       assert.ok(result.echo.length > 0)
       assert.ok(!JSON.stringify(result).includes('fixture-hidden'))
       assert.ok(!JSON.stringify(result).includes('not-public'))
+      assert.deepEqual(result.busy.map(v => v.node), ids)
+      // Stop only the queued peer. The active machine keeps running and the
+      // peer becomes available for an independent reviewed command.
+      const peerPane = text(session, '异地机房').locator('..')
+      await button(peerPane, '停止本机').click()
+      await session.getByText(/1 台可单独续发/).waitFor()
+      assert.equal(await field(session, '广播命令').count(), 0)
+      await button(session, '异地机房 · ' + second.slice(0, 6)).click()
+      await field(session, '单台命令输入').fill('kernel')
+      assert.equal(await button(session,'预检单台命令').isEnabled(), true)
+      await button(session, '全部目标（2）').click()
       await button(session, '停止全部').click()
       await text(session, '已停止').first().waitFor()
       await field(session, '广播命令').waitFor()
@@ -55,8 +66,13 @@ try {
       const next = await settledDialog(page)
       const [sent] = await Promise.all([page.waitForResponse('**/ops/apply'), button(next, '确认执行').click()])
       const single = (await sent.json()).runId
+      assert.ok(single)
       assert.notEqual(single, run)
+      await page.waitForURL(u => u.searchParams.get('run') === single)
       const results = page.getByRole('region', { name: '逐台结果' })
+      // The stopped two-host run may still be on screen when apply returns.
+      // It contains the same fixture output as the new single-host receipt.
+      await text(results, '已完成 1 / 1 台').waitFor()
       await results.getByText(/Linux session-fixture/).first().waitFor()
       assert.equal((await host.control()).commands, 1)
       assert.equal((await peer.control()).commands, 1)
@@ -70,7 +86,11 @@ try {
       await button(session, '全部目标（2）').click()
       await field(session, '广播命令').fill('kernel')
       await button(session, '预检广播').click()
-      await button(await settledDialog(page), '确认执行').click()
+      const broadcast = await settledDialog(page)
+      const [sentAll] = await Promise.all([page.waitForResponse('**/ops/apply'), button(broadcast, '确认执行').click()])
+      const followUp = (await sentAll.json()).runId
+      assert.ok(followUp && followUp !== single && followUp !== run)
+      await page.waitForURL(u => u.searchParams.get('run') === followUp)
       await text(results, '已完成 2 / 2 台').waitFor()
       assert.equal((await host.control()).commands, 2)
       assert.equal((await peer.control()).commands, 2)

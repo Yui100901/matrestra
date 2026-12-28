@@ -17,7 +17,7 @@ import s from '../../patterns/Fields.module.css'
 type Plan = { profile: EmailProfile } & ({ action: 'verify'; address: string } | { action: 'test' } | { action: 'remove' })
 const titles = { verify: '验证收件邮箱', test: '向本人发送测试邮件', remove: '解除邮箱绑定' }
 const effects = {
-  verify: '仅向下列一个地址发送邮箱验证码，旧码随即失效。验证成功后原邮箱会被替换，需重新选择告警偏好。',
+  verify: '仅向下列一个地址发送邮箱验证码，旧码随即失效。验证成功后原邮箱会被替换，需重新选择邮件偏好。',
   test: '仅向本人已验证的邮箱发送一封通道测试邮件。每分钟最多申请一次。',
   remove: '停止本人的告警邮件，解除已绑定邮箱并使未使用的验证码失效。已发出的邮件无法撤回。',
 }
@@ -36,8 +36,10 @@ export default function Notifications(props: Context) {
   const pendingOnly = plan?.action === 'remove' && !plan.profile.verified
   const device = has(account, 'notices.read') && has(account, 'events.subscribe')
   const service = has(account, 'services.read')
+  const project = has(account, 'projects.read') && has(account, 'delivery.read') &&
+    (has(account, 'delivery.build') || has(account, 'delivery.artifacts') || has(account, 'delivery.protect'))
   const inbox = has(account, 'ops.read') || (service && has(account, 'services.manage')) ||
-    (has(account, 'projects.read') && has(account, 'delivery.read') && has(account, 'delivery.artifacts')) ||
+    project ||
     (has(account, 'nodes.read') && has(account, 'ssh.read') && has(account, 'ssh.collect'))
   function updated(message = '') {
     report(message)
@@ -45,15 +47,16 @@ export default function Notifications(props: Context) {
     reset(n => n + 1)
     void profile.reload()
   }
-  function preferences(devices: boolean, services: boolean) {
+  function preferences(devices: boolean, services: boolean, projectResults = !!p?.projectResults) {
     if (!p) return
     void run(async () => {
-      await client.call('emailPreferences', { revision: p.revision, devices, services, remove: false })
+      await client.call('emailPreferences', { revision: p.revision, devices, services, projectResults, remove: false })
       updated('已保存通知偏好')
     })
   }
   return <div className={s.stack}>
-    <PageHeader title="通知中心" description={inbox ? '查看服务器、运维任务和项目服务的消息。接收告警邮件前请验证本人邮箱。' :
+    <PageHeader title="通知中心" description={project ? '可在站内订阅中按项目选择自动任务结果。接收邮件前请验证本人邮箱。' :
+      inbox ? '查看服务器告警和运维消息。接收邮件前请验证本人邮箱。' :
       '先验证本人邮箱，再选择需要的告警。邮件只提示状态变化，详情请登录控制台查看。'}
       actions={<><PageLink to="inbox" label="设备通知与告警" /><Button onClick={() => updated()}>刷新状态</Button></>} />
     {inbox && <Inbox {...props} epoch={epoch} />}
@@ -80,7 +83,7 @@ export default function Notifications(props: Context) {
           </div>
           <div><Button disabled={busy || !email.includes('@')} onClick={() => review({ action: 'verify', profile: p, address: email })}>发送验证码</Button></div>
           {p.pendingUntil > 0 && <>
-            <span className={s.code}>请填写发往 {p.pendingMasked} 的 8 位邮箱验证码。验证成功后需重新选择告警偏好。</span>
+            <span className={s.code}>请填写发往 {p.pendingMasked} 的 8 位邮箱验证码。验证成功后需重新选择邮件偏好。</span>
             <span>验证码有效至 {new Date(p.pendingUntil).toLocaleTimeString('zh-CN')}，最多尝试 5 次。重新发送需间隔 1 分钟。</span>
             <div className={s.actions}>
               <Input aria-label="邮箱验证码" inputMode="numeric" autoComplete="one-time-code" maxLength={8}
@@ -100,6 +103,8 @@ export default function Notifications(props: Context) {
             接收本人订阅且仍可查看的设备告警</Checkbox>
           <Checkbox checked={p.services} disabled={busy || !service && !p.services} onChange={e => preferences(p.devices, e.target.checked)}>
             接收有读取权限的服务告警与恢复通知</Checkbox>
+          {(project || p.projectResults) && <Checkbox checked={!!p.projectResults} disabled={busy}
+            onChange={e => preferences(p.devices, p.services, e.target.checked)}>接收已订阅的项目自动任务邮件</Checkbox>}
           {(!device || !service) && <span className={s.muted}>选项不可用时，请检查对应模块、站内通知与设备订阅权限或服务读取权限。</span>}
         </div>}
       </div>

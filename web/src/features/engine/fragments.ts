@@ -84,3 +84,27 @@ export function extract(draft: GraphDraft, ids: string[], catalog: StepSpec[]): 
 export function asTemplate(draft: GraphDraft): GraphDraft {
   return { ...draft, nodes: draft.nodes.map(n => n.type !== 'engine.start' ? n : { ...n, sources: [] }) }
 }
+
+// Saving an entry must not silently sever another branch, drop an input
+// or export an actor-bound setting. Mirror the server's checks for feedback.
+export function presetSelection(draft: GraphDraft, entries: string[], catalog: StepSpec[]): Extraction {
+  if (!entries.length) return { error: '请选择至少一个入口。' }
+  const group = new Set(entries)
+  if (group.size !== entries.length || entries.some(id => !draft.nodes.some(n => n.id === id && n.type === 'engine.start')))
+    return { error: '入口已变更，请重新选择。' }
+  for (const id of group) for (const e of draft.edges) if (e.from === id) group.add(e.to)
+  const nodes = draft.nodes.filter(n => group.has(n.id))
+  if (nodes.length !== group.size || draft.edges.some(e => group.has(e.from) !== group.has(e.to)) ||
+    nodes.some(n => n.inputs?.some(i => i.from && !group.has(i.from))))
+    return { error: '所选路径与其他入口共享节点或数据，请一起选择相关入口或先拆分。' }
+  for (const n of nodes) {
+    const step = specFor(n, catalog)
+    const name = n.label || n.id
+    if (!step) return { error: name + ' 的步骤版本不可用，请先调整。' }
+    if (n.environment?.length || n.buildArgs?.length) return { error: name + ' 引用了环境来源或构建参数，请先移除。' }
+    if ([...n.parameters ?? [], ...n.outputs ?? []].some(p => p.setting || p.kind === 'credential') ||
+      n.inputs?.some(i => step.inputs?.some(p => p.name === i.name && p.kind === 'credential')))
+      return { error: name + ' 引用了变量集合或凭据，请先移除引用。' }
+  }
+  return { error: '', draft: asTemplate({ nodes, edges: draft.edges.filter(e => group.has(e.from)) }) }
+}

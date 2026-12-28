@@ -3,6 +3,7 @@ package api
 // Projects and revisions are checked for both ends of the copy. A concurrent
 // publish also invalidates the previous preview even if the draft is unchanged.
 type GraphTemplatePoint struct {
+	Preset    bool   `json:"preset,omitempty"`
 	ProjectID string `json:"projectId"`
 	ID        string `json:"id"`
 	Revision  int64  `json:"revision"`

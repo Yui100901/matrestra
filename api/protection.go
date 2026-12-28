@@ -28,6 +28,7 @@ type ProtectionConfig struct {
 }
 
 type ProtectionQuery struct {
+	JobID      string `json:"jobId,omitempty"`
 	ProjectID  string `json:"projectId"`
 	Service    string `json:"service"`
 	CopyOffset int    `json:"copyOffset"`

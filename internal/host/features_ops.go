@@ -93,6 +93,9 @@ func mountOps(ctx context.Context, r chi.Router, rt access.Runtime, init startup
 	}
 	s.Register(init.worker)
 	init.search.Register("ops", s.FindPlans, "plan")
+	if init.credentialSources != nil {
+		init.credentialSources["ops"] = s.CredentialConsumers
+	}
 	opshttp.Mount(r, s)
 	return nil
 }

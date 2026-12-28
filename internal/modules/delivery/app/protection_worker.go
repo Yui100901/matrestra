@@ -304,6 +304,11 @@ func (s *Service) protectJob(ctx context.Context, j work.Job) (work.Command, err
 		if err != nil {
 			return err
 		}
+		if v.Job.Trigger == "schedule" && s.NotifyProtection != nil {
+			if err := s.NotifyProtection(ctx, tx, j.Space, v.Scope.Project, "delivery.protection", v.Job.ID); err != nil {
+				return err
+			}
+		}
 		return s.Bus.Audit(ctx, tx, j.Trace, "delivery.protection_"+v.Job.Kind, outcome)
 	}, nil
 }
