@@ -24,6 +24,11 @@ const states: Record<string, string> = {
 
 const names: Record<string, string> = { project: '项目', node: '设备', run: '运行', log: '日志源' }
 
+function onlyProject(entries: AssistantCitation[], project: string) {
+  const source = entries[0]?.source
+  return entries.length === 1 && source?.kind === 'project' && source.id === project
+}
+
 function Citations({ entries }: { entries: AssistantCitation[] }) {
   return entries.map(c => <div className={s.row} key={c.number}>
     <div className={s.grow}>
@@ -52,19 +57,20 @@ const empty: AssistantSession = { id: '', revision: 0, turns: [] }
 const requestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
 
 type Props = Context & {
-  submitted: string[]
-  proposal: (turn: AssistantTurn, working: boolean) => ReactNode
+  project?: string
+  submitted?: string[]
+  proposal?: (turn: AssistantTurn, working: boolean) => ReactNode
   offline?: boolean
   active: boolean
   onDraft?: (unsent: boolean) => void
-  settings: () => void
+  settings?: () => void
 }
-export default function Conversation({ client, account, proposal, submitted, offline, settings, active, onDraft }: Props) {
+export default function Conversation({ client, account, project, proposal, submitted, offline, settings, active, onDraft }: Props) {
   const { memory } = useNavigation()
   const owner = JSON.stringify([account.viewKey, account.space.id, account.member.id])
   const [prior] = useState(() => returns.get(memory))
   const [current, setSession] = useState<AssistantSession>()
-  const resume = !!prior?.id && prior.owner === owner && !current
+  const resume = !project && !!prior?.id && prior.owner === owner && !current
   const restored = useQuery(client, 'assistantSession', { id: prior?.id || '' }, resume)
   const session = current ?? restored.data ?? empty
   useListPosition(memory, !resume || !!restored.data || !!restored.error)
@@ -92,24 +98,24 @@ export default function Conversation({ client, account, proposal, submitted, off
     if (range.current) field.setSelectionRange(...range.current)
     field.scrollIntoView({ block: 'nearest' })
   }, [active, unsent])
-  const [diagnose, setDiagnose] = useState(false)
+  const [diagnose, setDiagnose] = useState(!!project)
   const [drafting, setDrafting] = useState(false)
   const [plan, setPlan] = useState(blankPlan)
   const [ids, setIds] = useState<Record<string, string>>({})
   const [preview, setPreview] = useState<AssistantContext>()
-  const sources: AssistantSource[] = Object.keys(names).flatMap(kind => {
+  const sources: AssistantSource[] = project ? [{ kind: 'project', id: project }] : Object.keys(names).flatMap(kind => {
     const id = ids[kind]?.trim()
     return id ? [{ kind, id }] : []
   })
   const [pending, remember] = useState<AssistantAsk>()
   const [notice, report] = useState('')
   const { busy, error, run, clear } = useAction()
-  useDraft(!!question || busy)
+  const discard = useDraft(!!question || busy)
   const hasKey = account.permissions.includes('vault.use')
   const template = drafting && plan.method === 'template'
   const canUse = hasKey || template
-  const create = account.permissions.includes('engine.create')
-  const manual = [...account.permissions, ...account.scoped].includes('engine.read')
+  const create = !project && account.permissions.includes('engine.create')
+  const manual = !project && [...account.permissions, ...account.scoped].includes('engine.read')
   const manage = account.permissions.includes('ai.manage')
   const running = session.turns.at(-1)?.state === 'running'
   // Only a deliberate shortcut moves focus. A background update, resizing
@@ -126,9 +132,29 @@ export default function Conversation({ client, account, proposal, submitted, off
     const height = window.visualViewport?.height ?? window.innerHeight
     if (bounds.bottom > height || bounds.top < 0) composer.current.scrollIntoView({ block: 'center' })
   }, [template, active, unsent])
+  function resetComposer() {
+    edit(''); setIds({}); setPreview(undefined); remember(undefined); setPlan(blankPlan)
+    setDrafting(false); setDiagnose(!!project); report(''); clear()
+  }
+  function switchSession(next: () => void) {
+    const proceed = () => { returns.delete(memory); resetComposer(); next() }
+    if (question) discard(proceed, '切换会话将清空未发送的问题、已选资源和草稿设置。', '清空并切换')
+    else proceed()
+  }
   async function read(id: string) {
+    if (project && !id) return
     report('')
+    if (project) setPreview(undefined)
     const latest = await client.call('assistantSession', { id })
+    // A session edited in another tab can acquire unrelated turns. Never
+    // render them or reuse that session inside this project.
+    if (project && (latest.id !== id || latest.turns.some(turn => turn.state !== 'restricted' &&
+      (turn.mode !== 'diagnosis' || !onlyProject(turn.citations, project))))) {
+      setSession(empty)
+      remember(undefined)
+      report('会话来源已变化，请重新预览本项目。')
+      return
+    }
     setSession(latest)
     if (!latest.id) report('还没有会话记录')
   }
@@ -150,30 +176,30 @@ export default function Conversation({ client, account, proposal, submitted, off
   function toggleDraft(enabled: boolean) {
     setDrafting(enabled); setDiagnose(false); setPreview(undefined); setPlan(blankPlan); remember(undefined); clear(); report('')
   }
-  return <Panel title="问答与草稿预览" extra={<div className={s.actions}>
+  return <Panel title={project ? '只读诊断' : '问答与草稿预览'} extra={!project && <div className={s.actions}>
     {(manual || create) && !drafting && <Button type="primary" disabled={busy} onClick={() => { moveFocus.current = 'template'; toggleDraft(true) }}>使用离线模板</Button>}
     {(manual || create) && <PageLink to="engine" label="查看已有执行图" onVisit={() => {
       if (session.id) returns.set(memory, { owner, id: session.id })
       else returns.delete(memory)
     }} />}
-    {manage && <Button onClick={settings}>检查模型设置</Button>}
+    {manage && settings && <Button onClick={settings}>检查模型设置</Button>}
   </div>}>
     <div className={s.stack}>
       {restored.error && <Alert type="warning" title="无法恢复原会话，请核对权限或重新读取会话。" />}
       {(drafting || session.turns.some(t => t.suggestion)) && <div className={s.muted}>查看执行图只打开目录，不保存建议。返回后会重新读取本会话。</div>}
       {offline && !drafting && <div className={s.note}>{manual || create ?
         '未配置外部模型，可直接使用离线模板预览执行图。' : '未配置外部模型，请联系管理员配置。离线模板需要执行图读取或创建权限。'}</div>}
-      <div className={s.row}>
-        <Button disabled={busy} onClick={() => void run(() => read(session.id))}>
+      {(!project || session.id) && <div className={s.row}>
+        <Button disabled={busy} onClick={() => session.id ? void run(() => read(session.id)) : switchSession(() => void run(() => read('')))}>
           {session.id ? '刷新会话' : '读取最近会话'}
         </Button>
         {session.id && <>
           <span className={s.muted}>本人最近 20 轮 · 修订 {session.revision}</span>
-          <Button disabled={busy} onClick={() => { returns.delete(memory); setSession(empty); remember(undefined); report(''); clear() }}>新建会话</Button>
+          <Button disabled={busy} onClick={() => switchSession(() => setSession(empty))}>新建会话</Button>
         </>}
-      </div>
+      </div>}
       <div role="log" className={s.stack} aria-label="会话记录">
-        {session.turns.map(turn => <Turn key={turn.id} turn={turn} submitted={submitted.includes(turn.id)}>{turn.revision === session.revision && proposal(turn, busy)}</Turn>)}
+        {session.turns.map(turn => <Turn key={turn.id} turn={turn} submitted={!!submitted?.includes(turn.id)}>{turn.revision === session.revision && proposal?.(turn, busy)}</Turn>)}
       </div>
       {(manual || create) && <Checkbox checked={drafting} disabled={busy} onChange={e => toggleDraft(e.target.checked)}>生成执行图草稿</Checkbox>}
       {drafting && <details open={!create}>
@@ -182,21 +208,32 @@ export default function Conversation({ client, account, proposal, submitted, off
         <DraftOptions client={client} plan={plan} busy={busy} read={manual} create={create} models={hasKey && !offline}
           change={p => { setPlan(p); remember(undefined); clear(); report('') }} />
       </details>}
-      {!drafting && <Checkbox checked={diagnose} disabled={busy} onChange={e => {
+      {!project && !drafting && <Checkbox checked={diagnose} disabled={busy} onChange={e => {
         setDiagnose(e.target.checked); setPreview(undefined); remember(undefined); clear(); report('')
       }}>引用授权摘要进行诊断</Checkbox>}
       {diagnose && <>
-        <div className={s.muted}>从相应工作台复制标识。每类可选一条。预览只在本地读取，不会调用模型。</div>
-        <div className={s.fields}>
-          {Object.entries(names).map(([kind, name]) => <label className={s.field} key={kind}>{name}标识
-            <Input aria-label={name + '标识'} value={ids[kind] ?? ''} maxLength={80} disabled={busy}
-              onChange={e => { setIds({ ...ids, [kind]: e.target.value }); setPreview(undefined); remember(undefined); clear() }} />
-          </label>)}
-        </div>
+        {project ? <div className={s.note}>
+          <span className={s.code}>项目编号　{project}</span>
+          <div>仅引用本项目的授权摘要。先预览再决定是否发送，预览不会调用模型。</div>
+        </div> : <>
+          <div className={s.muted}>从相应工作台复制标识。每类可选一条。预览只在本地读取，不会调用模型。</div>
+          <div className={s.fields}>
+            {Object.entries(names).map(([kind, name]) => <label className={s.field} key={kind}>{name}标识
+              <Input aria-label={name + '标识'} value={ids[kind] ?? ''} maxLength={80} disabled={busy}
+                onChange={e => { setIds({ ...ids, [kind]: e.target.value }); setPreview(undefined); remember(undefined); clear() }} />
+            </label>)}
+          </div>
+        </>}
         <div><Button disabled={busy || !sources.length} onClick={() => void run(async () => {
           setPreview(undefined)
           remember(undefined)
-          setPreview(await client.call('assistantContext', { sources }))
+          report('')
+          const result = await client.call('assistantContext', { sources })
+          if (project && !onlyProject(result.citations, project)) {
+            report('诊断依据与本项目不匹配，请返回项目后重新进入。')
+            return
+          }
+          setPreview(result)
         })}>预览诊断依据</Button></div>
         {preview && <div className={s.note}><Citations entries={preview.citations} />
           <div className={s.muted}>{preview.revision ? '仅发送上列编号、类型和摘要，不含对象标识。' : '移除不可用的来源后请重新预览。'}</div>
