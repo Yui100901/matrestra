@@ -95,6 +95,7 @@ export function Bindings({ client, n, ports, nodes, catalog, update }: {
       {host && <div>{host.registry ? '镜像仓库 · ' + host.registry : '未配置镜像仓库'}</div>}
       {!host && !project.dockerLoading && <span role="alert">请绑定当前项目中支持镜像操作的测试服务器。换机或修订变化后请重新选择。</span>}
       {n.type === 'containers.build' && <div>镜像构建需要与所选平台匹配的可执行文件产物。</div>}
+      {n.type === 'containers.dockerfile' && <div>选择与目标平台匹配的目录产物。上下文填 . 或产物内子目录，Dockerfile 路径相对上下文。经典构建器的 RUN 指令无网络。</div>}
       <div className={s.actions}>
         <Button size="small" onClick={project.refresh}>刷新项目资源</Button>
         {host ? <PageLink to="images" params={{ project: project.id, target: host.targetId }} label="查看服务器镜像" newTab /> :
@@ -106,7 +107,8 @@ export function Bindings({ client, n, ports, nodes, catalog, update }: {
       const binding = inputs.find(v => v.name === p.name)
       const set = (v?: GraphInput) => update([...inputs.filter(x => x.name !== p.name), ...(v ? [v] : [])])
       const image = n.type === 'containers.build'
-      const groups = image ? result.data?.map(v => ({ ...v, products: v.products.filter(p => p.kind === 'file') })) : result.data
+      const directory = n.type === 'containers.dockerfile'
+      const groups = image || directory ? result.data?.map(v => ({ ...v, products: v.products.filter(p => p.kind === (directory ? 'directory' : 'file')) })) : result.data
       const references = outputChoices(nodes.filter(v => v.id !== n.id), catalog, p, binding, groups)
       const isProduct = p.kind === 'artifact'
       const parameter = isProduct && dynamic.find(v => v.id === binding?.from && binding.port?.startsWith('product_'))
@@ -162,7 +164,7 @@ export function Bindings({ client, n, ports, nodes, catalog, update }: {
         {parameter && <label className={s.field}>运行时产物名称<Input aria-label={'绑定产物名称 ' + p.name} maxLength={40}
           value={binding?.port?.slice(8, -3) ?? ''} onChange={e => set({ name: p.name, from: parameter.id, port: productPort(e.target.value) })} />
           {!portName(binding?.port) && <span>请输入以小写字母开头的产物名称，可含数字和下划线。</span>}</label>}
-        {binding?.value != null && (project?.renderResource(p, binding.value || undefined, value => set({ name: p.name, value: value || '' }), false, image)
+        {binding?.value != null && (project?.renderResource(p, binding.value || undefined, value => set({ name: p.name, value: value || '' }), false, image, undefined, directory)
           || <Value port={p} label={'固定值 ' + p.name} value={binding.value} set={value => set({ name: p.name, value })} />)}
       </div>
     })}
