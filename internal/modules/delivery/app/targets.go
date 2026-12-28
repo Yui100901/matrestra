@@ -174,18 +174,47 @@ func (s *Service) Targets(ctx context.Context, in api.ProjectRef) (api.TargetPag
 	return s.TargetList(ctx, api.DeployTargetsQuery{ID: in.ID})
 }
 
+// VisibleTargets is shared with read-only projections in the same transaction.
+// Executing against a target still requires VerifiedTarget.
+func (s *Service) VisibleTargets(ctx context.Context, tx *sql.Tx, a access.Subject, project string) ([]api.DeployTarget, error) {
+	if _, err := s.authorize(ctx, tx, a, project, "delivery.artifacts"); err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT snapshot FROM delivery_targets p WHERE space_id=? AND project_id=? AND removed=0 AND revision=(SELECT MAX(revision) FROM delivery_targets WHERE space_id=p.space_id AND id=p.id) ORDER BY id`, a.Space, project)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []api.DeployTarget{}
+	for rows.Next() {
+		var raw []byte
+		var v destination
+		if err = rows.Scan(&raw); err != nil {
+			return nil, err
+		}
+		if err = json.Unmarshal(raw, &v); err != nil {
+			return nil, err
+		}
+		t := v.Target
+		if t.ProjectID == project && t.Machine.ProjectID == project && !t.Remove && s.Use != nil && s.Use(ctx, tx, a, t.Machine) == nil {
+			out = append(out, t)
+		}
+	}
+	return out, rows.Err()
+}
+
 func (s *Service) TargetList(ctx context.Context, in api.DeployTargetsQuery) (api.TargetPage, error) {
 	out := api.TargetPage{Targets: []api.DeployTarget{}}
 	err := s.LocalRead(ctx, "delivery.targets", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if len(in.Environment) > 128 {
 			return access.ErrInvalid
 		}
-		if _, err := s.authorize(ctx, tx, a, in.ID, "delivery.artifacts"); err != nil {
+		var err error
+		if out.Targets, err = s.VisibleTargets(ctx, tx, a, in.ID); err != nil {
 			return err
 		}
 		sc := projects.Scope(in.ID)
 		out.CanConfigure = s.Demand(ctx, tx, "delivery.targets", sc) == nil
-		var err error
 		out.Services, err = projectServices(ctx, tx, a.Space, in.ID)
 		if err != nil {
 			return err
@@ -193,27 +222,6 @@ func (s *Service) TargetList(ctx context.Context, in api.DeployTargetsQuery) (ap
 		out.CanExecute = s.Demand(ctx, tx, "delivery.execute", sc) == nil
 		out.CanDeploy = s.Demand(ctx, tx, "delivery.deploy", sc) == nil
 		out.CanReconcile = s.Demand(ctx, tx, "delivery.reconcile", sc) == nil
-		rows, err := tx.QueryContext(ctx, `SELECT snapshot FROM delivery_targets p WHERE space_id=? AND project_id=? AND removed=0 AND revision=(SELECT MAX(revision) FROM delivery_targets WHERE space_id=p.space_id AND id=p.id) ORDER BY id`, a.Space, in.ID)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var raw []byte
-			var v destination
-			if err := rows.Scan(&raw); err != nil {
-				return err
-			}
-			if err := json.Unmarshal(raw, &v); err != nil {
-				return err
-			}
-			if s.Use != nil && s.Use(ctx, tx, a, v.Target.Machine) == nil {
-				out.Targets = append(out.Targets, v.Target)
-			}
-		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
 		if in.Releases {
 			out.Releases, err = s.serviceReleases(ctx, tx, a, in, out.Targets)
 		}

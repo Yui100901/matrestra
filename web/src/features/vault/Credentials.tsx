@@ -84,7 +84,7 @@ export function CredentialDetail({ client, detail, owner, blocked, act, rotateFi
         </div>
       </div>
     </Panel>
-    {['connection', 'delivery'].includes(item.purpose) && <CredentialUsage client={client} key={item.id + '/' + item.revision} item={item} />}
+    {['connection', 'delivery', 'integration'].includes(item.purpose) && <CredentialUsage client={client} key={item.id + '/' + item.revision} item={item} />}
     <Panel title="引用与影响">
       {!detail.consumers.length && <span className={s.muted}>尚无引用。</span>}
       {detail.consumers.map(r => <div className={s.row} key={r.referenceId}>

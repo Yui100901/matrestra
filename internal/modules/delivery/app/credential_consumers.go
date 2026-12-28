@@ -11,6 +11,20 @@ import (
 )
 
 func (s *Service) CredentialConsumers(ctx context.Context, tx *sql.Tx, a access.Subject, v api.Credential, history bool, out *api.VaultUsage) error {
+	// The verifier requests only locations that can actually be tested.
+	if history {
+		if v.Purpose == "integration" {
+			return s.credentialHooks(ctx, tx, a, v, out)
+		}
+		if v.Purpose == "delivery" || v.Purpose == "connection" {
+			if err := s.credentialProtection(ctx, tx, a, v, out); err != nil {
+				return err
+			}
+		}
+		if v.Purpose == "connection" {
+			return s.credentialMachines(ctx, tx, a, v, out)
+		}
+	}
 	if v.Purpose != "delivery" {
 		return nil
 	}

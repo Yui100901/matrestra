@@ -310,7 +310,7 @@ export default function Vault({ client, account, interrupted = false }: Context)
         ['版本', 'v' + current.version + (c.action === 'rotate' ? ' → v' + (current.version + 1) : '')],
         ...(c.action === 'attach' ? [['使用人', owner(c.memberId) + ' · ' + c.memberId], ['使用方', kinds[c.kind] + ' · ' + c.target]] as [string, string][] : []),
       ]} />
-      {(c.action === 'rotate' || c.action === 'pause') && ['connection', 'delivery'].includes(current.purpose) &&
+      {(c.action === 'rotate' || c.action === 'pause') && ['connection', 'delivery', 'integration'].includes(current.purpose) &&
         <CredentialUsage compact client={client} item={current} key={current.id + '/' + current.revision} />}
       {plan.impact.consumers.filter(r => c.action === 'withdraw' ? r.referenceId === c.referenceId : r.version === current.version && r.state !== 'revoked')
         .map(r => <div key={r.referenceId} className={s.note}>{kinds[r.kind]} · {r.target} · {owner(r.memberId)} · v{r.version} · {states[r.state]}
