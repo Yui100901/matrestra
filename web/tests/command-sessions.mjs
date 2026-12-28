@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict'
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { launch } from './runtime.mjs'
+import { assign, button, field, noOverflow, settledDialog, text } from './live.mjs'
+import { withConnectedServer } from './connected-server.mjs'
+import { withSSHFixture } from './local-ssh.mjs'
+import { peerServer } from './ops-broadcast.mjs'
+
+const browser = await launch()
+try {
+  await withConnectedServer(browser, 'ops', async context => {
+    const { admin, page, host, user, target, url, call, runtime } = context
+    await assign(admin, url, user.id, '会话命令', ['nodes.read', 'ops.read', 'ops.command', 'ssh.read', 'ssh.use'])
+    const root = join(runtime.root, 'session-peer')
+    mkdirSync(root)
+    await withSSHFixture(root, async peer => {
+      const second = await peerServer(context, peer)
+      const ids = [target.nodeId, second]
+      await host.control('hold')
+      await page.goto(url + '/console/ops?nodes=' + ids.join(',') + '&kind=command')
+      await field(page, '命令会话').click()
+      const input = field(page, '广播命令')
+      await input.fill('kernel --never-use-arbitrary-args')
+      assert.ok(await button(page, '预检广播').isDisabled())
+      await input.fill('kernel')
+      await button(page, '预检广播').click()
+      const review = await settledDialog(page)
+      assert.equal((await host.control()).commands, 0)
+      const [first] = await Promise.all([page.waitForResponse('**/ops/apply'), button(review, '确认执行').click()])
+      const run = (await first.json()).runId
+      const session = page.getByRole('region', { name: '命令会话', exact: true })
+      await session.getByText(/live line one/).first().waitFor()
+      await session.getByText(/live line two/).first().waitFor()
+      assert.equal(await session.getByText(/fixture-hidden|not-public/).count(), 0)
+      const result = await call('ops/command/session', { run, after: 0 })
+      assert.ok(result.echo.length > 0)
+      assert.ok(!JSON.stringify(result).includes('fixture-hidden'))
+      assert.ok(!JSON.stringify(result).includes('not-public'))
+      await button(session, '停止全部').click()
+      await text(session, '已停止').first().waitFor()
+      await field(session, '广播命令').waitFor()
+      assert.equal(await session.count(), 1)
+      assert.equal(await button(session, '停止全部').count(), 0)
+      assert.equal((await host.control()).commands, 1)
+      assert.equal((await peer.control()).commands, 0)
+      const final = await call('ops/command/session', { run, after: result.after })
+      assert.equal(final.status, 'stopped')
+      assert.deepEqual(final.targets.map(t => t.status), ['stopped', 'stopped'])
+      await noOverflow(page)
+      await host.control('resume')
+      await button(session, '异地机房 · ' + second.slice(0, 6)).click()
+      await field(session, '单台命令输入').fill('kernel')
+      await button(session, '预检单台命令').click()
+      const next = await settledDialog(page)
+      const [sent] = await Promise.all([page.waitForResponse('**/ops/apply'), button(next, '确认执行').click()])
+      const single = (await sent.json()).runId
+      assert.notEqual(single, run)
+      const results = page.getByRole('region', { name: '逐台结果' })
+      await results.getByText(/Linux session-fixture/).first().waitFor()
+      assert.equal((await host.control()).commands, 1)
+      assert.equal((await peer.control()).commands, 1)
+      const one = await call('ops/command/session', { run: single, after: 0 })
+      assert.equal(one.session, run)
+      assert.deepEqual(one.targets.map(t => t.node), [second])
+      assert.deepEqual(one.definition.nodes, ids)
+      await page.reload()
+      await session.getByText(/会话记录 · 最近 2 轮/).click()
+      assert.equal(await session.getByRole('link', { name: '查看回执' }).count(), 1)
+      await button(session, '全部目标（2）').click()
+      await field(session, '广播命令').fill('kernel')
+      await button(session, '预检广播').click()
+      await button(await settledDialog(page), '确认执行').click()
+      await text(results, '已完成 2 / 2 台').waitFor()
+      assert.equal((await host.control()).commands, 2)
+      assert.equal((await peer.control()).commands, 2)
+      assert.equal(await page.getByText(/fixture-hidden|not-public/).count(), 0)
+      await noOverflow(page)
+      console.log('Command session streams, stops, resumes one server and rechecks both authorized receivers')
+    })
+  }, ['services', 'logs', 'ops'], { viewport: { width: 1440, height: 900 } })
+} finally { await browser.close() }

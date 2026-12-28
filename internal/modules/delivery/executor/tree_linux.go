@@ -32,10 +32,15 @@ func (p *paths) Pop() any {
 	return v
 }
 
-func children(f *os.File, prefix string, pending *paths) error {
+func children(f *os.File, prefix string, pending *paths, filter domain.WorkspaceFilter) error {
 	for {
 		names, err := f.Readdirnames(256)
 		for _, name := range names {
+			// Prune before path validation or Open. A .git directory is never
+			// a legal artifact path, and excluded trees may contain links.
+			if filter.Excludes(prefix + name) {
+				continue
+			}
 			if !domain.Relative(name) {
 				return target.ErrUnsafe
 			}
@@ -53,6 +58,10 @@ func children(f *os.File, prefix string, pending *paths) error {
 // scan is shared by product capture and remote baseline inspection. It writes
 // entry frames when out != nil. The caller writes the end marker and digest.
 func scan(root target.Dir, name, kind string, out io.Writer) (api.DeployBaseline, error) {
+	return scanFiltered(root, name, kind, out, nil)
+}
+
+func scanFiltered(root target.Dir, name, kind string, out io.Writer, filter domain.WorkspaceFilter) (api.DeployBaseline, error) {
 	var result api.DeployBaseline
 	if !domain.Relative(name) || (kind != "file" && kind != "directory") {
 		return result, target.ErrUnsafe
@@ -89,14 +98,14 @@ func scan(root target.Dir, name, kind string, out io.Writer) (api.DeployBaseline
 			return result, target.ErrUnsafe
 		}
 		if rel == "" && e.Directory {
-			err = children(f, "", &pending)
+			err = children(f, "", &pending, filter)
 		} else {
 			if out != nil {
 				err = e.Header(out)
 			}
 			if err == nil && e.Directory {
 				fmt.Fprintf(tree, "D\x00%s\x00", rel)
-				err = children(f, rel+"/", &pending)
+				err = children(f, rel+"/", &pending, filter)
 			} else if err == nil {
 				h := sha256.New()
 				var w io.Writer = h

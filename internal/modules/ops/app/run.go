@@ -63,6 +63,9 @@ func (s *Service) savePlan(ctx context.Context, tx *sql.Tx, f snapshot) (string,
 }
 
 func (s *Service) enqueue(ctx context.Context, tx *sql.Tx, r *run) error {
+	if err := sessionAvailable(ctx, tx, r); err != nil {
+		return err
+	}
 	a := r.Frozen.Actor
 	t := a.Trace(r.Summary.ID)
 	t.Cause = r.Cause
@@ -102,6 +105,7 @@ func (s *Service) startRun(ctx context.Context, tx *sql.Tx, f snapshot, due int6
 		}
 		r.Summary.ID, r.Frozen.Change.RequestID = id, ""
 	}
+	startSession(&r)
 	if err := s.enqueue(ctx, tx, &r); err != nil {
 		return "", err
 	}
@@ -194,6 +198,9 @@ func terminal(v api.OpsSummary) string {
 	}
 	if v.Failed > 0 {
 		return "failed"
+	}
+	if v.CommandStops > 0 {
+		return "stopped"
 	}
 	return "success"
 }

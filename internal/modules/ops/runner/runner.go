@@ -89,10 +89,12 @@ func (c Config) Invoke(client remote.Session, call app.Call) (api.OpsResult, err
 			return api.OpsResult{}, remote.ErrRemote
 		}
 		if call.ReloadPath != "" {
-			if !constraints.Relative(call.ReloadPath) || call.Before != "missing" && !constraints.ValidDigest(call.Before) {
+			if call.Progress != nil || !constraints.Relative(call.ReloadPath) || call.Before != "missing" && !constraints.ValidDigest(call.Before) {
 				return api.OpsResult{}, remote.ErrRemote
 			}
 			request.ReloadPath = call.ReloadPath
+		} else if call.Progress != nil && !call.Check {
+			return streamCommand(client, request, call.Progress)
 		} else if simple(d.Command, d.Preset, request.Args, request.Timeout) {
 			result, err := diagnose(client, d.Command, call.Check)
 			if err != remote.ErrUnavailable {

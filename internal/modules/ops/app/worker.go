@@ -53,7 +53,7 @@ func current(ctx context.Context, tx *sql.Tx, j work.Job) (run, error) {
 func (s *Service) runAudit(ctx context.Context, tx *sql.Tx, r *run, action, target string) error {
 	trace := r.Frozen.Actor.Trace(target)
 	outcome := "ok"
-	if r.Summary.HostNode != "" {
+	if r.Summary.HostNode != "" || r.Terminal != nil {
 		trace.Cause = r.Summary.ID
 		switch r.Summary.Status {
 		case "failed", "blocked":
@@ -80,6 +80,10 @@ func (s *Service) perform(ctx context.Context, j work.Job, r run, i int) (api.Op
 		if !slices.Contains(live.Active, i) || live.Results[i] != result {
 			return work.ErrLease
 		}
+		if live.Terminal != nil && live.Terminal.Stop[result.Node] {
+			result.Status, result.Retryable, result.Exit = "stopped", false, -1
+			return nil
+		}
 		if err = s.validate(ctx, tx, r.Frozen); err != nil {
 			return access.ErrDenied
 		}
@@ -99,17 +103,35 @@ func (s *Service) perform(ctx context.Context, j work.Job, r run, i int) (api.Op
 	if err != nil {
 		return result, err
 	}
+	if result.Status == "stopped" {
+		return result, nil
+	}
 	guard := func(ctx context.Context, tx *sql.Tx) error {
 		if err := s.Bus.CheckLease(ctx, tx, j); err != nil {
 			return err
+		}
+		if r.Terminal != nil {
+			live, err := current(ctx, tx, j)
+			if err != nil || live.Terminal == nil || live.Terminal.Stop[result.Node] {
+				return access.ErrDenied
+			}
 		}
 		return s.validate(ctx, tx, r.Frozen)
 	}
 	started := time.Now()
 	call, cancel := context.WithTimeout(ctx, 12*time.Second)
 	defer cancel()
-	request := r.Frozen.call(i, r.Summary.ID)
-	out, err := s.Invoke(call, request, guard)
+	invocation := r.Frozen.call(i, r.Summary.ID)
+	requested := false
+	if r.Terminal != nil {
+		invocation.Progress = func(stdout, stderr string) bool {
+			if !requested {
+				requested = !s.commandProgress(call, j, i, result.Node, stdout, stderr)
+			}
+			return !requested
+		}
+	}
+	out, err := s.Invoke(call, invocation, guard)
 	result.DurationMs = max(1, time.Since(started).Milliseconds())
 	switch {
 	case preflight.Code(err) != "":
@@ -128,6 +150,9 @@ func (s *Service) perform(ctx context.Context, j work.Job, r run, i int) (api.Op
 		result.Status = "unknown"
 	case out.Status == "blocked":
 		result.Status = "blocked"
+	case requested && out.Status == "stopped" && out.Exit == -1:
+		result.Status = "stopped"
+		result.Output, result.Stderr = domain.SafeOutput(out.Output), domain.SafeOutput(out.Stderr)
 	case out.Status == "success" && out.Exit == 0 || out.Status == "failed" && out.Exit != 0 || out.Status == "timeout" && out.Exit == -1:
 		result.Status, result.Exit = out.Status, out.Exit
 		if kind := r.Frozen.Change.Definition.Kind; kind == "read" || kind == "write" {
@@ -171,6 +196,14 @@ func (s *Service) execute(ctx context.Context, j work.Job) (work.Command, error)
 		r.Prepared = true
 		r.Active = next(&r)
 		if len(r.Active) == 0 {
+			if r.Terminal != nil && r.Summary.CommandStops > 0 && r.Summary.Pending == 0 {
+				stop = true
+				r.Summary.Status = terminal(r.Summary)
+				if err = s.runAudit(ctx, tx, &r, "ops."+r.Summary.Status, j.Target); err != nil {
+					return err
+				}
+				return s.save(ctx, tx, &r)
+			}
 			return work.ErrRejected
 		}
 		return s.save(ctx, tx, &r)
@@ -200,7 +233,7 @@ func (s *Service) execute(ctx context.Context, j work.Job) (work.Command, error)
 				live.Results[i] = v
 				live.Active = slices.DeleteFunc(live.Active, func(n int) bool { return n == i })
 				live.AfterBatch = v.Batch
-				if v.Status != "success" {
+				if v.Status != "success" && v.Status != "stopped" {
 					live.Failures++
 				}
 				if err = s.event(ctx, tx, &live, v); err != nil {

@@ -70,13 +70,6 @@ try {
     await click('撤销')
     await button(page, '节点 delay_2').waitFor({ state: 'detached' })
     await page.setViewportSize({ width: 320, height: 860 })
-    // setViewportSize resolves before ResizeObserver and the editor's next
-    // layout commit. Measure the settled canvas, keeping the overflow check.
-    await page.waitForFunction(() => {
-      const main = document.querySelector('main')
-      return main && main.clientWidth > 0 && main.scrollWidth <= main.clientWidth + 1 &&
-        document.documentElement.scrollWidth <= innerWidth
-    }, undefined, { timeout: 3000 })
     await noOverflow(page)
     await click('发布预检')
     await click('确认发布')
@@ -114,8 +107,13 @@ try {
     assert.equal(address.searchParams.get('project'), project.id)
     assert.equal(address.searchParams.get('panel'), 'hooks')
     await click('取消编辑')
-    for (const source of ['上游成功后运行', '由父图调用', '认证 API']) {
+    for (const source of ['按上游结果运行', '由父图调用', '认证 API']) {
       await click(source)
+      if (source === '按上游结果运行') {
+        await choose(page, '上游运行结果', '失败、部分失败或超时')
+        await choose(page, '上游运行结果', '任意结束（含主动取消）')
+        await page.getByText(/待核对、强制停用或授权失效不会触发/).waitFor()
+      }
       await click('取消编辑')
     }
     await click('计划运行')

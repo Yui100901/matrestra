@@ -43,6 +43,9 @@ func plans(ctx context.Context, tx *sql.Tx, space, node, except string) ([]strin
 }
 func (s *Service) freeze(ctx context.Context, tx *sql.Tx, a access.Subject, ch api.OpsChange) (snapshot, error) {
 	f := snapshot{Actor: a, Change: ch, Config: s.ConfigVersion}
+	if err := s.sessionScope(ctx, tx, a, ch); err != nil {
+		return f, err
+	}
 	d := ch.Definition
 	if !domain.Valid(d, []string{d.Command}, true, s.Bus.Now()) {
 		return f, access.ErrInvalid
@@ -195,6 +198,9 @@ func (s *Service) validate(ctx context.Context, tx *sql.Tx, f snapshot) error {
 
 func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, ch api.OpsChange) (confirmation, error) {
 	var p confirmation
+	if ch.Session != "" && (ch.Action != "run" || ch.RequestID == "" || ch.FileSource != nil) {
+		return p, access.ErrInvalid
+	}
 	if ch.FileSource != nil && ch.Action != "run" && ch.Action != "resume" && ch.Action != "retry" {
 		return p, access.ErrInvalid
 	}

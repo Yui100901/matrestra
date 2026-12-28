@@ -79,7 +79,7 @@ function NewChain({ rebuild, client, scope, project, account, steps, services, t
   const { params } = useNavigation()
   const initialRecipe = params.get('recipe') === 'DEPLOY_IMAGE' ? 'DEPLOY_IMAGE' : params.get('recipe') === 'FIRST_RELEASE' ? 'FIRST_RELEASE' :
     targetId ? params.get('recipe') === 'HISTORY_DEPLOY' ? 'HISTORY_DEPLOY' : 'BUILD_DISTRIBUTE' :
-    params.get('recipe') === 'BUILD_IMAGE' ? params.has('artifact') ? 'HISTORY_IMAGE' : 'BUILD_IMAGE' : profileId ? 'BUILD_ONLY' : 'SIMPLE'
+    params.get('recipe') === 'BUILD_IMAGE' ? params.has('artifact') ? 'HISTORY_IMAGE' : 'BUILD_IMAGE' : profileId || params.get('recipe') === 'BUILD_ONLY' ? 'BUILD_ONLY' : 'SIMPLE'
   const initialProfile = profileId ? profiles.find(v => v.id === profileId) : profiles.length === 1 ? profiles[0] : undefined
   const initialTarget = targetId ? targets.find(v => v.id === targetId) : targets.length === 1 ? targets[0] : undefined
   const [recipe, choose] = useState<Recipe>(initialRecipe)
@@ -374,10 +374,11 @@ export default function ProjectChains(props: Props) {
   const [modal, show] = useState<{ id: string; tab: string; version?: number }>()
   const [firstRelease, preflight] = useState('')
   const firstRequested = params.getAll('recipe').includes('FIRST_RELEASE')
-  const invalidFirst = firstRequested && (!canReadArtifacts || params.getAll('recipe').length !== 1 ||
+  const buildRequested = params.getAll('recipe').includes('BUILD_ONLY')
+  const invalidFirst = (firstRequested || buildRequested) && (!canReadArtifacts || params.getAll('recipe').length !== 1 ||
     params.getAll('project').length !== 1 || params.get('project') !== project.id ||
     [...params.keys()].some(k=>!['project','tab','panel','recipe'].includes(k)))
-  const [creating, start] = useState(!invalidFirst && (params.has('profileId') ||
+  const [creating, start] = useState(!invalidFirst && (buildRequested || params.has('profileId') ||
     (params.has('targetId') || params.get('recipe') === 'BUILD_IMAGE' || params.get('recipe') === 'DEPLOY_IMAGE' || firstRequested) && canReadArtifacts))
   const profileId = params.getAll('profileId').length === 1 ? params.get('profileId')! : ''
   const targetId = params.getAll('targetId').length === 1 ? params.get('targetId')! : ''
@@ -469,7 +470,7 @@ export default function ProjectChains(props: Props) {
     keys.length > 0 && (params.getAll('project').length !== 1 || params.get('project') !== project.id ||
     params.has('chain') && keys.length > 1 || params.has('targetId') && !canReadArtifacts ||
     keys.some(key => params.getAll(key).length !== 1 || !/^[A-Z2-7]{26}$/.test(params.get(key)!)))
-  const denied = firstRequested && (!account.permissions.includes('engine.create') || !!grants.data && !create)
+  const denied = (firstRequested || buildRequested) && (!account.permissions.includes('engine.create') || !!grants.data && !create)
   const error = invalid ? '执行链或部署目标链接不明确。' : denied ? '请申请执行图创建和本项目管理权限。' :
     query.error || catalog.error || list.error || links.error
   const resourceError = builds.error || targets.error || repos.error || runtime.error

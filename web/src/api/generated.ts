@@ -1761,6 +1761,7 @@ export interface RepoPin {
   credentialVersion: number;
 }
 export interface Artifact {
+  excludePaths?: Array<string>;
   workspaceArtifact?: string;
   environment?: string;
   id: string;
@@ -1878,7 +1879,9 @@ export interface ArtifactCheck {
   valid: boolean;
 }
 export interface ArtifactEntry {
+  invalidReason?: string;
   valid: boolean;
+  excludePaths?: Array<string>;
   workspaceArtifact?: string;
   environment?: string;
   id: string;
@@ -1980,6 +1983,7 @@ export interface BuildAliases {
   secondary?: string;
 }
 export interface BuildProfile {
+  excludePaths?: Array<string>;
   aliases?: BuildAliases | null;
   retrySafe?: boolean;
   products?: Array<BuildProduct>;
@@ -2108,6 +2112,8 @@ export interface RuleRef {
   revision: number;
 }
 export interface RepoTrigger {
+  tagPattern?: string;
+  buildOnFirstObservation?: boolean;
   id: string;
   revision: number;
   projectId: string;
@@ -2121,6 +2127,7 @@ export interface RepoTrigger {
   enabled: boolean;
 }
 export interface RepoReceipt {
+  tag?: string;
   tracking: string;
   delivery: string;
   alias: string;
@@ -2400,6 +2407,8 @@ export interface OpsPlan {
 export interface OpsSummary {
   id: string;
   revision: number;
+  commandStops?: number;
+  session?: string;
   hostNode?: string;
   name: string;
   kind: string;
@@ -2612,6 +2621,7 @@ export interface OpsPreview {
   expiresAt: number;
 }
 export interface OpsChange {
+  session?: string;
   fileSource?: OpsFileSource | null;
   savedTarget?: OpsRef | null;
   requestId?: string;
@@ -2658,6 +2668,7 @@ export interface OpsResult {
   evidence: string;
 }
 export interface OpsDetail {
+  outputHidden?: boolean;
   fileActions?: Array<OpsFileAction>;
   fileSource?: OpsFileSource | null;
   host?: OpsHostIdentity | null;
@@ -2666,6 +2677,48 @@ export interface OpsDetail {
   targets: Array<OpsTarget>;
   results: Array<OpsResult>;
   history: Array<OpsResult>;
+}
+export interface OpsSessionTarget {
+  node: string;
+  status: string;
+  stopping: boolean;
+  exit: number;
+}
+export interface OpsSessionRound {
+  id: string;
+  command: string;
+  preset?: string;
+  count: number;
+  status: string;
+  at: number;
+}
+export interface OpsEcho {
+  node: string;
+  at: number;
+  output?: string;
+  stderr?: string;
+}
+export interface OpsCommandSession {
+  session: string;
+  run: string;
+  status: string;
+  definition: OpsDefinition;
+  targets: Array<OpsSessionTarget>;
+  rounds: Array<OpsSessionRound>;
+  after: number;
+  echo: Array<OpsEcho>;
+  limited: boolean;
+}
+export interface OpsSessionQuery {
+  run: string;
+  after: number;
+}
+export interface OpsStopReceipt {
+  accepted: number;
+}
+export interface OpsCommandStop {
+  run: string;
+  node?: string;
 }
 export interface OpsPlanPage {
   items: Array<OpsSummary>;
@@ -3086,6 +3139,39 @@ export interface SSHDirectoryUsage {
 export interface SSHMountReport {
   observedAt: number;
   directories: Array<SSHDirectoryUsage>;
+}
+export interface SSHMountObject {
+  kind: string;
+  name: string;
+  state: string;
+  bytes: number | null;
+  logicalBytes?: number | null;
+  referenced?: boolean;
+  projectId?: string;
+  project?: string;
+  environment?: string;
+  service?: string;
+  buildId?: string;
+  deployment?: string;
+  artifact?: string;
+  engineId?: string;
+  sharedBy?: Array<string>;
+}
+export interface SSHMountAttribution {
+  mount: string;
+  sampledAt: number;
+  observedAt: number;
+  status: string;
+  usedBytes: number | null;
+  attributedBytes: number | null;
+  unattributedBytes: number | null;
+  items: Array<SSHMountObject>;
+  notes: Array<string>;
+}
+export interface SSHMountQuery {
+  target: SSHRef;
+  mount: string;
+  sampledAt: number;
 }
 export interface SSHMaintenanceWork {
   serverId: string;
@@ -6508,6 +6594,8 @@ export interface Requests {
   opsReview: OpsReview;
   opsApply: OpsApply;
   opsDetail: OpsRef;
+  opsCommandSession: OpsSessionQuery;
+  opsCommandStop: OpsCommandStop;
   opsPlanRuns: OpsPlanQuery;
   opsPlanTicks: OpsTickQuery;
   logRenew: LogCursor;
@@ -6541,6 +6629,7 @@ export interface Requests {
   serviceApply: ServiceApply;
   serviceProbe: ServiceRef;
   sshMountUsage: SSHRef;
+  sshMountAttribution: SSHMountQuery;
   sshMaintenanceImpact: SSHInspectionRequest;
   sshMaintenanceWindows: undefined;
   sshMonitorPolicy: undefined;
@@ -6972,6 +7061,8 @@ export interface Responses {
   opsReview: Ticket;
   opsApply: OpsReceipt;
   opsDetail: OpsDetail;
+  opsCommandSession: OpsCommandSession;
+  opsCommandStop: OpsStopReceipt;
   opsPlanRuns: OpsPlanPage;
   opsPlanTicks: OpsTickPage;
   logRenew: Done;
@@ -7005,6 +7096,7 @@ export interface Responses {
   serviceApply: ServicePolicy;
   serviceProbe: ServiceDetail;
   sshMountUsage: SSHMountReport;
+  sshMountAttribution: SSHMountAttribution;
   sshMaintenanceImpact: SSHMaintenanceImpact;
   sshMaintenanceWindows: Array<SSHMaintenanceEntry>;
   sshMonitorPolicy: SSHMonitorPolicy;
@@ -7436,6 +7528,8 @@ export const endpoints = {
   opsReview: { method: "POST", path: "/api/v1/ops/review" }, // Ticket
   opsApply: { method: "POST", path: "/api/v1/ops/apply" }, // OpsReceipt
   opsDetail: { method: "POST", path: "/api/v1/ops/detail" }, // OpsDetail
+  opsCommandSession: { method: "POST", path: "/api/v1/ops/command/session" }, // OpsCommandSession
+  opsCommandStop: { method: "POST", path: "/api/v1/ops/command/stop" }, // OpsStopReceipt
   opsPlanRuns: { method: "POST", path: "/api/v1/ops/plan-runs" }, // OpsPlanPage
   opsPlanTicks: { method: "POST", path: "/api/v1/ops/plan-ticks" }, // OpsTickPage
   logRenew: { method: "POST", path: "/api/v1/logs/renew" }, // Done
@@ -7469,6 +7563,7 @@ export const endpoints = {
   serviceApply: { method: "POST", path: "/api/v1/services/apply" }, // ServicePolicy
   serviceProbe: { method: "POST", path: "/api/v1/services/probe" }, // ServiceDetail
   sshMountUsage: { method: "POST", path: "/api/v1/ssh/metrics/directories" }, // SSHMountReport
+  sshMountAttribution: { method: "POST", path: "/api/v1/ssh/metrics/mount-attribution" }, // SSHMountAttribution
   sshMaintenanceImpact: { method: "POST", path: "/api/v1/ssh/inspection/impact" }, // SSHMaintenanceImpact
   sshMaintenanceWindows: { method: "GET", path: "/api/v1/ssh/maintenance/windows" }, // Array<SSHMaintenanceEntry>
   sshMonitorPolicy: { method: "GET", path: "/api/v1/ssh/monitor/policy" }, // SSHMonitorPolicy

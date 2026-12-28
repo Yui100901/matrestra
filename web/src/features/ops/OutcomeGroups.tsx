@@ -15,7 +15,7 @@ type Props = {
 function outcome(v: OpsResult, blocked: boolean) {
   switch (v.status) {
     case 'pending': return blocked ? '派发前已阻断' : ''
-    case 'success': case 'inflight': case 'running': return ''
+    case 'success': case 'stopped': case 'inflight': case 'running': return ''
     case 'blocked': return !v.attempt && v.evidence ? '已结束，未派发' : '执行前已阻断'
     case 'failed':
       if (v.evidence) return '人工核对失败'

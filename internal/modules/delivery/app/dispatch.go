@@ -95,7 +95,7 @@ func (s *Service) Poll(ctx context.Context, in api.RepoHookRef) (api.RepoReceipt
 	return s.poll(ctx, h, nil)
 }
 func (s *Service) poll(ctx context.Context, h hook, job *work.Job) (api.RepoReceipt, error) {
-	b, err := s.collect(ctx, h.Sources, "", "")
+	b, err := s.collect(ctx, h.Sources, nil)
 	if err != nil {
 		return api.RepoReceipt{}, err
 	}
@@ -131,7 +131,7 @@ func (s *Service) poll(ctx context.Context, h hook, job *work.Job) (api.RepoRece
 		if _, err = tx.ExecContext(ctx, "UPDATE delivery_hooks SET last_sha=? WHERE id=?", v.Commit, h.Config.ID); err != nil {
 			return err
 		}
-		if current.Last == "" {
+		if current.Last == "" && !h.Config.BuildOnFirstObservation {
 			v.Decision = "baseline"
 			return s.Audit(ctx, tx, h.Sources.Actor, "delivery.baseline", h.Config.ID)
 		}

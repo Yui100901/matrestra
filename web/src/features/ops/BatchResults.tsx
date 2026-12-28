@@ -48,25 +48,27 @@ export default function BatchResults({ data, render, ...options }: Props) {
   const active = (v: OpsResult) => ['pending', 'inflight', 'running'].includes(v.status)
   const done = data.results.filter(v => !active(v))
   const successes = done.filter(v => v.status === 'success').length
+  const stopped = done.filter(v => v.status === 'stopped').length
   const names = new Map(data.targets.map(v => [v.node, v.name]))
   const term = keyword.trim().toLowerCase()
   const visible = data.results.filter(v => (filter === 'all' || (filter === 'active' ? active(v) :
-    filter === 'issues' ? !active(v) && v.status !== 'success' : v.status === 'success')) &&
+    filter === 'issues' ? !active(v) && !['success', 'stopped'].includes(v.status) : v.status === filter)) &&
     (!term || [v.node, names.get(v.node), v.output, v.stderr].some(text => text?.toLowerCase().includes(term))))
   return <section className={s.stack} aria-label="逐台结果">
     <div className={s.actions}>
       <strong>已完成 {done.length} / {data.results.length} 台</strong>
-      <span>成功 {successes} · 异常 {done.length - successes}</span>
+      <span>成功 {successes} · 异常 {done.length - successes - stopped}{stopped ? ' · 已停止 ' + stopped : ''}</span>
       {data.summary.status === 'running' && <span className={s.muted}>自动刷新中，关闭页面不影响执行。</span>}
     </div>
     <Progress percent={Math.floor(done.length * 100 / Math.max(1, data.results.length))} showInfo={false}
-      status={data.summary.status === 'running' ? 'active' : done.length !== successes ? 'exception' : 'normal'} />
+      status={data.summary.status === 'running' ? 'active' : done.length > successes + stopped ? 'exception' : 'normal'} />
     <OutcomeGroups key={data.summary.revision} data={data} {...options} filter={id => { choose('all'); search(id) }} />
     {data.results.length > 1 && <div className={s.fields}>
       <Input allowClear aria-label="搜索执行结果" placeholder="主机名、编号或输出内容" value={keyword} onChange={e => search(e.target.value)} />
       <Select aria-label="筛选执行结果" value={filter} onChange={choose} options={[
         { value: 'all', label: '全部主机' }, { value: 'active', label: '等待或执行中' },
         { value: 'issues', label: '仅异常' }, { value: 'success', label: '仅成功' },
+        ...(stopped ? [{ value: 'stopped', label: '仅停止' }] : []),
       ]} />
     </div>}
     {visible.length ? <div className={data.definition.kind === 'command' ? terminal.grid : undefined}>

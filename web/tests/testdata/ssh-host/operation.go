@@ -14,13 +14,18 @@ import (
 
 // Decode the host-owned helper's stdin only. The fixture never executes argv.
 func (f *fixture) operation(ch ssh.Channel) {
+	reader := bufio.NewReader(ch)
+	if v, err := reader.Peek(1); err == nil && v[0] == '!' {
+		f.commandSession(ch, reader)
+		return
+	}
 	var input struct {
 		Kind    string
 		Args    []string
 		Timeout int
 		Check   bool
 	}
-	if err := json.NewDecoder(io.LimitReader(ch, 8192)).Decode(&input); err != nil || input.Kind != "command" {
+	if err := json.NewDecoder(io.LimitReader(reader, 8192)).Decode(&input); err != nil || input.Kind != "command" {
 		return
 	}
 	output := ""

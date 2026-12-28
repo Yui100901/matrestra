@@ -26,6 +26,7 @@ import Order from './Order'
 import Plan, { Ticks } from './Plan'
 import RunHistory from './RunHistory'
 import Broadcast, { type BroadcastRequest } from './Broadcast'
+import CommandSession from './CommandSession'
 import { manualCopy } from './Versions'
 import GroupSource, { FixedList, reasons } from './GroupSource'
 import { GroupRound, matchesSelection } from './GroupSegments'
@@ -43,7 +44,7 @@ function splitHosts(count: number) {
   return batches
 }
 const time = (at: number) => at ? new Date(at).toLocaleString() : '手动'
-const statuses: Record<string, string> = { pending: '未开始', inflight: '已派发', running: '执行中', review: '待核对', unknown: '结果未知', blocked: '已阻断', success: '已成功', failed: '已失败', timeout: '已超时', paused: '已暂停', missed: '漏跑已跳过', catchup: '已补跑', overlap: '上次未结束', scheduled: '已调度' }
+const statuses: Record<string, string> = { pending: '未开始', inflight: '已派发', running: '执行中', review: '待核对', unknown: '结果未知', blocked: '已阻断', success: '已成功', failed: '已失败', timeout: '已超时', stopped: '已停止', paused: '已暂停', missed: '漏跑已跳过', catchup: '已补跑', overlap: '上次未结束', scheduled: '已调度' }
 const verbs: Record<string, string> = { save: '保存方案', run: '立即执行', retry: '重试明确失败项', resume: '继续未开始项', resolve: '登记核对结果', retire: '结束未派发项' }
 const runState = (v: OpsSummary) => v.stopped ? '已结束 · 未派发 ' + v.stopped : statuses[v.status]
 
@@ -62,7 +63,7 @@ export default function Ops({ account, client }: Context) {
   const [baseline, compare] = useState<FileBaseline>()
   const [fileDraft, setFileDraft] = useState<{ source: OpsFileSource; ids: string[] }>()
   const fileSource = draft ? fileDraft?.source : undefined
-  const [review, confirm] = useState<OpsPreview>()
+  const [review, confirm] = useState<OpsPreview & { session?: string }>()
   const initialRun = targetParam(params, 'run')
   const invalid = initialRun === null || selected === null || (selected !== undefined && initialRun !== undefined)
   const directory = selected === undefined && initialRun === undefined
@@ -237,7 +238,7 @@ export default function Ops({ account, client }: Context) {
     const definition = broadcast ? broadcast.definition : restore && detail ? { ...fresh('write'), name: '恢复配置文件', path: detail.definition.path,
       nodes: [restore.node], baseline: restore.after, restoreRun: detail.summary.id } :
       draft ? { ...draft, batches } : action === 'retire' && detail ? detail.definition : fresh()
-    const input: OpsChange = { action, definition, fileSource, requestId: broadcast ? broadcast.requestId : restore ? newRequestId() :
+    const input: OpsChange = { action, definition, fileSource, session: broadcast?.session, requestId: broadcast ? broadcast.requestId : restore ? newRequestId() :
       action === 'run' || action === 'save' && !draft?.id ? requestId : undefined,
       savedTarget: draft && origin && fullRule(definition) && (action === 'run' || action === 'save' && definition.cron)
         ? { id: origin.rule.id, revision: origin.rule.revision } : undefined,
@@ -280,7 +281,7 @@ export default function Ops({ account, client }: Context) {
         window.scrollTo(0, 0)
         return
       }
-      if (restore || plan.requiresConfirmation || plan.requiresProof) confirm(plan)
+      if (restore || plan.requiresConfirmation || plan.requiresProof) confirm({ ...plan, session: broadcast?.session })
       else await submit(plan)
     })
   }
@@ -295,7 +296,7 @@ export default function Ops({ account, client }: Context) {
         {!history && detail?.definition.kind === 'command' && <div className={s.code}>
           {detail.definition.command}{detail.definition.preset && ' ' + detail.definition.preset} · {v.node}
         </div>}
-        {!stopped && detail?.definition.kind === 'command' && !['pending', 'inflight'].includes(v.status) ?
+        {!stopped && detail?.definition.kind === 'command' && !detail.outputHidden && !['pending', 'inflight'].includes(v.status) ?
           <CommandOutput result={v} allowRetry={!!retryable} /> :
           v.exit >= 0 && <div>退出码 {v.exit} {retryable && ' · 可重试'}</div>}
         {v.before && <div className={s.code}>执行前　{v.before}</div>}
@@ -455,6 +456,7 @@ export default function Ops({ account, client }: Context) {
             </div>
             <Order definition={detail.definition} nodes={nodes.data ?? []} frozen={detail.targets} canReadLogs={canReadLogs} />
             <div>{runState(detail.summary)} · 失败 {detail.summary.failed} · 待核对 {detail.summary.unconfirmed} · 未开始 {detail.summary.pending}</div>
+            {detail.outputHidden && <Alert type="warning" title="当前授权或主机配置已变化，本轮和历史命令输出已隐藏。" />}
             <div>运行 <CopyableID value={detail.summary.id} label="复制运行编号" /> · 成员 <CopyableID value={detail.summary.member} label="复制成员标识" /></div>
             <div>固定批次 {detail.definition.batches.join(' / ')} · 累计失败阈值 {detail.definition.threshold}</div>
             {detail.summary.hostNode && <>
@@ -473,8 +475,11 @@ export default function Ops({ account, client }: Context) {
               <Button disabled={busy} onClick={() => start(manualCopy(detail.definition, ' 副本'))}>按本次任务新建方案</Button>
               <span className={s.muted}>保留原操作和执行顺序，重新预检当前主机。不会复制定时设置。</span>
             </div>}
-            {completed && canSelect && kinds.includes('command') && detail.definition.kind === 'command' &&
-              <Broadcast key={detail.summary.id} client={client} servers={nodes.data ?? []} value={manualCopy(detail.definition, ' 续发')}
+            {detail.summary.session && !detail.outputHidden && canSelect && kinds.includes('command') && detail.definition.kind === 'command' &&
+              <CommandSession key={detail.summary.id + '/session'} client={client} detail={detail} servers={nodes.data ?? []}
+                disabled={busy || !!review || missingReceipt} preview={v => prepare('run', undefined, v)} />}
+            {!detail.summary.session && !detail.fileSource && completed && canSelect && kinds.includes('command') && detail.definition.kind === 'command' &&
+              <Broadcast key={detail.summary.id + '/broadcast'} client={client} servers={nodes.data ?? []} value={manualCopy(detail.definition, ' 续发')}
                 disabled={busy || !!review || missingReceipt} preview={v => prepare('run', undefined, v)} />}
             {detail.definition.kind === 'read' && detail.summary.status !== 'running' && <FileComparison key={detail.summary.id + '/files/' + detail.summary.revision} data={detail}
               prepare={canSelect && kinds.includes('write') ? (ids, content, source) => start({ ...fresh('write'), nodes: ids, content,
@@ -536,7 +541,8 @@ export default function Ops({ account, client }: Context) {
         </Panel>
       </div>
     </>}
-    {review && <Sensitive client={client} title={review.definition.restoreRun && review.action === 'run' ? '恢复配置文件' :
+    {review && <Sensitive client={client} title={review.session ? review.session === 'new' ? '开启命令会话' : '发送本轮命令' :
+      review.definition.restoreRun && review.action === 'run' ? '恢复配置文件' :
       review.action === 'save' ? saveLabel : verbs[review.action] || '复核运维'}
       danger={warning(review)}
       {...(review.requiresProof

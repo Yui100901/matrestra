@@ -184,6 +184,8 @@ var Endpoints = []Endpoint{
 	{"opsReview", "POST", "/api/v1/ops/review", Ticket{}, OpsReview{}},
 	{"opsApply", "POST", "/api/v1/ops/apply", OpsReceipt{}, OpsApply{}},
 	{"opsDetail", "POST", "/api/v1/ops/detail", OpsDetail{}, OpsRef{}},
+	{"opsCommandSession", "POST", "/api/v1/ops/command/session", OpsCommandSession{}, OpsSessionQuery{}},
+	{"opsCommandStop", "POST", "/api/v1/ops/command/stop", OpsStopReceipt{}, OpsCommandStop{}},
 	{"opsPlanRuns", "POST", "/api/v1/ops/plan-runs", OpsPlanPage{}, OpsPlanQuery{}},
 	{"opsPlanTicks", "POST", "/api/v1/ops/plan-ticks", OpsTickPage{}, OpsTickQuery{}},
 
@@ -222,6 +224,7 @@ var Endpoints = []Endpoint{
 	{"serviceProbe", "POST", "/api/v1/services/probe", ServiceDetail{}, ServiceRef{}},
 
 	{"sshMountUsage", "POST", "/api/v1/ssh/metrics/directories", SSHMountReport{}, SSHRef{}},
+	{"sshMountAttribution", "POST", "/api/v1/ssh/metrics/mount-attribution", SSHMountAttribution{}, SSHMountQuery{}},
 	{"sshMaintenanceImpact", "POST", "/api/v1/ssh/inspection/impact", SSHMaintenanceImpact{}, SSHInspectionRequest{}},
 	{"sshMaintenanceWindows", "GET", "/api/v1/ssh/maintenance/windows", []SSHMaintenanceEntry{}, nil},
 	{"sshMonitorPolicy", "GET", "/api/v1/ssh/monitor/policy", SSHMonitorPolicy{}, nil},

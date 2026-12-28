@@ -16,6 +16,10 @@ import (
 // Stage uses the same frame decoder as the controller. A directory must
 // precede its children; all files and directories are exclusively created.
 func unpack(slot target.Dir, kind string, in io.Reader) error {
+	return unpackFiltered(slot, kind, in, nil)
+}
+
+func unpackFiltered(slot target.Dir, kind string, in io.Reader, filter domain.WorkspaceFilter) error {
 	switch kind {
 	case "directory":
 		if err := slot.Mkdir(".incoming"); err != nil {
@@ -34,6 +38,9 @@ func unpack(slot target.Dir, kind string, in io.Reader) error {
 			}
 			seen = true
 			return slot.Write(".incoming", data, e.Size, e.Executable, true)
+		}
+		if filter.Excludes(e.Path) {
+			return domain.ErrWorkspaceExcluded
 		}
 		if e.Path <= prior {
 			return target.ErrUnsafe

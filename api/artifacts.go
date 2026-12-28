@@ -6,6 +6,7 @@ type BuildProduct struct {
 	Path string `json:"path"`
 }
 type Artifact struct {
+	ExcludePaths      []string     `json:"excludePaths,omitempty"`
 	WorkspaceArtifact string       `json:"workspaceArtifact,omitempty"`
 	Environment       string       `json:"environment,omitempty"`
 	ID                string       `json:"id"`
@@ -36,7 +37,8 @@ type ArtifactCheck struct {
 	Valid  bool   `json:"valid"`
 }
 type ArtifactEntry struct {
-	Valid bool `json:"valid"`
+	InvalidReason string `json:"invalidReason,omitempty"`
+	Valid         bool   `json:"valid"`
 	Artifact
 	Checks    []ArtifactCheck `json:"checks"`
 	Retained  bool            `json:"retained"`
