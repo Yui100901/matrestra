@@ -25,6 +25,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/httpx"
 	"github.com/Yui100901/matrestra/internal/platform/lifecycle"
 	"github.com/Yui100901/matrestra/internal/platform/module"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
@@ -104,9 +105,15 @@ func Serve(ctx context.Context, c config.Config, out io.Writer) error {
 	mountIdentity(ctx, r, accounts, manager, checks)
 	w := worker(bus)
 	accounts.RegisterObjectJobs(w)
-	if err := mountFeatures(ctx, r, accounts, startup{master: master, worker: w, checks: checks, spaceChecks: manager.SpaceChecks}); err != nil {
+	schemas, err := Schemas()
+	if err != nil {
 		return err
 	}
+	backups := &store.InstanceBackups{DB: db, Schemas: schemas, WebDir: c.WebDir}
+	if err := mountFeatures(ctx, r, accounts, startup{master: master, worker: w, checks: checks, spaceChecks: manager.SpaceChecks, backups: backups}); err != nil {
+		return err
+	}
+	(&instanceBackups{accounts: accounts, bus: bus, data: backups, key: c.Key}).mount(r.With(iamhttp.Protect(accounts)))
 	if c.WebDir != "" {
 		root, err := mountConsole(r, c.WebDir)
 		if err != nil {

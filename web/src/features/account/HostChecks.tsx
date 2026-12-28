@@ -124,7 +124,7 @@ export function HostOverview({ item, list, locate }: { item: ModuleStatus; list:
     </section>
     <section aria-label="离线运维指引">
       <strong>离线运维指引</strong>
-      <p>下列操作由有宿主权限的人员在 matrestra 命令行执行。控制台不读取备份目录或密钥。当前没有可核验的最近备份台账。</p>
+      <p>安装超级管理员可在「模块管理 → 实例备份」创建、校验和下载在线备份。其他本机副本与恢复操作由有宿主权限的人员在命令行处理。</p>
       <ul>
         <li>停服后用 <code>backup create</code> 创建一致性备份。用 <code>backup verify</code> 校验指定副本，恢复时用 <code>backup restore</code> 写入新目录。</li>
         <li>停服后用 <code>reconcile list</code> 查看全量待核对项，按业务回执对账。确认前避免重复执行。</li>

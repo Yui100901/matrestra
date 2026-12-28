@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Alert, Button, Input, Select } from 'antd'
 import type { ModuleStatus } from '../../api/generated'
 import { LoadState, PageHeader, Panel, Status } from '../../ui'
@@ -12,6 +12,8 @@ import ModuleDetails from './ModuleDetails'
 import { states, useModuleChange } from './ModuleChange'
 import { useModuleChecks } from './useModuleChecks'
 import s from '../../patterns/Fields.module.css'
+
+const InstanceBackups = lazy(() => import('./InstanceBackups'))
 
 function clearAddress(params: URLSearchParams) {
   for (const key of [...params.keys()]) params.delete(key)
@@ -31,6 +33,9 @@ export default function Modules({ client, account, accessCheck, refreshAccess, i
   const saved = request === undefined ? memory.filters : undefined
   const [query, search] = useState(request?.module ?? saved?.keyword ?? '')
   const [state, filter] = useState(saved?.filter ?? '')
+  const [backups, showBackups] = useState(false)
+  const [backupBusy, setBackupBusy] = useState(false)
+  const canBackUp = account.member.installationRoot && account.permissions.includes('platform.modules')
   const linked = request && list?.some(m => m.id === request.module &&
     m.checks?.some(c => c.code === request.check && hostSetting(m.id, c))) ? request : undefined
   const selected = linked?.module ?? detail
@@ -117,9 +122,15 @@ export default function Modules({ client, account, accessCheck, refreshAccess, i
   return <div className={s.stack}>
     <PageHeader title="模块管理" description="启用和停用影响所有空间。停用保留原有数据，未安装的模块需换包重启。"
       actions={<div className={s.actions}>
+        {canBackUp && <Button aria-expanded={backups} disabled={backupBusy} onClick={() => showBackups(!backups)}>
+          {backups ? '收起实例备份' : '实例备份'}
+        </Button>}
         <Button disabled={!list} onClick={() => locate('platform')}>宿主配置自检</Button>
         <Button ref={refreshButton} onClick={refreshAccess}>刷新</Button>
       </div>} />
+    {backups && canBackUp && <Suspense fallback={<LoadState state="loading" />}>
+      <InstanceBackups client={client} accessCheck={accessCheck} interrupted={!!interrupted} setBusy={setBackupBusy} />
+    </Suspense>}
     {request === null && <Alert type="warning" showIcon title="自检链接不明确，请重新选择模块。" />}
     {request && list && !linked && <div ref={unavailable} tabIndex={-1} className={s.stack}>
       <Alert type="warning" showIcon title="当前安装包未提供该自检项，请联系部署管理员核对。" />
