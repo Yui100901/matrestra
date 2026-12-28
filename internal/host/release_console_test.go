@@ -17,4 +17,5 @@ func TestReleaseConsole(t *testing.T) {
 		t.Fatal("unknown assembly")
 	}
 	t.Run("definition saves", func(t *testing.T) { deliverySavesConsole(t, tag) })
+	t.Run("service release", func(t *testing.T) { serviceReleaseConsole(t, tag) })
 }

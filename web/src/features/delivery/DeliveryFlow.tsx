@@ -29,7 +29,9 @@ export default function DeliveryFlow(props: Context & { project: Project; embedd
   const artifacts = data.canReadArtifacts
   const matches = (key: string) => params.getAll(key).length === 1 && params.get('project') === project.id &&
     /^[A-Za-z0-9_.:-]{1,128}$/.test(params.get(key) ?? '')
-  const chain = { project: project.id, tab:'delivery', panel:'chains' }
+  const chain: Record<string, string> = { project: project.id, tab:'delivery', panel:'chains' }
+  if (params.getAll('environment').length === 1 && params.get('environment')) chain.environment = params.get('environment')!
+  if (params.get('from') === 'scenes' || params.get('from') === 'delivery') chain.from = params.get('from')!
   if (panel === 'chains') return <ProjectChains key={project.id} {...props} canReadArtifacts={artifacts} />
   if (panel === 'services' && artifacts) return <ProjectServices key={project.id} client={client} project={project}
     canCreateChecks={props.account.permissions.includes('services.create')}

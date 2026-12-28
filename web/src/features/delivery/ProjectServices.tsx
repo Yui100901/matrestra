@@ -13,6 +13,7 @@ import { useRead } from '../../patterns/useRead'
 import RuntimeLogs from './RuntimeLogs'
 import { serviceLocation } from './runtimeBinding'
 import { ProjectLink } from './ProjectLink'
+import ReleaseStatus from './ReleaseStatus'
 import { machines } from './machines'
 import ServiceTarget from './ServiceTarget'
 import ExternalJobs from './ExternalJobs'
@@ -27,11 +28,12 @@ const withLogs = import.meta.env.MODE === 'complete'
 export default function ProjectServices({ client, project, canCreateLogs, canCreateChecks }: {
   client: Client; project: Project; canCreateLogs: boolean; canCreateChecks: boolean
 }) {
-  const list = useQuery(client, 'deployTargets', { id: project.id })
+  const { params, replaceQuery, links } = useNavigation()
+  const environment = params.get('environment') || undefined
+  const list = useQuery(client, 'deployTargets', { id: project.id, releases: true, environment })
   const context = useQuery(client, 'projectDetail', { id: project.id })
   const [edit, set] = useState<ProjectService>()
   const [addresses, showAddresses] = useState(false)
-  const { params, replaceQuery, links } = useNavigation()
   const logs = useRead(client, 'logSources', withLogs && links.some(v=>v.id==='logs') && !!list.data?.targets.length)
   const permissions = useRead(client, 'capabilities')
   const protection = permissions.data?.objects.some(o => o.id === project.id && o.module === 'delivery' && o.actions.includes('delivery.protect'))
@@ -64,7 +66,7 @@ export default function ProjectServices({ client, project, canCreateLogs, canCre
     entries.set(t.service, { projectId: project.id, name: t.name, service: t.service, revision: 0 })
   }
   const options = machines(detail)
-  const environment = params.get('environment')
+  const releases = new Map(data.releases?.map(v => [v.targetId, v]))
   const selected = binding && data.canConfigure ? entries.get(binding) : undefined
   const link = { project: project.id }
   if (edit && data.canConfigure) return <ServiceEditor client={client} detail={detail} initial={edit} saved={() => {
@@ -117,11 +119,13 @@ export default function ProjectServices({ client, project, canCreateLogs, canCre
           {!!v.addresses?.length && <div className={css.shortcuts}>{v.addresses.map(a =>
             <a key={a.url} href={a.url} title={a.url} target="_blank" rel="noopener noreferrer">{a.name} ↗</a>)}</div>}
           {targets.map(t => {
+            const release = releases.get(t.id)
             const located = (kind:string) => logs.data?.items.some(source => source.kind===kind && serviceLocation(t,source))
             return <div key={t.id} className={css.instance}>
             <div><Tag color={t.stage === 'production' ? 'orange' : 'green'}>{t.stage === 'production' ? '生产' : '测试'}</Tag>{t.name}</div>
             <div className={s.muted}>{options.find(o => o.value === t.machine.reference)?.label}</div>
             <code>{t.path}</code>
+            {release?.revision === t.revision && <ReleaseStatus key={t.id} client={client} project={project.id} release={release} />}
             {withLogs && logs.data && <RuntimeLogs client={client} target={t} logs={logs.data} changed={logs.reload}
               canCreate={canBind} start={configure===t.id} close={()=>setup('')} />}
             <div className={s.actions}>

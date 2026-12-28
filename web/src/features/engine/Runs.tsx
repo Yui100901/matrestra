@@ -105,7 +105,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
   async function progress(id: string) {
     show(undefined)
     const result = await client.call('graphProgress', { id })
-    if (result.run.graphId !== base.id || !base.versions.some(v => v.version === result.run.version) ||
+    if (result.run.id !== id || result.run.graphId !== base.id || !base.versions.some(v => v.version === result.run.version) ||
       pinned && params.has('version') && result.run.version !== Number(params.get('version'))) { mismatch(true); return }
     mismatch(false)
     show(result)

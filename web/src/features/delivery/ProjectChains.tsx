@@ -285,7 +285,9 @@ export default function ProjectChains(props: Props) {
     renderResource: (port, value, change, busy, executable, onlyRepository) => (port.kind === 'repository' || port.kind === 'artifact' && canReadArtifacts) &&
       <ProjectChainsInputs client={client} projectId={project.id} port={port} value={value} change={change} busy={busy} executable={executable} onlyRepository={onlyRepository} /> }
   const keys = ['chain', 'targetId', 'profileId'].filter(key => params.has(key))
-  const invalid = params.has('serviceTarget') && (!canReadArtifacts || !!keys.length || params.getAll('serviceTarget').length !== 1 ||
+  const invalid = params.has('attempt') && (!pinned || !params.has('version') || params.getAll('attempt').length !== 1 ||
+    !/^[A-Z2-7]{26}$/.test(params.get('attempt')!)) ||
+    params.has('serviceTarget') && (!canReadArtifacts || !!keys.length || params.getAll('serviceTarget').length !== 1 ||
     params.has('recipe') || !/^[A-Z2-7]{26}$/.test(serviceTarget)) ||
     history && (params.getAll('view').length !== 1 || !serviceTarget && !chain || params.has('run') || params.has('step')) ||
     params.has('run') && (!chain || params.getAll('run').length !== 1 || !/^[A-Z2-7]{26}$/.test(pinned ?? '') ||
@@ -316,6 +318,7 @@ export default function ProjectChains(props: Props) {
       q.delete('artifact')
       q.delete('step')
       q.delete('run')
+      q.delete('attempt')
       q.delete('version')
       if (next) q.set('chain', next)
       else q.delete('chain')
