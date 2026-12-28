@@ -29,12 +29,13 @@ export function VariableContext({ client, machine, deploy = false }: {
       '构建脚本自动获得可读变量，可直接使用 "$PORT" 等写法。'}
     {open && settings && <div role="status">
       {preview.error ? '无法读取变量，请检查项目权限。' : !preview.data ? '正在读取…' :
-        !preview.data.values.length ? '当前没有可注入的变量。' : <>
+        !preview.data.values.length ? '当前环境没有可注入的变量。' : <>
           {preview.data.values.map(v => <div key={v.name} className={s.code}>
             {deploy ? v.name : '$' + v.name} · {v.environment ? '环境' : v.projectId ? '项目' : '全局'} · v{v.version}
           </div>)}
-          仅预览变量名，实际以执行账号的权限和执行时的配置为准。
+          仅预览变量名，以执行账号的权限为准。
         </>}
     </div>}
+    {open && settings && <div>执行链另行绑定的集合变量按固定版本注入，优先于此处的同名变量。</div>}
   </div>
 }

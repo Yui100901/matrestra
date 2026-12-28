@@ -60,6 +60,7 @@ export default function ProjectChainsVariables(props: Props) {
           <Button onClick={() => select(matches.map(v => v.name))} disabled={!matches.length}>全选</Button>
           <Button onClick={() => { select([]); result.reload(); sets.reload() }}>刷新变量</Button>
         </div>
+        {editing && setId && <span>本集合中按原名绑定的变量会直接传入构建脚本，并写入部署版本的 .env，优先于环境同名值。继承的项目变量和改名的参数仅通过 MATRESTRA_PARAM_参数名 读取固定值。</span>}
         {editing ? <span>同名参数将改为固定配置，清除原默认值与覆盖来源。缺少的参数会添加到入口。只保存版本引用，运行时按执行人权限读取。</span> :
           <span>仅为本次手动运行填写同名、同类型且允许覆盖的参数。提交前可以继续修改。</span>}
         {!!selected.length && !canApply && !result.data?.set?.archived && <Alert type="warning" title="入口最多支持 32 项参数，请减少选择。" />}
