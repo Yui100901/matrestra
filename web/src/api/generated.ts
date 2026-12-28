@@ -3192,6 +3192,7 @@ export interface RunStep {
   reason: string;
 }
 export interface StepAttempt {
+  checked?: boolean;
   operation: string;
   node: string;
   iteration: number;
@@ -3203,6 +3204,7 @@ export interface StepAttempt {
   finishedAt: number;
 }
 export interface RunDetail {
+  canAbandon?: boolean;
   run: GraphRun;
   steps: Array<RunStep>;
   attempts: Array<StepAttempt>;
