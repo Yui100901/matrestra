@@ -71,6 +71,9 @@ func validPreview(in api.ContainerPreview) bool {
 }
 
 func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.ContainerOperation, error) {
+	if in.Location != nil && (!control(in.Kind) || in.Target.ProjectID == "") {
+		return api.ContainerOperation{}, access.ErrInvalid
+	}
 	// A batch groups independent cleanups in the operator's history. Each
 	// preview, proof, reservation and remote generation remains per object.
 	if in.BatchID != "" && (in.Target.ProjectID != "" || !strings.HasPrefix(in.Target.TargetID, serverPrefix) ||
@@ -118,6 +121,13 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 			}
 		}
 		o = newOperation(b, rand.Text(), in.Kind, s.Bus.Now())
+		if in.Location != nil {
+			ref := *in.Location
+			o.Location, o.Name = &ref, ref.Name
+			if err = s.checkLocation(ctx, tx, o); err != nil {
+				return err
+			}
+		}
 		if err := o.bindCleanupBatch(in.BatchID); err != nil {
 			return err
 		}
@@ -175,7 +185,14 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 		defer clear(data)
 	}
 	b := o.Binding
-	err = s.Connect(ctx, b.Actor, b.Machine, p, s.guard(b), func(c Engine) error {
+	guard := s.guard(b)
+	bound := o
+	err = s.Connect(ctx, b.Actor, b.Machine, p, func(ctx context.Context, tx *sql.Tx) error {
+		if err := guard(ctx, tx); err != nil {
+			return err
+		}
+		return s.checkLocation(ctx, tx, bound)
+	}, func(c Engine) error {
 		if directImage(in.Kind) {
 			return s.previewImage(ctx, c, p, &o)
 		}
@@ -191,7 +208,7 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 			if err != nil {
 				return err
 			}
-			if plan.ID != in.ContainerID || plan.Generation == "" {
+			if plan.ID != in.ContainerID || plan.Generation == "" || o.Location != nil && plan.Name != o.Location.Name {
 				return access.ErrConflict
 			}
 			o.Process = plan
@@ -232,6 +249,9 @@ func (s *Service) Preview(ctx context.Context, in api.ContainerPreview) (api.Con
 			return access.ErrDenied
 		}
 		if _, err := s.recheck(ctx, tx, b); err != nil {
+			return err
+		}
+		if err := s.checkLocation(ctx, tx, o); err != nil {
 			return err
 		}
 		if err := protection(ctx, tx, &o, true); err != nil {

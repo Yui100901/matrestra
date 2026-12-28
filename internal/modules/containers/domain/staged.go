@@ -14,6 +14,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"strings"
 )
 
 // Reopen layers for independent verification, Docker and registry transfers.
@@ -148,6 +149,18 @@ func stageArchive(ctx context.Context, src io.Reader, id, platform string) (Imag
 			img.Close()
 		}
 	}()
+	files, records, err := s.readDockerSave(ctx, src, 1)
+	if err != nil {
+		return Image{}, err
+	}
+	if err := img.loadRow(ctx, files, records[0], id); err != nil || img.VerifyContext(ctx, img.Pin(platform)) != nil {
+		return Image{}, ErrImage
+	}
+	keep = true
+	return img, nil
+}
+
+func (s *stagedLayers) readDockerSave(ctx context.Context, src io.Reader, limit int) (map[string]segment, []row, error) {
 	files := map[string]segment{}
 	tr := tar.NewReader(src)
 	for count := 0; ; count++ {
@@ -155,42 +168,57 @@ func stageArchive(ctx context.Context, src io.Reader, id, platform string) (Imag
 		if err == io.EOF {
 			break
 		}
-		if err != nil || count > 1024 || len(header.Name) > 256 {
-			return Image{}, ErrImage
+		if err != nil || count > 1024 || len(header.Name) > 256 || strings.ContainsAny(header.Name, ":\r\n") {
+			return nil, nil, ErrImage
 		}
 		if header.Typeflag == tar.TypeDir {
+			if !validPath(strings.TrimSuffix(header.Name, "/")) {
+				return nil, nil, ErrImage
+			}
 			continue
 		}
 		if header.Typeflag != tar.TypeReg || !validPath(header.Name) || header.Size < 1 {
-			return Image{}, ErrImage
+			return nil, nil, ErrImage
 		}
 		if _, duplicate := files[header.Name]; duplicate {
-			return Image{}, ErrImage
+			return nil, nil, ErrImage
 		}
 		part, err := s.collect(ctx, tr, header.Size)
 		if err != nil {
-			return Image{}, err
+			return nil, nil, err
+		}
+		if strings.HasPrefix(header.Name, "blobs/sha256/") && header.Name != blobName(part.descriptor.Digest) {
+			return nil, nil, ErrImage
 		}
 		files[header.Name] = part
 	}
 	// Verify the last authenticated block and any trailing tar padding.
-	if _, err = io.Copy(padding{}, src); err != nil {
-		return Image{}, err
+	if _, err := io.Copy(padding{}, src); err != nil {
+		return nil, nil, err
 	}
 	data, err := s.metadata(ctx, files["manifest.json"])
 	var rows []row
-	if err != nil || json.Unmarshal(data, &rows) != nil || len(rows) != 1 || len(rows[0].Layers) > 128 {
-		return Image{}, ErrImage
+	if err != nil || json.Unmarshal(data, &rows) != nil || len(rows) < 1 || len(rows) > limit {
+		return nil, nil, ErrImage
 	}
-	img.Config, err = s.metadata(ctx, files[rows[0].Config])
+	return files, rows, nil
+}
+
+func (img *Image) loadRow(ctx context.Context, files map[string]segment, entry row, id string) error {
+	if len(entry.Layers) > 128 {
+		return ErrImage
+	}
+	s := img.staged
+	var err error
+	img.Config, err = s.metadata(ctx, files[entry.Config])
 	if err != nil {
-		return Image{}, err
+		return err
 	}
 	m := Manifest{SchemaVersion: 2, MediaType: OCI, Config: Describe(Config, img.Config)}
-	for _, name := range rows[0].Layers {
+	for _, name := range entry.Layers {
 		part, ok := files[name]
 		if !ok {
-			return Image{}, ErrImage
+			return ErrImage
 		}
 		s.layers = append(s.layers, part)
 		m.Layers = append(m.Layers, part.descriptor)
@@ -200,14 +228,10 @@ func stageArchive(ctx context.Context, src io.Reader, id, platform string) (Imag
 	} else {
 		img.Manifest, err = s.metadata(ctx, files[blobName(id)])
 		if err != nil || Sum(img.Manifest) != id {
-			return Image{}, ErrImage
+			return ErrImage
 		}
 	}
-	if err != nil || img.VerifyContext(ctx, img.Pin(platform)) != nil {
-		return Image{}, ErrImage
-	}
-	keep = true
-	return img, nil
+	return err
 }
 
 type padding struct{}

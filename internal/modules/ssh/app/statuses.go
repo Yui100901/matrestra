@@ -31,18 +31,29 @@ func (s *Service) Statuses(ctx context.Context) ([]api.SSHStatus, error) {
 		} else if err != nil {
 			return err
 		}
+		probe, err := s.ScopeFilter(ctx, tx, "ssh.probe")
+		if err == nil {
+			err = s.Check(ctx, tx, "vault.use")
+		}
+		if errors.Is(err, access.ErrDenied) {
+			probe = func(api.Scope) bool { return false }
+		} else if err != nil {
+			return err
+		}
 		list, err := s.Inventory(ctx, tx, a.Space)
 		if err != nil {
 			return err
 		}
 		index := map[string]int{}
 		show := map[string]bool{}
+		check := map[string]bool{}
 		for _, n := range list {
 			if n.Kind != "server" || !read(nodes.Scope(n)) || !see(nodes.Scope(n)) {
 				continue
 			}
 			index[n.ID] = len(out)
 			show[n.ID] = collect(nodes.Scope(n))
+			check[n.ID] = probe(nodes.Scope(n))
 			out = append(out, api.SSHStatus{NodeID: n.ID, NodeRevision: n.Revision, State: "unconfigured"})
 		}
 		if len(out) == 0 {
@@ -92,7 +103,14 @@ func (s *Service) Statuses(ctx context.Context) ([]api.SSHStatus, error) {
 				continue
 			}
 			out[i].State, out[i].ProbeStatus, out[i].ProbedAt = b.State, status, at
-			if show[id] && b.State == "trusted" && b.Trusted == b.Observed && b.Trusted.Fingerprint != "" {
+			out[i].Login, out[i].Address = b.User, b.Address
+			trusted := b.State == "trusted" && b.Trusted == b.Observed && b.Trusted.Fingerprint != ""
+			// A revision for an explicit request only. Probe rechecks the
+			// actor's endpoint-specific reference before opening a connection.
+			if check[id] && trusted {
+				out[i].ProbeRevision = b.Revision
+			}
+			if show[id] && trusted {
 				out[i].Collection = s.summary(c)
 				var policy api.SSHMetricsSettings
 				if len(config) != 0 && (json.Unmarshal(config, &policy) != nil || policy.Target != b.SSHRef) {

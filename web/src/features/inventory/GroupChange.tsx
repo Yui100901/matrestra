@@ -58,6 +58,9 @@ export default function GroupChange({ client, plan, nodes, close, saved }: {
     close={close} submit={async token => saved(await client.call('nodeGroupSave', { group, requestId, token }))}>
     <Details values={[['组名', group.name], ['新增', names(impact.added)], ['移出', names(impact.removed)],
       ['调整角色', names(impact.reassigned)], ['高风险', names(impact.highRisk)]]} />
+    {(impact.current?.description || impact.next.description) && <div>
+      分组说明 · {impact.next.description || '清空说明'}
+    </div>}
     {group.id && <div>分组 <CopyableID value={group.id} label="复制分组标识" /> · 当前修订 {group.revision}</div>}
     {impact.reassigned.map(id => <div key={id}>{names([id])} · {role(impact.current, id)} → {role(impact.next, id)}</div>)}
     {!!removed.length && impact.current && <>

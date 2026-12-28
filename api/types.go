@@ -26,7 +26,13 @@ var Endpoints = []Endpoint{
 	{"containerList", "POST", "/api/v1/containers", ContainerPage{}, ContainerQuery{}},
 	{"containerInventory", "POST", "/api/v1/containers/inventory", ContainerInventory{}, ContainerTarget{}},
 	{"containerReport", "POST", "/api/v1/containers/report", ContainerInventory{}, ContainerTarget{}},
+	{"containerLogCheck", "POST", "/api/v1/containers/report/log-check", ContainerLogCheck{}, ContainerLogQuery{}},
+	{"imageHistory", "POST", "/api/v1/containers/images/history", ImageHistory{}, ImageHistoryQuery{}},
+	{"imageBuildOrigins", "POST", "/api/v1/containers/images/origins", ImageBuildOrigins{}, ImageHistoryQuery{}},
 	{"containerPreview", "POST", "/api/v1/containers/preview", ContainerOperation{}, ContainerPreview{}},
+	{"imageTransferPreview", "POST", "/api/v1/containers/image-transfers/preview", ContainerOperation{}, ImageTransferPlan{}},
+	{"imageTransferRetry", "POST", "/api/v1/containers/image-transfers/retry", ContainerOperation{}, ContainerRef{}},
+	{"imageTransferHistory", "POST", "/api/v1/containers/image-transfers", ImageTransferHistory{}, ContainerQuery{}},
 	{"containerDecisionPreview", "POST", "/api/v1/containers/decision-preview", ContainerImpact{}, ContainerDecision{}},
 	{"containerReview", "POST", "/api/v1/containers/review", Ticket{}, ContainerReview{}},
 	{"containerApply", "POST", "/api/v1/containers/apply", ContainerOperation{}, ContainerApply{}},
@@ -38,6 +44,8 @@ var Endpoints = []Endpoint{
 	// The tar stream is the body of the upload request or download response.
 	{"imageArchiveUpload", "POST", "/api/v1/containers/archive/upload", ContainerOperation{}, ImageArchiveInput{}},
 	{"imageArchiveDownload", "POST", "/api/v1/containers/archive/download", BinaryFile{}, ContainerRef{}},
+	{"imageBundleUpload", "POST", "/api/v1/containers/archive/bundle/upload", ImageArchivePreview{}, ImageArchiveInput{}},
+	{"imageBundleDownload", "POST", "/api/v1/containers/archive/bundle/download", BinaryFile{}, ImageArchiveSelection{}},
 	{"containerResolve", "POST", "/api/v1/containers/resolve", RegistryPin{}, RegistryQuery{}},
 
 	{"assistantControls", "GET", "/api/v1/ai/controls", AssistantControls{}, nil},

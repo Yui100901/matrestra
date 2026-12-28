@@ -60,7 +60,8 @@ export default function Groups({ client, account }: Context) {
   const draft = draftValue ?? linkedEditor
   const original = draft?.id ? selected?.group : blank
   const membersChanged = JSON.stringify(draft?.members) !== JSON.stringify(original?.members)
-  const dirty = !!draft && (draft.name !== original?.name || membersChanged)
+  const descriptionChanged = !!draft && (draft.description?.trim() ?? '') !== (original?.description ?? '')
+  const dirty = !!draft && (draft.name !== original?.name || descriptionChanged || membersChanged)
   useDraft(dirty)
   const readError = list.error || nodes.error || rights.error || exact.error || snapshots.error
   const selectedIDs = new Set(draft?.members.map(m => m.id))
@@ -136,6 +137,10 @@ export default function Groups({ client, account }: Context) {
       <div className={s.stack}>
         <label className={s.field}>组名<Input aria-label="组名" disabled={busy} value={draft.name} maxLength={80}
           onChange={e => edit({ ...draft, name: e.target.value })} /></label>
+        <label className={s.field}>分组说明<Input.TextArea aria-label="分组说明" disabled={busy} value={draft.description ?? ''}
+          maxLength={500} autoSize={{ minRows: 2, maxRows: 5 }} placeholder="选填，请勿填写凭据"
+          onChange={e => edit({ ...draft, description: e.target.value })} /></label>
+        {draft.id && <span className={s.muted}>修改名称或说明会更新分组修订，后续操作需重新冻结成员。</span>}
         <label className={s.field}>加入节点<Select aria-label="加入节点" placeholder="搜索可管理的节点" showSearch={{ optionFilterProp: 'label' }}
           disabled={busy || !available.size || draft.members.length >= 500} value={null}
           options={nodes.data?.filter(n => n.kind !== 'server' && available.has(n.id) && !selectedIDs.has(n.id)).map(n => ({ value: n.id, label: n.name + ' · ' + n.id }))}
@@ -152,7 +157,7 @@ export default function Groups({ client, account }: Context) {
         <div className={s.actions}>
           <Button type="primary" loading={busy} disabled={!dirty || !draft.name.trim() || fromBatches && !draft.members.length}
             onClick={() => check({ ...draft, name: draft.name.trim() })}>
-            {membersChanged || fromBatches ? '预览分组变更' : draft.id ? '保存组名' : '保存空组'}
+            {membersChanged || fromBatches ? '预览分组变更' : draft.id ? descriptionChanged ? '保存组信息' : '保存组名' : '保存空组'}
           </Button>
           <Button disabled={busy} onClick={() => { clear(); edit(undefined); replaceQuery(q => { q.delete('create'); q.delete('from'); q.delete('edit') }) }}>取消</Button>
         </div>
@@ -168,13 +173,16 @@ export default function Groups({ client, account }: Context) {
         {!list.data ? !list.error && <LoadState state="loading" /> : !list.data.length ? <LoadState state="empty" /> :
           groupTarget ? <PageLink to="node-groups" label="全部分组" /> :
           list.data.map(g => <div className={s.row} key={g.id}>
-            <div className={s.grow}><strong>{g.name}</strong> · {g.members.length} 个节点 · 修订 {g.revision}</div>
+            <div className={s.grow}><strong>{g.name}</strong> · {g.members.length} 个节点 · 修订 {g.revision}
+              {g.description && <div className={s.muted}>{g.description}</div>}
+            </div>
             <Button disabled={busy} autoFocus={savedId === g.id}
               onClick={() => { announce(''); void run(() => select(g)) }}>成员与快照</Button>
           </div>)}
       </Panel>}
       {selected && <Panel title={selected.group.name}>
         <div className={s.stack}>
+          {selected.group.description && <div className={s.muted}>{selected.group.description}</div>}
           {members(selected.group)}
           {mayEdit(selected.group) && <div className={s.actions}>
             <Button type="primary" disabled={busy || !selected.group.members.length} onClick={() => { confirm(selected.group); clear() }}>冻结目标</Button>
