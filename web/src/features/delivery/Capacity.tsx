@@ -30,6 +30,7 @@ export function capacityMessage(c: DeliveryCheck) {
 }
 
 const checkoutErrors: Record<string, string> = {
+  source_git_client: '运行阵序的主机找不到 Git 客户端。请在该主机安装 Git，确认阵序服务账号能运行 git 命令后重试。',
   source_host_key: 'Git 服务器指纹已变化，已中止连接。请先与仓库管理员核对主机密钥。',
   source_auth: 'Git 凭据无效，请核对本人凭据版本与仓库只读权限。',
   source_fetch: '平台拉取仓库失败。请检查来源与只读凭据、提交、网络及平台临时盘空间后重新锁定。',
