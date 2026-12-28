@@ -284,6 +284,7 @@ export interface ContainerConfig {
   blocked: string;
 }
 export interface ContainerItem {
+  standalone?: boolean;
   config?: ContainerConfig | null;
   ports: Array<string>;
   restartCount: number;

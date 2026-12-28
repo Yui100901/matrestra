@@ -108,7 +108,7 @@ func (s *Service) begin(ctx context.Context, tx *sql.Tx, j work.Job) (dispatch, 
 		}
 		return dispatch{}, s.finish(ctx, tx, a, &o, status, reason, nil)
 	}
-	if d.lookup && o.Kind != "restore" && o.Kind != "deploy" && o.Kind != "create" && o.Kind != "compose" {
+	if d.lookup && o.Kind != "restore" && o.Kind != "deploy" && o.Kind != "create" && o.Kind != "compose" && !standalone(o.Kind) {
 		return blocked("lost_receipt")
 	}
 	if d.policy, err = s.workerAccess(ctx, tx, o); err != nil {
@@ -216,6 +216,8 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 					return access.ErrDenied
 				}
 				return cleaner.RemoveVolume(call, o.Name, o.Configuration)
+			case "rename", "remove_container":
+				return o.runStandalone(call, c, d.lookup)
 			case "start", "stop", "restart":
 				controller, ok := c.(Controller)
 				if d.lookup || !ok || b.Permission != "containers.control" || o.Process.ID != o.ContainerID || o.Process.Name != o.Name || o.Process.Image != o.Image {
@@ -281,13 +283,16 @@ func (s *Service) transfer(ctx context.Context, j work.Job) (work.Command, error
 		})
 		if err == nil {
 			status, reason = "success", "verified"
+			if d.lookup && standalone(o.Kind) {
+				reason = "observed"
+			}
 		} else if o.Kind == "export" {
 			status, reason = "failed", "export_failed"
 		} else if (directImage(o.Kind) || o.Kind == "remove_volume") && errors.Is(err, engine.ErrImageChanged) {
 			status, reason = "failed", "image_changed"
 		} else if o.Kind == "recreate" && errors.Is(err, engine.ErrRestored) {
 			status, reason = "failed", "restored_original"
-		} else if (control(o.Kind) || recreation(o.Kind)) && errors.Is(err, engine.ErrProcessChanged) {
+		} else if (control(o.Kind) || recreation(o.Kind) || standalone(o.Kind)) && errors.Is(err, engine.ErrProcessChanged) {
 			// No write was sent. A stale plan does not hold the host lock.
 			status, reason = "failed", "process_changed"
 		}

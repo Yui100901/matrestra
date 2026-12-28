@@ -57,6 +57,16 @@ func mountContainers(ctx context.Context, r chi.Router, rt access.Runtime, init 
 	s.Delivery, s.Project, s.Vault, s.Graph = d, d.Project, d.Vault, init.ports.engine
 	d.Versions = s
 	s.Freeze = d.Freeze
+	// A reduced installation can only rule out historical service bindings
+	// when the log source schema is absent. Full assemblies install an
+	// in-process selector reader below, even when collection is disabled.
+	s.ContainerSelectors = func(ctx context.Context, tx *sql.Tx, _, _ string) ([]string, error) {
+		var stored bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name='log_sources')").Scan(&stored); err != nil || stored {
+			return nil, access.ErrDenied
+		}
+		return nil, nil
+	}
 	if ports, ok := any(init.ports).(interface{ shareArchiveDestination(*app.Service) }); ok {
 		ports.shareArchiveDestination(s)
 	}

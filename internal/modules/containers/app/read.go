@@ -114,7 +114,7 @@ func (s *Service) display(ctx context.Context, tx *sql.Tx, a access.Subject, o o
 	v.Actions = []string{}
 	if v.State == "review" || v.State == "running" || v.State == "queued" || v.State == "inspecting" {
 		if active, err := s.Bus.ActiveJob(ctx, tx, a.Space, o.Job); err == nil && !active && s.reconcile(ctx, tx, v.Host) == nil {
-			if v.Kind == "restore" || v.Kind == "deploy" || v.Kind == "create" || v.Kind == "compose" {
+			if v.Kind == "restore" || v.Kind == "deploy" || v.Kind == "create" || v.Kind == "compose" || standalone(v.Kind) {
 				v.Actions = append(v.Actions, "inspect")
 			}
 			v.Actions = append(v.Actions, "abandon")
@@ -217,7 +217,10 @@ func (s *Service) inventory(ctx context.Context, in api.ContainerTarget, report 
 			if err != nil {
 				return err
 			}
-			return s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error { return loadRetention(ctx, tx, b.Actor.Space, &out) })
+			return s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+				s.offerStandalone(ctx, tx, b, v, &out)
+				return loadRetention(ctx, tx, b.Actor.Space, &out)
+			})
 		})
 	})
 	if err != nil {

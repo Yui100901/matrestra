@@ -63,6 +63,7 @@ type SSHConnect func(context.Context, access.Subject, remote.Target, Guard, func
 type Connect func(context.Context, access.Subject, remote.Target, Policy, Guard, func(Engine) error) error
 
 type Service struct {
+	ContainerSelectors func(context.Context, *sql.Tx, string, string) ([]string, error)
 	CheckLogSource     func(context.Context, api.ContainerLogQuery) (api.ContainerLogCheck, error)
 	CheckLocation      func(context.Context, *sql.Tx, access.Subject, api.RuntimeLocation, string, string) error
 	ArchiveDestination ArchiveDestination

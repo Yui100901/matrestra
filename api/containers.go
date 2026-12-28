@@ -59,6 +59,7 @@ type ContainerConfig struct {
 }
 
 type ContainerItem struct {
+	Standalone   bool             `json:"standalone,omitempty"`
 	Config       *ContainerConfig `json:"config,omitempty"`
 	Ports        []string         `json:"ports"`
 	RestartCount int              `json:"restartCount"`

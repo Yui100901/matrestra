@@ -31,6 +31,16 @@ func (p *featurePorts) shareContainerLogs(s *containers.Service) {
 		}
 		return delivery.TargetScope(ctx, tx, space, id)
 	}
+	s.ContainerSelectors = func(ctx context.Context, tx *sql.Tx, space, server string) ([]string, error) {
+		return p.logs.ContainerSelectors(ctx, tx, space, func(target string) bool {
+			if id, ok := strings.CutPrefix(target, "server."); ok {
+				return id == "" || id == server
+			}
+			// A missing project target cannot prove this selector is free.
+			ref, err := targetScope(ctx, tx, space, target)
+			return err != nil || ref.Machine.Target == "" || ref.Machine.Target == server
+		})
+	}
 	resolve := func(ctx context.Context, tx *sql.Tx, a access.Subject, v api.LogSource) (containers.LogReader, error) {
 		ref, err := targetScope(ctx, tx, a.Space, v.Target)
 		if err != nil {

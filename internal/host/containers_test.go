@@ -201,7 +201,7 @@ func (h *containerLab) apply(t *testing.T, v api.ContainerOperation, who context
 	}
 	in := api.ContainerApply{Change: d}
 	if action != "inspect" {
-		high := action == "execute" && (v.Kind == "capture" || v.Kind == "recreate" || v.Kind == "recover" || v.Kind == "remove_volume" || v.Host.Stage == "production")
+		high := action == "execute" && (v.Kind == "capture" || v.Kind == "recreate" || v.Kind == "recover" || v.Kind == "remove_volume" || v.Kind == "rename" || v.Kind == "remove_container" || v.Host.Stage == "production")
 		impact, err := h.service.PreviewDecision(who, d)
 		if err != nil || impact.RequiresProof != high || (impact.User == "ci") != (action == "execute") {
 			t.Fatal("decision", action, impact, err)

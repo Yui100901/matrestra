@@ -35,6 +35,9 @@ func (d transition) requiresProof() bool {
 // Current grant sources, the exact machine and the policy
 // snapshot must survive until the last remote effect.
 func (s *Service) authorized(ctx context.Context, tx *sql.Tx, o operation) (Policy, error) {
+	if err := s.checkStandalone(ctx, tx, o); err != nil {
+		return Policy{}, err
+	}
 	if err := s.checkLocation(ctx, tx, o); err != nil {
 		return Policy{}, err
 	}

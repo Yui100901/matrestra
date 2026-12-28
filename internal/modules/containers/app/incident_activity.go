@@ -22,7 +22,7 @@ func (s *Service) IncidentActivity(ctx context.Context, tx *sql.Tx, a access.Sub
 		return v, access.ErrDenied
 	}
 	switch op.Kind {
-	case "start", "stop", "restart", "create", "recreate", "recover", "deploy", "restore":
+	case "start", "stop", "restart", "rename", "remove_container", "create", "recreate", "recover", "deploy", "restore":
 	default:
 		return v, access.ErrDenied
 	}
