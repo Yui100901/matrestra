@@ -56,7 +56,8 @@ type NewProps = Props & {
 function NewChain({ client, scope, project, account, steps, services, targetId, profileId, hasRepository, defaultParallel, saved, cancel }: NewProps) {
   const { profiles, targets, canReadArtifacts } = scope
   const { params } = useNavigation()
-  const initialRecipe = targetId ? params.get('recipe') === 'HISTORY_DEPLOY' ? 'HISTORY_DEPLOY' : 'BUILD_DISTRIBUTE' :
+  const initialRecipe = params.get('recipe') === 'FIRST_RELEASE' ? 'FIRST_RELEASE' :
+    targetId ? params.get('recipe') === 'HISTORY_DEPLOY' ? 'HISTORY_DEPLOY' : 'BUILD_DISTRIBUTE' :
     params.get('recipe') === 'BUILD_IMAGE' ? params.has('artifact') ? 'HISTORY_IMAGE' : 'BUILD_IMAGE' : profileId ? 'BUILD_ONLY' : 'SIMPLE'
   const initialProfile = profileId ? profiles.find(v => v.id === profileId) : profiles.length === 1 ? profiles[0] : undefined
   const initialTarget = targetId ? targets.find(v => v.id === targetId) : targets.length === 1 ? targets[0] : undefined
@@ -209,6 +210,7 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
       </div>}
       {targetId && deploy && !initialTarget && !destination && <Alert type="warning" title="指定服务不在当前可用目标中，请重新选择。" />}
       {image && !available[recipe] && <Alert type="warning" title="当前未安装镜像构建步骤。" />}
+      {first && !available[recipe] && <Alert type="warning" title="首次发布需要构建和部署步骤。请核对已启用的模块或选择其他预设。" />}
       {draft.nodes.length > 256 && <Alert type="warning" title="本次编排超过 256 个节点，请减少实例或拆分子流。" />}
       {image && params.has('docker') && !scope.dockerLoading && !docker && <Alert type="warning" title="指定 Docker 服务器当前不可用，请重新选择。" />}
       {profileId && build && !initialProfile && !profileItem && <Alert type="warning" title="指定构建配置已不可用，请重新选择。" />}
@@ -232,13 +234,18 @@ export default function ProjectChains(props: Props) {
   const list = useRead(client, 'graphList', read)
   const [modal, show] = useState<{ id: string; tab: string }>()
   const [firstRelease, preflight] = useState('')
-  const [creating, start] = useState(params.has('profileId') || (params.has('targetId') || params.get('recipe') === 'BUILD_IMAGE') && canReadArtifacts)
+  const firstRequested = params.getAll('recipe').includes('FIRST_RELEASE')
+  const invalidFirst = firstRequested && (!canReadArtifacts || params.getAll('recipe').length !== 1 ||
+    params.getAll('project').length !== 1 || params.get('project') !== project.id ||
+    [...params.keys()].some(k=>!['project','tab','panel','recipe'].includes(k)))
+  const [creating, start] = useState(!invalidFirst && (params.has('profileId') ||
+    (params.has('targetId') || params.get('recipe') === 'BUILD_IMAGE' || firstRequested) && canReadArtifacts))
   const profileId = params.getAll('profileId').length === 1 ? params.get('profileId')! : ''
   const targetId = params.getAll('targetId').length === 1 ? params.get('targetId')! : ''
-  const chain = params.getAll('chain').length === 1 ? params.get('chain')! : ''
+  const chain = !invalidFirst && params.getAll('chain').length === 1 ? params.get('chain')! : ''
   const pinned = params.get('run')
   const history = params.get('view') === 'history'
-  const serviceTarget = params.get('serviceTarget') ?? ''
+  const serviceTarget = invalidFirst ? '' : params.get('serviceTarget') ?? ''
   const links = useQuery(client, 'graphServiceLinks', { projectId: project.id, targetId: serviceTarget },
     read && canReadArtifacts && /^[A-Z2-7]{26}$/.test(serviceTarget))
   const linked = new Map(links.data?.map(v => [v.graphId, v]))
@@ -285,7 +292,8 @@ export default function ProjectChains(props: Props) {
     renderResource: (port, value, change, busy, executable, onlyRepository) => (port.kind === 'repository' || port.kind === 'artifact' && canReadArtifacts) &&
       <ProjectChainsInputs client={client} projectId={project.id} port={port} value={value} change={change} busy={busy} executable={executable} onlyRepository={onlyRepository} /> }
   const keys = ['chain', 'targetId', 'profileId'].filter(key => params.has(key))
-  const invalid = params.has('serviceTarget') && (!canReadArtifacts || !!keys.length || params.getAll('serviceTarget').length !== 1 ||
+  const invalid = invalidFirst ||
+    params.has('serviceTarget') && (!canReadArtifacts || !!keys.length || params.getAll('serviceTarget').length !== 1 ||
     params.has('recipe') || !/^[A-Z2-7]{26}$/.test(serviceTarget)) ||
     history && (params.getAll('view').length !== 1 || !serviceTarget && !chain || params.has('run') || params.has('step')) ||
     params.has('run') && (!chain || params.getAll('run').length !== 1 || !/^[A-Z2-7]{26}$/.test(pinned ?? '') ||
@@ -298,7 +306,9 @@ export default function ProjectChains(props: Props) {
     keys.length > 0 && (params.getAll('project').length !== 1 || params.get('project') !== project.id ||
     params.has('chain') && keys.length > 1 || params.has('targetId') && !canReadArtifacts ||
     keys.some(key => params.getAll(key).length !== 1 || !/^[A-Z2-7]{26}$/.test(params.get(key)!)))
-  const error = invalid ? '执行链或部署目标链接不明确。' : query.error || catalog.error || list.error || links.error
+  const denied = firstRequested && (!account.permissions.includes('engine.create') || !!grants.data && !create)
+  const error = invalid ? '执行链或部署目标链接不明确。' : denied ? '请申请执行图创建和本项目管理权限。' :
+    query.error || catalog.error || list.error || links.error
   const resourceError = builds.error || targets.error || repos.error || runtime.error
   function open(next: string, review = false) {
     preflight(review ? next : '')
