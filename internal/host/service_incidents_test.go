@@ -176,6 +176,39 @@ func TestServiceIncidentCollaboration(t *testing.T) {
 	}
 }
 
+func TestServiceIncidentConcurrentClaimAndRetirement(t *testing.T) {
+	l := newIncidentLab(t)
+	_, other, _ := l.operator(t, "backup", "services.read", "services.manage")
+	start, results := make(chan struct{}), make(chan error, 2)
+	for _, actor := range []context.Context{l.manager, other} {
+		go func() {
+			<-start
+			_, err := l.cases.Apply(actor, api.ServiceIncidentApply{ServiceIncidentRef: l.ref, Action: "claim"})
+			results <- err
+		}()
+	}
+	close(start)
+	a, b := <-results, <-results
+	if !(a == nil && errors.Is(b, access.ErrConflict) || b == nil && errors.Is(a, access.ErrConflict)) {
+		t.Fatal("claim race", a, b)
+	}
+	p := l.policy
+	p.Addresses = []api.ServiceAddress{{Source: "ssh", Target: "other", Label: "新网关", TimeoutMS: 1000}}
+	ticket, err := l.svc.Review(l.manager, api.ServiceReview{Policy: p})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = l.svc.Apply(l.manager, api.ServiceApply{Policy: p, Token: ticket.Token}); err != nil {
+		t.Fatal(err)
+	}
+	v, err := l.cases.Detail(l.manager, l.ref)
+	if err != nil || v.State != "retired" || v.CanClaim || v.CanManage || v.CanHost || v.RecoveredAt != 0 ||
+		v.Revision != 1 || len(v.History) != 1 || len(v.Candidates) != 0 {
+		t.Fatal(v, err)
+	}
+	l.command(t, l.manager, api.ServiceIncidentApply{Action: "review", Revision: 1}, access.ErrConflict)
+}
+
 func TestServiceIncidentChanges(t *testing.T) {
 	l := newIncidentLab(t)
 	_, reader, _ := l.operator(t, "reader", "services.read")
