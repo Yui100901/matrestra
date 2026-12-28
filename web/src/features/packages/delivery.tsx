@@ -11,6 +11,7 @@ export const delivery: Entry[] = [
     ServerPanel: lazy(() => import('../delivery/DeliveryHosts')),
     ServicePortal: lazy(() => import('../delivery/ServicePortal')),
     ProjectPanel: lazy(() => import('../delivery/DeliveryFlow')),
+    ExecutionSettings: lazy(() => import('../delivery/ExecutionSettings')),
     ProjectSummary: lazy(() => import('../delivery/ProjectSummary')),
     Page: lazy(() => import('../projects/Projects')) },
 ]

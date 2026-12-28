@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import { CodeOutlined, CopyOutlined, PlusOutlined } from '@ant-design/icons'
 import type { Client } from '../../api/client'
-import type { BuildHost, BuildProfile, Project, ProjectService, ProjectUse } from '../../api/generated'
+import type { BuildHost, BuildProfile, DeliveryOptions, Project, ProjectService, ProjectUse } from '../../api/generated'
 import { copyProfile, productIssues, productLabel } from '../../api/productPorts'
 import { newRequestId } from '../../api/requestId'
 import EditorModal from '../../patterns/EditorModal'
@@ -19,14 +19,14 @@ import { VariableContext } from './VariableContext'
 import s from '../../patterns/Fields.module.css'
 
 type Draft = Omit<BuildProfile, 'machine'> & { machine?: ProjectUse }
-type Props = { client: Client; project: Project; services: ProjectService[]; profile?: BuildProfile; bind: (value: BuildProfile) => void }
+type Props = { client: Client; project: Project; defaults?: DeliveryOptions; services: ProjectService[]; profile?: BuildProfile; bind: (value: BuildProfile) => void }
 
 export default function ProjectChainsProfile(props: Props) {
   const { project, profile } = props
   const [initial, open] = useState<Draft>()
   return <>
-    <Button size="small" icon={<PlusOutlined />} onClick={() => open({
-      id: '', revision: 0, name: project.name + ' 构建', projectId: project.id, script: '', timeout: 300,
+    <Button size="small" disabled={!props.defaults} icon={<PlusOutlined />} onClick={() => open({
+      id: '', revision: 0, name: project.name + ' 构建', projectId: project.id, script: '', timeout: props.defaults!.buildTimeout,
     })}>新建构建配置</Button>
     {profile && <>
       <Button size="small" icon={<CodeOutlined />} onClick={() => open(profile)}>编辑构建配置</Button>
@@ -36,7 +36,7 @@ export default function ProjectChainsProfile(props: Props) {
   </>
 }
 
-function ProfileEditor({ client, project, services, initial, bind, close }: Props & { initial: Draft; close: () => void }) {
+function ProfileEditor({ client, project, services, initial, bind, close, defaults }: Props & { initial: Draft; close: () => void }) {
   const detail = useQuery(client, 'projectDetail', { id: project.id })
   const definitions = useQuery(client, 'deliveryProductDefinitions', { id: project.id })
   const [requestId] = useState(newRequestId)
@@ -78,9 +78,10 @@ function ProfileEditor({ client, project, services, initial, bind, close }: Prop
             placeholder="选择项目服务器" loading={!detail.data && !detail.error} onChange={id => { clear(); select(id) }} />
         </div>
         <div className={s.field}>超时秒数<InputNumber aria-label="构建超时" precision={0} min={1} max={1800} value={draft.timeout}
-          onChange={timeout => edit({ ...draft, timeout: timeout ?? 300 })} /></div>
+          onChange={timeout => edit({ ...draft, timeout: timeout ?? initial.timeout })} /></div>
       </div>
       <div className={s.actions}>
+        {defaults && <span className={s.wrap}>工作目录　{defaults.workspaceRoot} · 按项目和本次运行隔离</span>}
         <ProjectServerPicker client={client} project={project} onBound={value => { clear(); assign(value); detail.reload() }} />
         <Button size="small" onClick={detail.reload}>刷新服务器</Button>
         {detail.data && !options.length && <span>先关联一台允许自动化的服务器。</span>}

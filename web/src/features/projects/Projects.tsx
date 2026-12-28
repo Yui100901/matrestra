@@ -89,6 +89,7 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
   const environment = detail?.environments.find(e => e.id === env)
   const invalid = params.has('environment') && (params.getAll('environment').length !== 1 || !environment)
   const deliveryModule = delivery ? features.find(v => v.id === 'delivery') : undefined
+  const ExecutionSettings = deliveryModule?.ExecutionSettings
   const DeliverySummary = deliveryModule?.ProjectSummary
   const Delivery = deliveryModule?.ProjectPanel
 
@@ -218,6 +219,8 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
             <div className={s.actions}>
               <Button onClick={() => switchTo('resources')}>关联资源 · {refs.length}</Button>
               <PageLink to="servers" label="服务器管理" newTab />
+              {ExecutionSettings && props.account.permissions.includes('platform.modules') &&
+                <PageLink to="modules" params={{ module: 'delivery', view: 'detail' }} label="系统执行默认值" />}
               {artifacts && allowed('delivery.protect') &&
                 <PageLink to="projects" params={{ project:current.id, tab:'delivery', panel:'protection' }} label="数据保护" />}
               {artifacts && allowed('delivery.migrate') &&
@@ -235,6 +238,7 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
                 {manage && <Button onClick={() => setEdit({ action: 'environment', title: '编辑环境', name: e.name, env: e })}>编辑环境</Button>}
               </div>)}
             </Panel>
+            {overview && ExecutionSettings && <ExecutionSettings key={current.id} client={client} projectId={current.id} />}
             {overview && DeliverySummary && <DeliverySummary client={client} projectId={current.id} environment={env} />}
           </div>}
           {tab === 'resources' && <Resources key={JSON.stringify([env, params.get('create')])} client={client} account={props.account} detail={detail}
