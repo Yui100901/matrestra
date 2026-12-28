@@ -37,7 +37,7 @@ jobs:
           digest=$(cat "$MATRESTRA_TEST_EXPORT/digest")
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
-      - name: Verify all six graph steps and registry credential rotation
+      - name: Verify image versions, registered copies and registry credential rotation
         run: go test -count=1 -race -v -run '^TestContainerGraphOnEngine$' ./internal/host
       - name: Verify live project, node and collector permissions on container logs
         run: go test -count=1 -race -tags complete -run '^TestContainerLog' ./internal/host

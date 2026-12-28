@@ -21,7 +21,9 @@ func (s *Service) ProductDefinitions(ctx context.Context, in api.ProjectRef) (ap
 		}
 		out.CanManage = s.Demand(ctx, tx, "delivery.configure", contract.Scope(in.ID)) == nil
 		rows, err := tx.QueryContext(ctx, `SELECT name, kind, path, description, revision FROM delivery_product_definitions
- WHERE space_id=? AND project_id=? AND removed=0 ORDER BY name`, a.Space, in.ID)
+ WHERE space_id=? AND project_id=? AND removed=0
+ UNION ALL SELECT name,'image','',description,revision FROM delivery_image_definitions WHERE space_id=? AND project_id=? AND removed=0
+ ORDER BY name`, a.Space, in.ID, a.Space, in.ID)
 		if err != nil {
 			return err
 		}
@@ -52,17 +54,27 @@ func (s *Service) ApplyProductDefinition(ctx context.Context, in api.ProductDefi
 			return err
 		}
 		in.Description = strings.TrimSpace(in.Description)
-		if !domain.Products([]api.BuildProduct{in.Product}) || in.Revision < 0 || in.Remove && in.Revision == 0 ||
+		valid := domain.Products([]api.BuildProduct{in.Product})
+		if in.Product.Kind == "image" {
+			valid = domain.Alias(in.Product.Name) && in.Product.Path == ""
+		}
+		if !valid || in.Revision < 0 || in.Remove && in.Revision == 0 ||
 			in.Description != "" && !domain.ValidService(in.Product.Name, in.Description) {
 			return access.ErrInvalid
 		}
 		var previous int64
 		var removed bool
-		err := tx.QueryRowContext(ctx, "SELECT revision,removed FROM delivery_product_definitions WHERE space_id=? AND project_id=? AND name=?", a.Space, in.ProjectID, in.Product.Name).Scan(&previous, &removed)
+		var kind string
+		err := tx.QueryRowContext(ctx, `SELECT revision,removed,kind FROM delivery_product_definitions WHERE space_id=? AND project_id=? AND name=?
+ UNION ALL SELECT revision,removed,'image' FROM delivery_image_definitions WHERE space_id=? AND project_id=? AND name=?
+ ORDER BY revision DESC LIMIT 1`, a.Space, in.ProjectID, in.Product.Name, a.Space, in.ProjectID, in.Product.Name).Scan(&previous, &removed, &kind)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		if removed && in.Revision != 0 || !removed && in.Revision != previous {
+			return access.ErrConflict
+		}
+		if !removed && previous != 0 && (kind == "image") != (in.Product.Kind == "image") {
 			return access.ErrConflict
 		}
 		if in.Remove {
@@ -77,11 +89,17 @@ func (s *Service) ApplyProductDefinition(ctx context.Context, in api.ProductDefi
 			}
 		}
 		in.Revision = previous + 1
-		err = insertedRevision(tx.ExecContext(ctx, `INSERT INTO delivery_product_definitions
+		if in.Product.Kind == "image" {
+			err = insertedRevision(tx.ExecContext(ctx, `INSERT INTO delivery_image_definitions(space_id,project_id,name,description,revision,removed) VALUES (?,?,?,?,?,?)
+ ON CONFLICT(space_id,project_id,name) DO UPDATE SET description=excluded.description,revision=excluded.revision,removed=excluded.removed
+ WHERE revision=? OR (removed=1 AND revision<?)`, a.Space, in.ProjectID, in.Product.Name, in.Description, in.Revision, in.Remove, previous, previous))
+		} else {
+			err = insertedRevision(tx.ExecContext(ctx, `INSERT INTO delivery_product_definitions
  (space_id,project_id,name,kind,path,description,revision,removed) VALUES (?,?,?,?,?,?,?,?)
  ON CONFLICT(space_id,project_id,name) DO UPDATE SET kind=excluded.kind,path=excluded.path,
  description=excluded.description,revision=excluded.revision,removed=excluded.removed
- WHERE revision=?`, a.Space, in.ProjectID, in.Product.Name, in.Product.Kind, in.Product.Path, in.Description, in.Revision, in.Remove, previous))
+ WHERE revision=? OR (removed=1 AND revision<?)`, a.Space, in.ProjectID, in.Product.Name, in.Product.Kind, in.Product.Path, in.Description, in.Revision, in.Remove, previous, previous))
+		}
 		if err != nil {
 			return err
 		}
@@ -95,4 +113,23 @@ func (s *Service) ApplyProductDefinition(ctx context.Context, in api.ProductDefi
 		return api.ProductDefinition{}, err
 	}
 	return in, nil
+}
+
+// VerifiedImageDefinition keeps file collection and image registration
+// separate. Recheck the exact project and revision during graph dispatch.
+func (s *Service) VerifiedImageDefinition(ctx context.Context, tx *sql.Tx, a access.Subject, project, name string, revision int64) error {
+	if !domain.Alias(name) || revision <= 0 {
+		return access.ErrDenied
+	}
+	if _, err := s.authorize(ctx, tx, a, project, "delivery.artifacts"); err != nil {
+		return err
+	}
+	var found bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM delivery_image_definitions WHERE space_id=? AND project_id=? AND name=? AND revision=? AND removed=0)", a.Space, project, name, revision).Scan(&found); err != nil {
+		return err
+	}
+	if !found {
+		return access.ErrDenied
+	}
+	return nil
 }

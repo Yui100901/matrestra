@@ -120,7 +120,7 @@ func (s *Service) ApplyProjectService(ctx context.Context, input api.ProjectServ
 		} else {
 			for _, name := range in.Products {
 				var exists bool
-				if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM delivery_product_definitions WHERE space_id=? AND project_id=? AND name=? AND removed=0)", a.Space, in.ProjectID, name).Scan(&exists); err != nil {
+				if err := tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM delivery_product_definitions WHERE space_id=? AND project_id=? AND name=? AND removed=0 UNION ALL SELECT 1 FROM delivery_image_definitions WHERE space_id=? AND project_id=? AND name=? AND removed=0)", a.Space, in.ProjectID, name, a.Space, in.ProjectID, name).Scan(&exists); err != nil {
 					return err
 				}
 				if !exists {
