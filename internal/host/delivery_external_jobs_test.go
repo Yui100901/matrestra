@@ -43,6 +43,8 @@ type externalLab struct {
 func externalFixture(t *testing.T) *externalLab {
 	t.Helper()
 	h := newProjectLab(t, nodes.Bundle, vault.Bundle, ssh.Bundle, engine.Bundle, delivery.Bundle, notifications.Bundle)
+	// Leave the timer a full minute before the first scheduled tick.
+	h.now = h.now.Truncate(time.Minute).Add(time.Minute)
 	project := h.changeProject(t, api.ProjectChange{Action: "create", Name: "External"}).ID
 	_, actor, grant := h.operator(t, "reporting", "projects.read", "delivery.read", "delivery.artifacts", "delivery.targets", "notifications.receive")
 	svc := &ship.Service{Runtime: h.runtime(), Project: projectapp.Workspace}
@@ -202,6 +204,21 @@ func TestDeliveryExternalCyclesAndAssignments(t *testing.T) {
 	assign.ReceiptID = early.ID
 	if _, err = h.svc.ExternalJobReview(h.actor, assign); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("explicit plan silently remapped", err)
+	}
+}
+
+func TestDeliveryExternalResumeSkipsPausedCycle(t *testing.T) {
+	h := externalFixture(t)
+	j := h.createJob(t, 2).Job
+	h.tick(t, j.NextDue)
+	paused := h.change(t, j, "pause")
+	resumed := h.change(t, paused.Job, "resume")
+	if !resumed.Job.Enabled || resumed.Job.Status != "waiting" || resumed.Job.NextDue != j.NextDue+60000 {
+		t.Fatal(resumed.Job)
+	}
+	history := h.history(t, resumed.Job)
+	if len(history.Cycles) != 1 || history.Cycles[0].State != "paused" {
+		t.Fatal(history.Cycles)
 	}
 }
 

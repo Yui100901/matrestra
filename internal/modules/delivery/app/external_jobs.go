@@ -127,6 +127,9 @@ func externalRecordByID(ctx context.Context, tx *sql.Tx, id, member string) (ext
 	j.HasToken = len(j.digest) > 0
 	if !j.Enabled {
 		j.Status = "paused"
+	} else if j.Status == "paused" {
+		// A resumed job never reopens a cycle cancelled by the pause.
+		j.Status = "waiting"
 	}
 	return j, nil
 }
