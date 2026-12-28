@@ -4,8 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 )
 
 // Attach measurements only on an authorized detail read. Never store them
@@ -21,29 +23,21 @@ func (s *Service) probeSamples(ctx context.Context, tx *sql.Tx, space string, de
 		return err
 	}
 	cutoff := historyCutoff(s.Bus.Now(), policy.RetentionDays)
-	times := make([]int64, len(detail.Probes))
-	for i, record := range detail.Probes {
-		times[i] = record.At
-	}
-	raw, err := json.Marshal(times)
-	if err != nil {
-		return err
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT p.key,m.observed_at,m.sample
- FROM json_each(?) p JOIN ssh_metric_samples m ON m.seq=(
-   SELECT seq FROM ssh_metric_samples WHERE space_id=? AND node_id=?
-   AND observed_at>=max(?,p.value-?+1) AND observed_at<p.value
-   ORDER BY observed_at DESC,seq DESC LIMIT 1
- )`, string(raw), space, detail.Binding.NodeID, cutoff, freshness.Milliseconds())
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var index int
+	stmt := store.Repeated(tx)
+	for index, record := range detail.Probes {
+		if record.At <= cutoff {
+			continue
+		}
 		var at int64
 		var data []byte
-		if err := rows.Scan(&index, &at, &data); err != nil {
+		err := stmt.QueryRowContext(ctx, `SELECT observed_at,sample FROM ssh_metric_samples
+ WHERE space_id=? AND node_id=? AND observed_at>=? AND observed_at<?
+ ORDER BY observed_at DESC,seq DESC LIMIT 1`, space, detail.Binding.NodeID,
+			max(cutoff, record.At-freshness.Milliseconds()+1), record.At).Scan(&at, &data)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
 			return err
 		}
 		var point api.SSHMetricPoint
@@ -55,5 +49,5 @@ func (s *Service) probeSamples(ctx context.Context, tx *sql.Tx, space string, de
 			detail.Probes[index].Usage = point.Usage
 		}
 	}
-	return rows.Err()
+	return nil
 }
