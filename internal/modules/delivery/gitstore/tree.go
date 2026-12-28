@@ -200,7 +200,7 @@ func (g repo) blobs(ctx context.Context, sha string, objects []object, prefix st
 
 func (r Registry) Export(ctx context.Context, space string, d api.RepoSpec, secret []byte, w *Workspace) ([]api.RepoPin, error) {
 	origin, ok := r.Lookup(space, d.Origin)
-	if !ok || (origin.Username == "") != (len(secret) == 0) || !domain.ValidSet(api.RepoSet{ProjectID: "project", Items: []api.RepoSpec{d}}) {
+	if !ok || origin.Fingerprint != "" && d.LFS || (origin.Username == "") != (len(secret) == 0) || !domain.ValidSet(api.RepoSet{ProjectID: "project", Items: []api.RepoSpec{d}}) {
 		return nil, ErrSource
 	}
 	root, err := os.MkdirTemp("", "matrestra-git-")

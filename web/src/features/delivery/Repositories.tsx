@@ -1,6 +1,7 @@
 import { ProjectLink } from './ProjectLink'
 import GitSources from './GitSources'
 import GitCredential from './GitCredential'
+import GitConnection from './GitConnection'
 import RepositoryBrowser from './RepositoryBrowser'
 import { RepositoryCardRefs } from './RepositoryCheckout'
 import { useQuery } from '../../patterns/useQuery'
@@ -27,28 +28,33 @@ type Row = { client: Client, value: RepoSpec, index: number, page: RepoPage, edi
 function Repository({ client, value: r, index, page, edit, remove }: Row) {
   const prefix = '仓库' + (index + 1)
   const update = (v: Partial<RepoSpec>) => edit({ ...r, ...v })
-  const origins = page.origins.map(o => ({ value: o.name, label: o.name + ' · ' + o.repository }))
-  const restricted = page.origins.find(o => o.name === r.origin)?.private
+  const origins = page.origins.map(o => ({ value: o.name, label: o.name + ' · ' + o.repository + (o.ssh ? ' · SSH' : '') }))
+  const source = page.origins.find(o => o.name === r.origin)
+  const restricted = source?.private
   const saved = page.set.items.find(v => v.alias === r.alias && v.origin === r.origin && v.credentialId === r.credentialId && v.version === r.version)
   return <div className={s.stack}>
     <div className={s.actions}><strong>{prefix}</strong>
+      <GitConnection client={client} page={page} item={r} choose={update} />
       {saved && <RepositoryBrowser client={client} compact page={page} item={saved} use={update} />}
       <Button danger onClick={remove}>移除仓库</Button></div>
     <div className={s.fields}>
       <label className={s.field}>稳定别名<Input aria-label={prefix + '别名'} placeholder="app" maxLength={40} value={r.alias} onChange={e => update({ alias: e.target.value })} /></label>
-      <div className={s.field}>仓库来源<Select aria-label={prefix + '来源'} options={origins} value={r.origin || undefined} onChange={origin => update({ origin, credentialId: '', version: 0 })} /></div>
+      <div className={s.field}>仓库来源<Select aria-label={prefix + '来源'} options={origins} value={r.origin || undefined} onChange={origin => update({ origin, credentialId: '', version: 0, lfs: false })} /></div>
       <div className={s.field}>引用类型<Select aria-label={prefix + '类型'} options={Object.entries(kinds).map(([value, label]) => ({ value, label }))} value={r.kind} onChange={kind => update({ kind })} /></div>
       <label className={s.field}>引用值<Input aria-label={prefix + '引用'} value={r.ref} onChange={e => update({ ref: e.target.value })} /></label>
       <label className={s.field}>检出目录<Input aria-label={prefix + '目录'} value={r.directory} placeholder="src/app" onChange={e => update({ directory: e.target.value })} /></label>
       {restricted && <>
         <GitCredential client={client} purpose="delivery" target={'git.' + r.origin} credentialId={r.credentialId} version={r.version} change={update} />
-        <label className={s.field}>凭据标识<Input value={r.credentialId} onChange={e => update({ credentialId: e.target.value })} /></label>
-        <div className={s.field}>凭据版本<InputNumber min={1} precision={0} aria-label={prefix + '凭据版本'} value={r.version} onChange={v => update({ version: v || 0 })} /></div>
-        <div className={s.code}>用途 delivery · 引用 job · 目标 git.{r.origin}</div>
+        {!source?.ssh && <>
+          <label className={s.field}>凭据标识<Input value={r.credentialId} onChange={e => update({ credentialId: e.target.value })} /></label>
+          <div className={s.field}>凭据版本<InputNumber min={1} precision={0} aria-label={prefix + '凭据版本'} value={r.version} onChange={v => update({ version: v || 0 })} /></div>
+        </>}
+        <div className={s.code}>{source?.ssh && 'SSH 私钥 · '}用途 delivery · 引用 job · 目标 git.{r.origin}</div>
       </>}
     </div>
-    {!saved && page.canCheckout && <span className={s.muted}>请先保存仓库。保存后可测试连接、选择分支或标签、浏览文件与提交记录。</span>}
-    <div className={s.actions}>拉取 Git LFS<Switch aria-label={prefix + '启用 LFS'} checked={r.lfs} onChange={lfs => update({ lfs })} />
+    {!saved && page.canCheckout && <span className={s.muted}>{restricted && !r.credentialId ? '先选择本人凭据，再测试连接。' : '可先测试连接并选用分支或标签。'}保存仓库后可浏览文件与提交记录。</span>}
+    <div className={s.actions}>{source?.ssh ? <span className={s.muted}>SSH 检出保留 Git LFS 指针，需展开大文件时请使用 HTTPS 来源。</span> :
+      <>拉取 Git LFS<Switch aria-label={prefix + '启用 LFS'} checked={r.lfs} onChange={lfs => update({ lfs })} /></>}
       <Button onClick={() => update({ submodules: [...r.submodules, { path: '', origin: '' }] })}>添加子模块</Button>
     </div>
     {r.submodules.map((m, i) => <div className={s.fields} key={i}>
@@ -142,7 +148,7 @@ export default function Repositories({ client, project, alias }: { client: Clien
     <div className={s.actions}><ProjectLink project={project.id} panel="hooks" label="变更触发" /></div>
     <Panel title="代码来源" extra={!draft && page.canManage && (!!page.origins.length || !!page.set.items.length) && <Button onClick={() => { clear(); edit(page.set) }}>配置仓库</Button>}>
       <div className={s.stack}>
-        {page.canManage && <GitSources client={client} changed={async name => {
+        {page.canManage && <GitSources client={client} projectId={project.id} changed={async name => {
           const next = await client.call('repositories', { id: project.id })
           set(next)
           if (name && next.origins.some(v => v.name === name)) {

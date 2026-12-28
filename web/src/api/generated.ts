@@ -816,6 +816,10 @@ export interface PortalQuery {
   offset: number;
 }
 export interface DeliverySource {
+  address?: string;
+  projectId?: string;
+  algorithm?: string;
+  fingerprint?: string;
   name: string;
   url: string;
   username: string;
@@ -841,6 +845,43 @@ export interface DeliverySettings {
   hosts: Array<DeliveryHost>;
 }
 export interface DeliverySettingsQuery {
+  projectId?: string;
+}
+export interface GitObservation {
+  address: string;
+  algorithm: string;
+  fingerprint: string;
+  ticket: Ticket;
+}
+export interface GitObserve {
+  projectId: string;
+  name: string;
+  url: string;
+  revision: number;
+}
+export interface GitNetworks {
+  revision: number;
+  networks: Array<string>;
+  installed: Array<string>;
+}
+export interface GitNetworkSource {
+  name: string;
+  project: string;
+  address: string;
+  effect: string;
+}
+export interface GitNetworkImpact {
+  networks: Array<string>;
+  added: Array<string>;
+  removed: Array<string>;
+  overlaps: Array<string>;
+  sources: Array<GitNetworkSource>;
+  token: string;
+}
+export interface GitNetworkChange {
+  revision: number;
+  networks: Array<string>;
+  token?: string;
 }
 export interface DeployBaseline {
   platform: string;
@@ -865,6 +906,11 @@ export interface ServiceVersionTarget {
   revision: number;
 }
 export interface DeliverySourceInput {
+  address?: string;
+  projectId?: string;
+  algorithm?: string;
+  fingerprint?: string;
+  observation?: string;
   name: string;
   url: string;
   username?: string;
@@ -1601,6 +1647,15 @@ export interface RepoBrowse {
   offset?: number;
   query?: string;
 }
+export interface GitConnect {
+  projectId: string;
+  origin: string;
+  credentialId?: string;
+  version?: number;
+  query?: string;
+  refType?: string;
+  offset?: number;
+}
 export interface RepoLock {
   id: string;
   projectId: string;
@@ -1646,6 +1701,8 @@ export interface RepoSet {
   items: Array<RepoSpec>;
 }
 export interface RepoOrigin {
+  ssh?: boolean;
+  projectId?: string;
   name: string;
   repository: string;
   private: boolean;
@@ -5171,6 +5228,10 @@ export interface Requests {
   deliveryFavorite: PortalFavorite;
   deliveryPortal: PortalQuery;
   deliverySettings: DeliverySettingsQuery;
+  gitObserve: GitObserve;
+  gitNetworks: undefined;
+  gitNetworksPreview: GitNetworkChange;
+  gitNetworksApply: GitNetworkChange;
   serviceVersionCheck: ServiceVersionTarget;
   deliverySettingsApply: DeliverySettingsChange;
   deliveryOverview: DeliveryOverviewQuery;
@@ -5211,6 +5272,7 @@ export interface Requests {
   repoHookApply: RepoHookApply;
   repoPoll: RepoHookRef;
   repoBrowse: RepoBrowse;
+  gitConnect: GitConnect;
   repoHistory: RepoHistoryQuery;
   deliveryHostCheck: ProjectUse;
   repositories: ProjectRef;
@@ -5559,6 +5621,10 @@ export interface Responses {
   deliveryFavorite: PortalFavorite;
   deliveryPortal: PortalPage;
   deliverySettings: DeliverySettings;
+  gitObserve: GitObservation;
+  gitNetworks: GitNetworks;
+  gitNetworksPreview: GitNetworkImpact;
+  gitNetworksApply: GitNetworks;
   serviceVersionCheck: ServiceVersionResult;
   deliverySettingsApply: DeliverySettings;
   deliveryOverview: DeliveryOverview;
@@ -5599,6 +5665,7 @@ export interface Responses {
   repoHookApply: RepoTrigger;
   repoPoll: RepoReceipt;
   repoBrowse: RepoBrowser;
+  gitConnect: RepoBrowser;
   repoHistory: RepoHistoryPage;
   deliveryHostCheck: DeliveryHostCheck;
   repositories: RepoPage;
@@ -5947,6 +6014,10 @@ export const endpoints = {
   deliveryFavorite: { method: "POST", path: "/api/v1/delivery/services/favorite" }, // PortalFavorite
   deliveryPortal: { method: "POST", path: "/api/v1/delivery/services/portal" }, // PortalPage
   deliverySettings: { method: "POST", path: "/api/v1/delivery/settings" }, // DeliverySettings
+  gitObserve: { method: "POST", path: "/api/v1/delivery/settings/git/observe" }, // GitObservation
+  gitNetworks: { method: "GET", path: "/api/v1/delivery/settings/git/networks" }, // GitNetworks
+  gitNetworksPreview: { method: "POST", path: "/api/v1/delivery/settings/git/networks/preview" }, // GitNetworkImpact
+  gitNetworksApply: { method: "POST", path: "/api/v1/delivery/settings/git/networks/apply" }, // GitNetworks
   serviceVersionCheck: { method: "POST", path: "/api/v1/delivery/services/version" }, // ServiceVersionResult
   deliverySettingsApply: { method: "POST", path: "/api/v1/delivery/settings/apply" }, // DeliverySettings
   deliveryOverview: { method: "POST", path: "/api/v1/delivery/overview" }, // DeliveryOverview
@@ -5987,6 +6058,7 @@ export const endpoints = {
   repoHookApply: { method: "POST", path: "/api/v1/delivery/hooks/apply" }, // RepoTrigger
   repoPoll: { method: "POST", path: "/api/v1/delivery/hooks/poll" }, // RepoReceipt
   repoBrowse: { method: "POST", path: "/api/v1/delivery/repositories/browse" }, // RepoBrowser
+  gitConnect: { method: "POST", path: "/api/v1/delivery/repositories/connect" }, // RepoBrowser
   repoHistory: { method: "POST", path: "/api/v1/delivery/repositories/history" }, // RepoHistoryPage
   deliveryHostCheck: { method: "POST", path: "/api/v1/delivery/host-check" }, // DeliveryHostCheck
   repositories: { method: "POST", path: "/api/v1/delivery/repositories" }, // RepoPage
