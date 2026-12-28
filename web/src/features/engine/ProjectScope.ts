@@ -1,6 +1,6 @@
 import { createContext } from 'react'
 import type { ResourceSelection } from './projectPlan'
-import type { BuildProfile, ContainerHost, DeployTarget, GraphNode, GraphPort, GraphSummary, GraphValue, ProjectUse, RuleSpec, StepAttempt, StepSpec } from '../../api/generated'
+import type { BuildProfile, ContainerHost, DeployTarget, GraphDraft, GraphNode, GraphPort, GraphSummary, GraphValue, ProjectUse, RuleSpec, StepAttempt, StepSpec } from '../../api/generated'
 
 export type ChainScope = {
   id: string
@@ -22,6 +22,8 @@ export type ChainScope = {
   renderHook: (rule: RuleSpec, entry?: GraphNode, patch?: (value: Partial<RuleSpec>) => void) => React.ReactNode
   machineName: (machine: ProjectUse) => string
   renderProfile?: (profile: BuildProfile | undefined, change: (value: string) => void) => React.ReactNode
+  renderDockerPreset?: (draft: GraphDraft, selected: GraphNode | undefined, busy: boolean,
+    edit: (next: GraphDraft, id: string) => void, close: () => void) => React.ReactNode
   renderAttempt: (attempt: StepAttempt, run: string, build: boolean) => React.ReactNode
   verifySelections: (items: ResourceSelection[]) => Promise<{ blocked: boolean; rows: React.ReactNode }>
   renderVariables: (ports: GraphPort[], action: { bind: (ports: GraphPort[]) => void } |
