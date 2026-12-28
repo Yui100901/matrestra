@@ -115,7 +115,7 @@ func (g inspectionGroup) view(ctx context.Context, tx *sql.Tx, space string) (ap
 func (s *Service) GroupInspection(ctx context.Context, in api.SSHGroupInspectionRequest) (api.SSHGroupInspection, error) {
 	var out api.SSHGroupInspection
 	err := s.Run(ctx, "ssh.group_inspection", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if in.GroupID == "" || in.GroupRevision <= 0 || !slices.Contains([]string{"view", "record", "baseline", "schedule"}, in.Action) {
+		if in.GroupID == "" || in.GroupRevision <= 0 || !slices.Contains([]string{"view", "export", "record", "baseline", "schedule"}, in.Action) {
 			return access.ErrInvalid
 		}
 		live, err := s.inspectionMembers(ctx, tx, a, in.GroupID)
@@ -128,6 +128,22 @@ func (s *Service) GroupInspection(ctx context.Context, in api.SSHGroupInspection
 		out, err = live.view(ctx, tx, a.Space)
 		if err != nil || in.Action == "view" {
 			return err
+		}
+		if in.Action == "export" {
+			// Re-read the exact report and its predecessors under today's
+			// full group membership and SSH grants. An older report remains
+			// tied to the baseline version at collection, not the latest.
+			if in.ReportID == "" || in.ExpectedVersion < 0 || len(in.Targets) != 0 || len(in.Fields) != 0 ||
+				in.IntervalMinutes != 0 || in.ExpectedIntervalMinutes != 0 || in.ReferenceID != "" {
+				return access.ErrInvalid
+			}
+			index := slices.IndexFunc(out.Reports, func(r api.SSHGroupReport) bool { return r.ID == in.ReportID })
+			if index < 0 || out.Reports[index].Version != in.ExpectedVersion {
+				return access.ErrConflict
+			}
+			out.Reports = out.Reports[index:]
+			out.Baselines = slices.DeleteFunc(out.Baselines, func(b api.SSHGroupBaseline) bool { return b.Version > in.ExpectedVersion })
+			return s.Audit(ctx, tx, a, "ssh.group_inspection.export", in.GroupID+"."+in.ReportID)
 		}
 		if !live.manage {
 			return access.ErrDenied
