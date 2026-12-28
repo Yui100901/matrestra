@@ -5,7 +5,7 @@ import { api, assign, bootstrap, box, button, enable, field, identifier, member,
 export async function logOrigins(browser, graphRun, port) {
   await withHost('dist-complete', async (url, code) => {
     const admin = await browser.newPage()
-    const page = await browser.newPage({ viewport: { width: 320, height: 820 } })
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
     const viewer = await browser.newPage()
     const restricted = await browser.newPage()
     page.setDefaultTimeout(12000)
