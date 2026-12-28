@@ -35,12 +35,14 @@ export type Entry = {
   SettingPins?: ComponentType<SettingPinsProps>
   SettingBinding?: ComponentType<SettingControl>
   ServerMonitoring?: ComponentType<{ client: Client; servers: Server[]; initial: string[]; ops?: boolean; delivery?: boolean; docker?: boolean }>
+  ServerConfigFiles?: ComponentType<{ client: Client; server: Server }>
   ServerPanel?: ComponentType<{ client: Client; server: string }>
   ServerAccess?: ComponentType<Context & {
     node: NodeDetail; checking: boolean; section: string; changed: () => void; preferred?: string
     editEndpoint?: (value: NodeEndpoint) => void
   }>
   HostCommands?: ComponentType<{ client: Client; node: NodeDetail; detail: SSHDetail; disabled: boolean }>
+  ServicePortal?: ComponentType<Context>
   ProjectPanel?: ComponentType<Context & { project: Project; embedded: boolean }>
   ProjectSummary?: ComponentType<{ client: Client; projectId: string; environment?: string }>
 }

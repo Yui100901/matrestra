@@ -27,11 +27,13 @@ export default function ServerDetail({ context, server, groups, status, manage, 
   const Delivery = has(account, 'platform.modules') && features.find(f => f.id === 'delivery')?.ServerPanel
   const Docker = has(account, 'containers.read') && features.find(f => f.id === 'containers')?.ServerPanel
   const canOperate = !!SSH && links.some(l => l.id === 'ops')
+  const ConfigFiles = canOperate && (has(account, 'ops.file_read') || has(account, 'ops.file_write')) && features.find(v => v.id === 'ops')?.ServerConfigFiles
   const tabs: [string, string][] = [['overview', '概览']]
   if (Monitoring) tabs.push(['metrics', '资源监控'])
   if (SSH) tabs.push(['ssh', 'SSH 接入'])
   if (Delivery) tabs.push(['delivery', '构建与部署'])
   if (canOperate) tabs.push(['ops', '运维命令'])
+  if (ConfigFiles) tabs.push(['files', '配置文件'])
   if (System) tabs.push(['systemd', '系统服务'])
   if (Docker) tabs.push(['containers', '容器'])
   const tab = params.getAll('tab').length > 1 ? '' : params.get('tab') ?? 'overview'
@@ -85,6 +87,7 @@ export default function ServerDetail({ context, server, groups, status, manage, 
           </Panel> : <LoadState state="loading" />)}
       {tab === 'metrics' && Monitoring && <Monitoring client={client} servers={[server]} initial={[id]}
         ops={canOperate && has(account, 'ops.configure')} delivery={!!Delivery} docker={!!Docker} />}
+      {tab === 'files' && ConfigFiles && <ConfigFiles key={id} client={client} server={server} />}
       {tab === 'systemd' && System && <System {...context} />}
       {tab === 'delivery' && Delivery && <Delivery client={client} server={id} />}
       {tab === 'containers' && Docker && <Docker client={client} server={id} />}
