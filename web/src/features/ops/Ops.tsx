@@ -21,10 +21,14 @@ import Settings from './Settings'
 import ServerLink from './ServerLink'
 import { FileComparison, type FileBaseline, validContent } from './FileSource'
 import Order from './Order'
-import Plan, { Runs, Ticks } from './Plan'
+import Plan, { Ticks } from './Plan'
+import RunHistory from './RunHistory'
+import Broadcast, { type BroadcastRequest } from './Broadcast'
+import { manualCopy } from './Versions'
 import GroupSource, { FixedList, reasons } from './GroupSource'
 import Impact, { warning } from './Impact'
 import Definition, { actions, fresh, point } from './Definition'
+import { Occurrences, useTimingPreview } from './Timing'
 import CommandOutput from './CommandOutput'
 import BatchResults, { useBatchReceipt } from './BatchResults'
 import { HostTarget } from './HostReceipt'
@@ -47,6 +51,7 @@ export default function Ops({ account, client }: Context) {
   const nodes = useRead(client, 'serverList', account.scoped.includes('nodes.read'))
   const { busy, run, error, clear } = useAction()
   const [draft, edit] = useState<OpsDefinition>()
+  const timing = useTimingPreview(client, draft)
   const [requestId, setRequest] = useState<string>()
   const [choosing, choose] = useState(false)
   const [batch, size] = useState('1')
@@ -58,6 +63,8 @@ export default function Ops({ account, client }: Context) {
   const plan = list.data?.plans.find(p => p.definition.id === selected)
   const linked = useBatchReceipt(client, initialRun && !invalid && !draft ? initialRun : undefined)
   const detail = linked.data?.summary.id === initialRun ? linked.data : undefined
+  const completed = detail && !detail.summary.stopped && !detail.summary.unconfirmed &&
+    !detail.summary.pending && ['success', 'failed'].includes(detail.summary.status)
   const canReadLogs = account.scoped.includes('logs.read')
   const mounted = useRef(false)
   useEffect(() => {
@@ -119,6 +126,14 @@ export default function Ops({ account, client }: Context) {
     size(v.batches.join(','))
     window.scrollTo(0, 0)
   }
+  function updateDraft(next: OpsDefinition) {
+    if (draft && next.nodes.length !== draft.nodes.length && batch === splitHosts(draft.nodes.length).join(',')) {
+      const counts = splitHosts(next.nodes.length)
+      size(counts.join(','))
+      next = { ...next, batches: counts, threshold: Math.max(1, Math.min(next.threshold, next.nodes.length)) }
+    }
+    edit(next)
+  }
   function clearShortcut(q: URLSearchParams) {
     for (const k of ['nodes', 'group', 'kind']) q.delete(k)
   }
@@ -168,7 +183,7 @@ export default function Ops({ account, client }: Context) {
   const split = draft && batches.every(n => Number.isInteger(n) && n > 0 && n <= 8) && batches.reduce((a, b) => a + b, 0) === draft.nodes.length
   const samePath = !baseline || draft?.kind === 'write' && draft.path === baseline.path && draft.nodes.every(id => baseline.hashes.has(id))
   const valid = samePath && (draft?.kind !== 'write' || validContent(draft.content)) && draft?.name.trim() && split && draft.nodes.length <= 32 && (!draft.snapshotId || matches) &&
-    draft.threshold <= draft.nodes.length && (!['read', 'write'].includes(draft.kind) || draft.path) && (!draft.missed || draft.cron && draft.zone)
+    draft.threshold <= draft.nodes.length && (!['read', 'write'].includes(draft.kind) || draft.path) && (!draft.missed || !!timing.data?.starts.length)
   const scheduled = draft?.id && list.data?.plans.find(p => p.definition.id === draft.id)?.definition.cron
   const saveLabel = draft?.missed ? (scheduled ? '更新定时计划' : '保存并启用定时计划') : scheduled ? '保存并停用定时计划' : '保存方案'
   async function submit(plan: OpsPreview, token?: string) {
@@ -195,16 +210,16 @@ export default function Ops({ account, client }: Context) {
     if (receipt.runId === initialRun) linked.reload()
     window.scrollTo(0, 0)
   }
-  function prepare(action: string, restore?: OpsResult) {
-    if (review || draft && !checked) return
+  function prepare(action: string, restore?: OpsResult, broadcast?: BroadcastRequest) {
+    if (review || draft && !checked && !broadcast || broadcast && missingReceipt) return
     uncertain(false)
     failedCheck('')
-    const definition = restore && detail ? { ...fresh('write'), name: '恢复配置文件', path: detail.definition.path,
+    const definition = broadcast ? broadcast.definition : restore && detail ? { ...fresh('write'), name: '恢复配置文件', path: detail.definition.path,
       nodes: [restore.node], baseline: restore.after, restoreRun: detail.summary.id } :
       draft ? { ...draft, batches } : action === 'retire' && detail ? detail.definition : fresh()
-    const input: OpsChange = { action, definition, requestId: restore ? newRequestId() :
+    const input: OpsChange = { action, definition, requestId: broadcast ? broadcast.requestId : restore ? newRequestId() :
       action === 'run' || action === 'save' && !draft?.id ? requestId : undefined,
-      run: draft || restore ? { id: '', revision: 0 } : { id: detail?.summary.id || '', revision: detail?.summary.revision || 0 },
+      run: draft || restore || broadcast ? { id: '', revision: 0 } : { id: detail?.summary.id || '', revision: detail?.summary.revision || 0 },
       ...(action === 'resolve' ? resolution : { node: '', outcome: '', evidence: action === 'retire' ? evidence : '' }) }
     void run(async () => {
       const plan = await client.call('opsPreview', input).catch(err => {
@@ -222,6 +237,12 @@ export default function Ops({ account, client }: Context) {
         throw err
       })
       if (!plan) return
+      if (broadcast && (!plan.requiresConfirmation || plan.targets.length !== broadcast.targets.length ||
+        plan.targets.some((v, i) => v.node !== broadcast.targets[i]?.node || v.nodeRevision !== broadcast.targets[i]?.nodeRevision))) {
+        failedCheck('广播名单或服务器修订已变化，请刷新授权命令并重新核对。未提交本次执行。')
+        window.scrollTo(0, 0)
+        return
+      }
       if (draft && baseline && plan.targets.some(v => baseline.hashes.get(v.node) !== v.before)) {
         failedCheck('目标文件自上次对比后已变化，请重新读取和对比。未提交本次写入。')
         return
@@ -234,9 +255,13 @@ export default function Ops({ account, client }: Context) {
     const name = detail?.targets.find(n => n.node === v.node)?.name
     const stopped = v.status === 'blocked' && v.attempt === 0 && !!v.evidence
     const retryable = v.retryable && !detail?.summary.stopped && (!paused || current && !stalePause)
-    return <div key={history ? i : v.node} className={s.row}>
+    return <div key={history ? i : v.node} className={s.row} role={!history ? 'group' : undefined}
+      aria-label={history ? undefined : (name || v.node) + ' 执行结果'}>
       <div className={s.grow}>
         <strong>{name}</strong> · 第 {v.batch} 批 · 尝试 {v.attempt} 次 <Tag>{stopped ? '已结束，未派发' : statuses[v.status]}</Tag>
+        {!history && detail?.definition.kind === 'command' && <div className={s.code}>
+          {detail.definition.command}{detail.definition.preset && ' ' + detail.definition.preset} · {v.node}
+        </div>}
         {!stopped && detail?.definition.kind === 'command' && !['pending', 'inflight'].includes(v.status) ?
           <CommandOutput result={v} allowRetry={!!retryable} /> :
           v.exit >= 0 && <div>退出码 {v.exit} {retryable && ' · 可重试'}</div>}
@@ -279,12 +304,13 @@ export default function Ops({ account, client }: Context) {
       actions={!draft && (directory ? <div className={s.actions}>
         {canSelect && <PageLink to="ops" params={{ view: 'targets' }} label="常用目标" />}
         {canConfigure && canSelect && <PageLink to="ops" params={{ settings: 'all' }} label="运维设置" />}
+        {canSelect && kinds.includes('command') && hosts && <Button onClick={() => start({ ...fresh(), name: '命令广播' })}>命令广播</Button>}
         {kinds.length > 0 && hosts && <Button type="primary" onClick={create}>新建方案</Button>}
       </div> :
         <Button disabled={busy} onClick={allPlans}>显示全部方案</Button>)} />
     {(list.error || nodes.error) && <NextStep kind="error" message={list.error || nodes.error}
       retry={() => { void list.reload(); void nodes.reload() }} />}
-    {error && <Alert type="error" showIcon title={error}
+    {(error || missingReceipt) && <Alert type="error" showIcon title={error || '执行回执待核对'}
       description={missingReceipt && '未收到确定的提交回执，请先核对常用方案或执行历史，避免重复提交。'} />}
     {preflight && <Alert type="warning" title={preflight} closable={{onClose: () => failedCheck('')}} />}
     {notice && <Alert type="success" showIcon title={notice} />}
@@ -302,7 +328,7 @@ export default function Ops({ account, client }: Context) {
       </div> : <div className={s.stack} inert={busy}>
         {baseline && <Alert type={samePath ? 'info' : 'warning'} title={'参考来源 · ' + baseline.source}
           description={samePath ? '已固定原始对比摘要，目标文件变化后会阻断本次写入。' : '对比草稿只允许修改原路径和已选服务器的文件，请取消并重新选择。'} />}
-        <Definition catalog={check.data && draft.kind === 'command' ? (check.data.commands ?? []) : undefined} value={draft} change={edit} batch={batch} size={size} allowed={account.scoped} nodes={nodes.data || []} page={list.data}
+        <Definition preview={timing} catalog={check.data && draft.kind === 'command' ? (check.data.commands ?? []) : undefined} value={draft} change={updateDraft} batch={batch} size={size} allowed={account.scoped} nodes={nodes.data || []} page={list.data}
           source={<>
             {!baseline && !draft.snapshotId && <TargetSources servers={nodes.data ?? []} plans={list.data.plans} saved={list.data.savedTargets ?? []} apply={ids => {
               const counts = splitHosts(ids.length)
@@ -347,6 +373,10 @@ export default function Ops({ account, client }: Context) {
           </div>)}
         </div>}
         {detached && <Alert type="info" title="原方案来自分组。请先保存手选清单，再执行更新后的方案。" />}
+        {draft.kind === 'command' && !!draft.nodes.length && draft.nodes.length <= 32 && !draft.missed &&
+          <Broadcast key={draft.nodes.join(',')} client={client} servers={nodes.data ?? []} value={{ ...draft, batches }}
+            disabled={busy || !!review || missingReceipt || !split || !!detached || !!draft.snapshotId && !matches}
+            preview={v => prepare('run', undefined, v)} />}
         <div className={s.muted}>保存和执行前都会只读预检主机。{draft.missed ? '保存后将按定时设置执行。' : '保存方案不会派发执行任务。'}立即执行只运行一次，不会保存或启用计划。</div>
         <div className={s.actions}>
           <Button loading={busy} disabled={!valid || !checked} onClick={() => prepare('save')}>{saveLabel}</Button>
@@ -357,7 +387,7 @@ export default function Ops({ account, client }: Context) {
     </Panel> : invalid ? <Alert type="warning" showIcon title="无法定位方案或运行，请检查链接。" /> :
       selected !== undefined ? (plan && list.data ? <Plan key={plan.definition.id + '/' + plan.definition.revision}
         client={client} page={list.data} plan={plan} nodes={nodes.data ?? []} state={runState} statuses={statuses}
-        canReadLogs={canReadLogs} edit={canSelect && kinds.includes(plan.definition.kind) ? start : undefined} refresh={reload} /> :
+        canReadLogs={canReadLogs} kinds={kinds} edit={canSelect ? start : undefined} refresh={reload} /> :
         list.data && <Alert type="info" showIcon title="指定方案当前不可见" />) :
       initialRun !== undefined ? <>
         {linked.error && <NextStep kind="error" message={linked.error} retry={reload} />}
@@ -381,6 +411,13 @@ export default function Ops({ account, client }: Context) {
               <PageLink to="ops" params={{ run: detail.definition.restoreRun }} label="查看原分发记录" />
               <span className={s.code}>{detail.definition.path}</span>
             </div>}
+            {canSelect && kinds.includes(detail.definition.kind) && !detail.definition.restoreRun && <div className={s.actions}>
+              <Button disabled={busy} onClick={() => start(manualCopy(detail.definition, ' 副本'))}>按本次任务新建方案</Button>
+              <span className={s.muted}>保留原操作和执行顺序，重新预检当前主机。不会复制定时设置。</span>
+            </div>}
+            {completed && canSelect && kinds.includes('command') && detail.definition.kind === 'command' &&
+              <Broadcast key={detail.summary.id} client={client} servers={nodes.data ?? []} value={manualCopy(detail.definition, ' 续发')}
+                disabled={busy || !!review || missingReceipt} preview={v => prepare('run', undefined, v)} />}
             {detail.definition.kind === 'read' && detail.summary.status !== 'running' && <FileComparison key={detail.summary.id + '/files'} data={detail}
               prepare={canSelect && kinds.includes('write') ? (ids, content, source) => start({ ...fresh('write'), nodes: ids, content,
                 name: '配置分发 · ' + source.path.slice(-30), path: source.path, batches: splitHosts(ids.length) }, source) : undefined} />}
@@ -424,7 +461,7 @@ export default function Ops({ account, client }: Context) {
         </Panel>
         <Panel title="执行历史" extra={refreshButton('执行历史')}>
           {list.data?.runs.length === 0 && <NextStep kind="empty" message="执行过的批次会在这里显示进度和核对结果。" />}
-          {list.data && <Runs runs={list.data.runs} state={runState} />}
+          {!!list.data?.runs.length && <RunHistory items={list.data.runs} servers={nodes.data ?? []} state={runState} />}
         </Panel>
       </div>
     </>}
@@ -435,6 +472,8 @@ export default function Ops({ account, client }: Context) {
         ? { verify: proof => client.call('opsReview', { proof, id: review.id }) }
         : { acknowledge: () => client.call('opsReview', { id: review.id }) })}
       submit={token => submit(review, token)} close={() => confirm(undefined)}>
+      {review.action === 'save' && review.definition.cron && !!timing.data?.starts.length &&
+        <Occurrences zone={review.definition.zone} cron={review.definition.cron} starts={timing.data.starts} />}
       <Impact review={review} actor={account.member.displayName + '（' + account.member.handle + '）'} />
     </Sensitive>}
   </div>

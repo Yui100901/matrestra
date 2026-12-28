@@ -221,14 +221,20 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, ch 
 			return p, access.ErrInvalid
 		}
 		d := ch.Definition
+		if ch.Action == "save" && domain.Once(d.Cron) {
+			now := s.Bus.Now().UnixMilli()
+			if next, err := domain.NextStart(d.Cron, d.Zone, now, now); err != nil || next == 0 {
+				return p, access.ErrInvalid
+			}
+		}
 		if d.ID != "" {
-			old, err := read[snapshot](tx.QueryRowContext(ctx, "SELECT snapshot FROM ops_plans WHERE space_id=? AND id=? AND member=?", a.Space, d.ID, a.Member))
+			old, _, err := s.planAccess(ctx, tx, a, d.ID)
 			if err != nil {
 				return p, err
 			}
 			// A run referencing a saved group may not silently shed the
 			// snapshot requirement. Explicitly save a manual replacement first.
-			if old.Change.Definition.Revision != d.Revision || ch.Action == "run" && old.Change.Definition.SnapshotID != "" && d.SnapshotID == "" {
+			if old.Revision != d.Revision || ch.Action == "run" && old.SnapshotID != "" && d.SnapshotID == "" {
 				return p, access.ErrConflict
 			}
 			if ch.Action == "save" {
@@ -237,9 +243,8 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, ch 
 					return p, err
 				}
 			}
-			if old.Change.Definition.Cron != "" && ch.Action == "save" {
-				prev := old.Change.Definition
-				p.Previous = &api.OpsSchedule{Name: prev.Name, Nodes: prev.Nodes, Cron: prev.Cron, Zone: prev.Zone, Missed: prev.Missed}
+			if old.Cron != "" && ch.Action == "save" {
+				p.Previous = &api.OpsSchedule{Name: old.Name, Nodes: old.Nodes, Cron: old.Cron, Zone: old.Zone, Missed: old.Missed}
 			}
 		} else if d.Revision != 0 {
 			return p, access.ErrInvalid

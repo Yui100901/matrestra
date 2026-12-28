@@ -10,7 +10,6 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/ops/domain/constraints"
-	"github.com/Yui100901/matrestra/internal/platform/calendar"
 	"github.com/Yui100901/matrestra/internal/platform/sanitize"
 )
 
@@ -85,7 +84,9 @@ func Valid(v api.OpsDefinition, commands []string, lifecycle bool, now time.Time
 	if v.Cron == "" {
 		return v.Zone == "" && v.Missed == ""
 	}
-	_, err := calendar.NextTick(v.Cron, v.Zone, now)
+	// A dispatched one-time run remains valid for guards and reconciliation
+	// after its due instant. New saves separately require a future start.
+	_, err := NextStart(v.Cron, v.Zone, now.UnixMilli(), now.UnixMilli())
 	return err == nil && (v.Missed == "skip" || v.Missed == "once")
 }
 func Point(kind string) string {

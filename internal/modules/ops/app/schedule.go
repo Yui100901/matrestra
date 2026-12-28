@@ -5,9 +5,36 @@ import (
 	"database/sql"
 	"time"
 
-	"github.com/Yui100901/matrestra/internal/platform/calendar"
+	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/ops/domain"
+	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
+
+func (s *Service) SchedulePreview(ctx context.Context, in api.OpsTiming) (api.OpsOccurrences, error) {
+	err := s.Run(ctx, "ops.list", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		_, err := s.ScopeFilter(ctx, tx, "ops.schedule")
+		return err
+	})
+	if err != nil {
+		return api.OpsOccurrences{}, err
+	}
+	now := s.Bus.Now().UnixMilli()
+	cursor := now
+	out := api.OpsOccurrences{Starts: []int64{}}
+	for range 5 {
+		at, err := domain.NextStart(in.Cron, in.Zone, now, cursor)
+		if err != nil || at == 0 && len(out.Starts) == 0 {
+			return api.OpsOccurrences{}, access.ErrInvalid
+		}
+		if at == 0 {
+			break
+		}
+		out.Starts = append(out.Starts, at)
+		cursor = at
+	}
+	return out, nil
+}
 
 // One record per plan and due instant. A long outage is coalesced into one
 // recorded miss. Never replay a backlog of potentially disruptive commands.
@@ -40,7 +67,7 @@ func (s *Service) schedule(ctx context.Context, j work.Job) (work.Command, error
 				return err
 			}
 			d := f.Change.Definition
-			next, err := calendar.NextTick(d.Cron, d.Zone, now)
+			next, err := domain.NextStart(d.Cron, d.Zone, v.due, now.UnixMilli())
 			if err != nil {
 				return err
 			}
@@ -62,7 +89,15 @@ func (s *Service) schedule(ctx context.Context, j work.Job) (work.Command, error
 			if err = tx.QueryRowContext(ctx, "SELECT count(*) FROM ops_runs WHERE space_id=? AND plan_id=? AND status IN ('running','review','paused')", v.space, v.id).Scan(&active); err != nil {
 				return err
 			}
-			missed := now.Sub(time.UnixMilli(v.due)) >= time.Minute
+			grace := time.Minute
+			if domain.Interval(d.Cron) {
+				regular, err := domain.NextStart(d.Cron, d.Zone, v.due, v.due)
+				if err != nil {
+					return err
+				}
+				grace = min(grace, time.Duration(regular-v.due)*time.Millisecond)
+			}
+			missed := now.Sub(time.UnixMilli(v.due)) >= grace
 			status, id := "scheduled", ""
 			switch {
 			case missed && d.Missed == "skip":

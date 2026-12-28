@@ -111,8 +111,9 @@ func (s *Service) retirement(ctx context.Context, tx *sql.Tx, a access.Subject, 
 		return p, err
 	}
 	current := live.Change.Definition
+	exhausted := domain.Once(current.Cron) && next == 0
 	if live.Actor != a || current.ID != d.ID || current.Revision != p.PlanRevision || current.Revision <= d.Revision ||
-		current.Cron == "" && next != 0 || current.Cron != "" && next <= s.Bus.Now().UnixMilli() {
+		current.Cron == "" && next != 0 || current.Cron != "" && !exhausted && next <= s.Bus.Now().UnixMilli() {
 		// Leave an already due instant to the normal overlap/missed policy.
 		return p, access.ErrConflict
 	}

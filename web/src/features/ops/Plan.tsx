@@ -11,6 +11,7 @@ import { Panel } from '../../ui'
 import { actions } from './Definition'
 import { OldPause, Recent, Schedule, recentRuns } from './Directory'
 import Order from './Order'
+import Versions, { manualCopy } from './Versions'
 import s from '../../patterns/Fields.module.css'
 
 const time = (at: number) => new Date(at).toLocaleString()
@@ -29,7 +30,7 @@ export function Runs({ runs, state }: { runs: OpsSummary[]; state: State }) {
   return runs.map(v => <div key={v.id} className={s.row} data-list-row={v.id}>
     <div className={s.grow}>
       <strong>{v.name}</strong> · {state(v)} · 失败 {v.failed}
-      <div className={s.muted}>{time(v.startedAt)} · {actions[v.kind]} · {v.due ? '定时' : '手动'}</div>
+      <div className={s.muted}>{time(v.startedAt)} · {actions[v.kind]} · {v.hostNode ? '单机命令' : v.due ? '定时' : '手动'}</div>
       <CopyableID value={v.id} label="复制批次编号" />
     </div>
     <PageLink to="ops" params={{ run: v.id }} label="逐台结果" />
@@ -37,12 +38,12 @@ export function Runs({ runs, state }: { runs: OpsSummary[]; state: State }) {
 }
 
 type Props = {
-  client: Client; page: OpsPage; plan: OpsPlan; nodes: Node[]
+  client: Client; page: OpsPage; plan: OpsPlan; nodes: Node[]; kinds: string[]
   edit?: (value: OpsDefinition) => void; canReadLogs: boolean; state: State
   statuses: Record<string, string>; refresh: () => Promise<void>
 }
 
-export default function Plan({ client, page, plan, nodes, edit, canReadLogs, state, statuses, refresh }: Props) {
+export default function Plan({ client, page, plan, nodes, kinds, edit, canReadLogs, state, statuses, refresh }: Props) {
   const { memory } = useNavigation()
   const d = plan.definition
   const [cursors, set] = useState(memory.filters?.cursors ?? [])
@@ -66,15 +67,15 @@ export default function Plan({ client, page, plan, nodes, edit, canReadLogs, sta
         {d.cron && <span>漏跑策略 · {d.missed === 'once' ? '合并补跑一次' : '记录并跳过'}</span>}
         <Recent run={latest} />
         <div className={s.actions}>
-          {edit && <Button type="primary" onClick={() => edit(d)}>编辑与执行</Button>}
-          {edit && <Button onClick={() => edit({ ...d, id: '', revision: 0, name: (d.name.slice(0, 40) + ' 副本'),
-            cron: '', zone: '', missed: '' })}>复制为手动方案</Button>}
+          {edit && kinds.includes(d.kind) && <Button type="primary" onClick={() => edit(d)}>编辑与执行</Button>}
+          {edit && kinds.includes(d.kind) && <Button onClick={() => edit(manualCopy(d, ' 副本'))}>复制为手动方案</Button>}
           <OldPause plan={plan} />
           {latest && <PageLink to="ops" params={{ run: latest.id }} label="查看最近批次" />}
         </div>
         <Order definition={d} nodes={nodes} canReadLogs={canReadLogs} />
       </div>
     </Panel>
+    <Versions client={client} current={d} nodes={nodes} kinds={kinds} edit={edit} />
     <Panel title="方案执行历史">
       {history.error && <NextStep kind="error" message={history.error} retry={reload} />}
       {history.data && <>

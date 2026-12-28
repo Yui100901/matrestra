@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import { assign, button, choose, field, noOverflow, settledDialog, text } from './live.mjs'
 import { withConnectedServer } from './connected-server.mjs'
+import { checkBroadcast } from './ops-broadcast.mjs'
+import { checkOpsTiming } from './ops-timing.mjs'
 
 export async function checkOnlineCommand(browser) {
-  await withConnectedServer(browser, 'ops', async ({ admin, page, host, user, url, call, target }) => {
+  await withConnectedServer(browser, 'ops', async context => {
+    const { admin, page, host, user, url, call, target } = context
     const id = target.nodeId
-    await assign(admin, url, user.id, '配置与执行命令', ['nodes.read', 'ops.read', 'ops.configure', 'ops.command', 'ssh.read', 'ssh.use', 'ssh.collect'])
+    await assign(admin, url, user.id, '配置与执行命令', ['nodes.read', 'ops.read', 'ops.configure', 'ops.command', 'ops.schedule', 'ssh.read', 'ssh.use', 'ssh.collect'])
     const { policy } = await call('ops/settings', { id })
     policy.root = '/srv/ops'
     policy.commands.push({ id: 'clock', description: '时间', args: ['/usr/bin/date'], timeoutSeconds: 3,
@@ -21,7 +24,7 @@ export async function checkOnlineCommand(browser) {
     await page.goto(url + '/console/servers?server=' + id + '&tab=ops')
     await field(page, '已授权命令').waitFor()
     await noOverflow(page)
-    await page.getByRole('link', { name: '分批运维', exact: true }).and(page.locator('a[href*="nodes="]')).click()
+    await page.getByRole('link', { name: '执行运维命令', exact: true }).and(page.locator('a[href*="nodes="]')).click()
     await text(page, '主机检查通过').waitFor()
     await choose(page, '命令名称', 'clock')
     await choose(page, '命令参数', '世界时')
@@ -53,5 +56,7 @@ export async function checkOnlineCommand(browser) {
     await receipt.getByText(/2026-12-26 UTC/).waitFor()
     assert.equal((await host.control()).commands, 1)
     console.log('Online command policy, saved plan, preset, batch dispatch and redacted terminal receipts passed')
+    await checkOpsTiming(context)
+    await checkBroadcast(context)
   }, ['services', 'logs', 'ops'])
 }

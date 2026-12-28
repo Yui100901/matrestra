@@ -75,6 +75,35 @@ type OpsSchedule struct {
 	Zone   string   `json:"zone"`
 	Missed string   `json:"missed"`
 }
+
+// OpsTiming is read-only. Previewing the next occurrences never inspects a host.
+// Cron uses the same format as OpsDefinition: five cron fields, @every Ns
+// (elapsed seconds from save), or @once YYYY-MM-DDTHH:MM in the given zone.
+type OpsTiming struct {
+	Cron string `json:"cron"`
+	Zone string `json:"zone"`
+}
+type OpsOccurrences struct {
+	Starts []int64 `json:"starts"`
+}
+
+// OpsVersion describes a saved definition. A one-off run may override a
+// definition and does not create a version. Imported plans have no save time.
+type OpsVersion struct {
+	OpsRef
+	Name      string `json:"name"`
+	Kind      string `json:"kind"`
+	Targets   int    `json:"targets"`
+	Scheduled bool   `json:"scheduled"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
+// For older pages, send the last visible revision as the exclusive cursor.
+type OpsVersionPage struct {
+	Items []OpsVersion `json:"items"`
+	More  bool         `json:"more"`
+}
+
 type OpsAffectedRun struct {
 	OpsRef
 	Name         string   `json:"name"`

@@ -9,7 +9,6 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/ops/domain"
 	"github.com/Yui100901/matrestra/internal/platform/access"
-	"github.com/Yui100901/matrestra/internal/platform/calendar"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
@@ -26,12 +25,13 @@ func (s *Service) savePlan(ctx context.Context, tx *sql.Tx, f snapshot) (string,
 		d.ID, f.Change.RequestID = id, ""
 	}
 	d.Revision++
+	now := s.Bus.Now().UnixMilli()
 	var next int64
 	if d.Cron != "" {
 		var err error
-		next, err = calendar.NextTick(d.Cron, d.Zone, s.Bus.Now())
-		if err != nil {
-			return "", err
+		next, err = domain.NextStart(d.Cron, d.Zone, now, now)
+		if err != nil || next == 0 {
+			return "", access.ErrInvalid
 		}
 	}
 	raw, err := json.Marshal(f)
@@ -48,6 +48,16 @@ func (s *Service) savePlan(ctx context.Context, tx *sql.Tx, f snapshot) (string,
 		return "", err
 	} else if n != 1 {
 		return "", access.ErrConflict
+	}
+	// Archive the editable definition only. Host bindings, administrator
+	// policies and the original actor's grants must never be copied back.
+	definition, err := json.Marshal(d)
+	if err != nil {
+		return "", err
+	}
+	if _, err = tx.ExecContext(ctx, `INSERT INTO ops_plan_versions(space_id,plan_id,member,revision,created_at,definition)
+ VALUES(?,?,?,?,?,?)`, f.Actor.Space, d.ID, f.Actor.Member, d.Revision, now, definition); err != nil {
+		return "", err
 	}
 	return d.ID, nil
 }
