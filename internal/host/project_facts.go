@@ -8,9 +8,14 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/app"
+	projects "github.com/Yui100901/matrestra/internal/modules/projects/app"
 	"github.com/Yui100901/matrestra/internal/modules/projects/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
+
+func attachProjectServers(s *projects.Service) {
+	s.ServerMembers = (&nodes.Service{Runtime: s.Runtime}).ServerMembers
+}
 
 func projectFacts(ctx context.Context, tx *sql.Tx, space string, r api.Resource) (contract.Facts, error) {
 	f := contract.Facts{Capability: r.Revision, Fields: []string{"summary"}}

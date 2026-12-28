@@ -23,7 +23,11 @@ import (
 	enginehttp "github.com/Yui100901/matrestra/internal/modules/engine/http"
 	"github.com/Yui100901/matrestra/internal/modules/iam/app"
 	iamhttp "github.com/Yui100901/matrestra/internal/modules/iam/http"
+	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/app"
+	nodeshttp "github.com/Yui100901/matrestra/internal/modules/nodes/http"
 	projectshttp "github.com/Yui100901/matrestra/internal/modules/projects/http"
+	sshapp "github.com/Yui100901/matrestra/internal/modules/ssh/app"
+	sshhttp "github.com/Yui100901/matrestra/internal/modules/ssh/http"
 	sshexec "github.com/Yui100901/matrestra/internal/platform/remote"
 )
 
@@ -52,7 +56,7 @@ func (b releaseBuild) Execute(ctx context.Context, op graphs.Operation) (engine.
 func serviceReleaseConsole(t *testing.T, tag string) {
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()
-	h := newTransfers(t, "test", "delivery.configure", "delivery.build", "engine.read", "engine.create", "engine.edit", "engine.publish", "engine.run", "projects.manage", "projects.automate", "catalog.read", "nodes.read", "ssh.use", "ssh.read", "vault.use")
+	h := newTransfers(t, "test", "delivery.configure", "delivery.build", "engine.read", "engine.create", "engine.edit", "engine.publish", "engine.run", "projects.manage", "projects.automate", "catalog.read", "nodes.read", "nodes.groups", "ssh.use", "ssh.read", "vault.use")
 	if err := h.s.ConfigureAuthenticator(h.keyFor(t, app.AuthenticatorKey)); err != nil {
 		t.Fatal(err)
 	}
@@ -65,6 +69,7 @@ func serviceReleaseConsole(t *testing.T, tag string) {
 	env := detail.Environments[0].ID
 	h.changeProject(t, api.ProjectChange{Action: "environment", ProjectID: project, Revision: p.Revision, Name: "空环境"})
 	c := h.target.DeployConfig
+	c.Machine, _ = referenceMachine(t, h, env)
 	c.ID, c.Revision, c.Name, c.Service, c.Machine.Environment = "", 0, "验证服务", "verify", env
 	h.target, err = h.svc.ApplyTarget(h.actor, api.TargetApply{Config: c})
 	if err != nil {
@@ -138,6 +143,8 @@ func serviceReleaseConsole(t *testing.T, tag string) {
 	mountIdentity(ctx, r, h.s, h.Manager, nil)
 	protected := r.With(iamhttp.Protect(h.s))
 	projectshttp.Mount(protected, h.service)
+	nodeshttp.Mount(protected, nodeService(h.roleLab))
+	sshhttp.Mount(protected, &sshapp.Service{Runtime: h.runtime(), Resolve: nodes.Resolve, Inventory: nodes.Inventory, Vault: h.secrets})
 	deliveryhttp.Mount(protected, h.svc)
 	enginehttp.Mount(protected, g)
 	dir := filepath.Join("..", "..", "web")
@@ -151,6 +158,7 @@ func serviceReleaseConsole(t *testing.T, tag string) {
 	cmd := exec.CommandContext(ctx, "node", "tests/service-release.mjs")
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "TEST_RELEASE_URL="+srv.URL, "TEST_RELEASE_LOGIN="+operatorProof().Password, "TEST_RELEASE_PROJECT="+project, "TEST_RELEASE_ENV="+env, "TEST_RELEASE_ACTIVE="+active.ID, "TEST_RELEASE_BUILD="+page.Builds[0].ID, "TEST_RELEASE_DEPLOY="+page.Deployments[0].ID)
+	cmd.Env = append(cmd.Env, "TEST_RELEASE_SERVER="+c.Machine.Target, "TEST_RELEASE_TARGET="+h.target.ID)
 	if data, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("service release %s: %v\n%s", tag, err, data)
 	}

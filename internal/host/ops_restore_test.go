@@ -8,12 +8,13 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	op "github.com/Yui100901/matrestra/internal/modules/ops/app"
+	"github.com/Yui100901/matrestra/internal/modules/ops/domain/constraints"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
 func TestOpsRestoreBindsWriteReceiptThroughApply(t *testing.T) {
 	r := operations(t)
-	before, after := strings.Repeat("a", 64), strings.Repeat("b", 64)
+	before, after := strings.Repeat("a", 64), constraints.FileDigest("updated")
 	revision := before
 	var backup string
 	r.svc.Invoke = func(ctx context.Context, c op.Call, guard op.Guard) (api.OpsResult, error) {
@@ -64,6 +65,9 @@ func TestOpsRestoreBindsWriteReceiptThroughApply(t *testing.T) {
 	r.version--
 	receipt := applyOps(t, r.svc, r.actor, undo)
 	out = r.cycle(t, receipt.RunID)
+	if len(out.FileActions) != 1 || out.FileActions[0].Mode != "reload" {
+		t.Fatal("missing post-restore command draft", out.FileActions)
+	}
 	if out.Summary.Status != "success" || out.Results[0].Backup || out.Targets[0].RestoreDigest != before || out.Results[0].After != before || revision != before {
 		t.Fatal("restore receipt", out.Results, out.Targets)
 	}

@@ -133,6 +133,10 @@ export default function Servers(context: Context) {
   const failure = catalog.error || teams.error || ssh.error || capabilities.error
   const onlyGroup = !!group && !access && !keyword && !tags.length
   const byId = new Map(list.map(v => [v.id, v]))
+  const canBatchGroup = canOperate && canGroup && ['ops.command', 'ops.file_read', 'ops.file_write'].some(p => has(account, p))
+  const exactGroups = overLimit && canBatchGroup && !blocked ? groups.filter(v =>
+    !v.retired && v.members.length === picked.length && v.members.every(m => checked.has(m.id) && byId.get(m.id)?.revision === m.revision)) : []
+  const selectedGroup = exactGroups.find(v => v.id === groupId) ?? (exactGroups.length === 1 ? exactGroups[0] : undefined)
   const tools: Tools = { account, operate: canOperate, inspect: !!Monitoring, test: canTest ? test : undefined,
     ready: id => !!status.get(id)?.probeRevision && status.get(id)?.nodeRevision === byId.get(id)?.revision }
   function test(ids: string[], source?: NodeGroup) {
@@ -226,13 +230,19 @@ export default function Servers(context: Context) {
               {!!picked.length && <>
                 <strong>已选 {picked.length} 台</strong>
                 {!blocked && !overLimit && <TargetActions tools={tools} ids={picked} />}
+                {selectedGroup && <>
+                  <span>整组 · {selectedGroup.name}</span>
+                  <TargetActions tools={tools} command="按组控制" group={selectedGroup} ids={picked} />
+                </>}
                 {canGroup && <Button onClick={() => amend({ ids: picked })}>所选建组</Button>}
                 {canGroup && !!groups.length && <Button onClick={() => amend({ ids:picked, append:true })}>加入已有分组</Button>}
                 <Button type="text" icon={<CloseOutlined />} onClick={() => select([])}>清空选择</Button>
               </>}
             </div>
             {blocked && <Alert type="warning" title="所选服务器可见范围已变化，请清空选择后重新勾选。" />}
-            {overLimit && (canOperate || canTest || Monitoring) && <span className={s.muted}>手选最多 32 台，请分批选择或改用服务器分组。</span>}
+            {overLimit && (canOperate || canTest || Monitoring) && <span className={s.muted}>
+              手选操作每次最多 32 台。{canBatchGroup && (selectedGroup ? '可按组分段预检，逐段提交。' : '分段运维请选中一个完整分组，或将所选服务器建组。')}
+            </span>}
             {picked.some(id => !matches.some(v => v.id === id)) && !blocked &&
               <div className={css.info}>含筛选范围外的服务器。所选目标为 {picked.map(id => list.find(v => v.id === id)?.name).join('、')}</div>}
           </div>}

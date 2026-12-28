@@ -13,10 +13,11 @@ export async function compareFiles(page, url, first, second) {
   const results = ['enabled=true\n', 'enabled=false\n'].map((output, i) => ({
     node: targets[i].node, batch: 1, exit: 0, attempt: 1, status: 'success', output, before: digest(output), after: digest(output),
   }))
-  const summary = { id, status: 'success', member: 'fixture', startedAt: Date.now(), name: definition.name, failed: 0, unconfirmed: 0, pending: 0 }
+  const summary = { id, revision: 4, status: 'success', member: 'fixture', startedAt: Date.now(), name: definition.name, failed: 0, unconfirmed: 0, pending: 0 }
   const paths = ['detail', 'expand', 'preview', 'apply'].map(key => url + '/api/v1/ops/' + key)
   let submitted = 0
-  await page.route(paths[0], route => route.fulfill({ json: { targets, definition, results, summary, history: [] } }))
+  const fileActions = targets.map(({ node }) => ({ node, mode: 'compare', reason: '' }))
+  await page.route(paths[0], route => route.fulfill({ json: { targets, definition, results, summary, fileActions, history: [] } }))
   await page.route(paths[1], route => route.fulfill({ json: { targets: [targets[1]], excluded: [] } }))
   await page.route(paths[2], route => route.fulfill({ json: { targets: [{ ...targets[1], before: digest('different') }] } }))
   await page.route(paths[3], route => { submitted++; return route.abort() })
@@ -57,6 +58,9 @@ export async function compareFiles(page, url, first, second) {
     await noOverflow(page)
     await button(page, '向所选服务器分发（1）').click()
     assert.equal(await field(page, '新文件内容').inputValue(), '{"ready":true}')
+    await text(page, 'JSON 语法通过').waitFor()
+    assert.ok(!await field(page, '新文件内容').isEditable())
+    assert.equal(await button(page, '保存方案').count(), 0)
     assert.equal(submitted, 0)
     await button(page, '取消').click()
 

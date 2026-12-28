@@ -1179,6 +1179,7 @@ export interface ServiceVersionReport {
   projectId: string;
   service: string;
   environment: string;
+  targetId?: string;
   id: string;
   startedAt: number;
   finishedAt: number;
@@ -1202,6 +1203,7 @@ export interface VersionReportSummary {
   projectId: string;
   service: string;
   environment: string;
+  targetId?: string;
   id: string;
   startedAt: number;
   finishedAt: number;
@@ -1216,12 +1218,14 @@ export interface VersionReportQuery {
   projectId: string;
   service: string;
   environment: string;
+  targetId?: string;
   offset: number;
 }
 export interface VersionReportRef {
   projectId: string;
   service: string;
   environment: string;
+  targetId?: string;
   id: string;
 }
 export interface DeliverySourceInput {
@@ -2288,11 +2292,21 @@ export interface RepoRef {
   revision: number;
   choices?: Array<RepoChoice>;
 }
+export interface OpsGroupSegment {
+  groupId: string;
+  roundId?: string;
+  index: number;
+  count: number;
+  size: number;
+  eligible: number;
+  stamp: string;
+}
 export interface OpsDefinition {
   id: string;
   revision: number;
   restoreRun?: string;
   snapshotId?: string;
+  segment?: OpsGroupSegment | null;
   name: string;
   nodes: Array<string>;
   batches: Array<number>;
@@ -2302,6 +2316,7 @@ export interface OpsDefinition {
   preset?: string;
   path: string;
   content: string;
+  validation?: string;
   baseline: string;
   cron: string;
   zone: string;
@@ -2449,6 +2464,10 @@ export interface WeekQuery {
   day: string;
   zone: string;
 }
+export interface OpsGroupSubmission {
+  index: number;
+  run: OpsSummary;
+}
 export interface OpsCandidate {
   node: string;
   name: string;
@@ -2457,6 +2476,8 @@ export interface OpsCandidate {
   duplicateOf?: string;
 }
 export interface OpsExpansion {
+  segments?: Array<OpsGroupSegment>;
+  submitted?: Array<OpsGroupSubmission>;
   commands?: Array<OpsCommand>;
   group: string;
   revision: number;
@@ -2465,6 +2486,7 @@ export interface OpsExpansion {
   tooMany: boolean;
 }
 export interface OpsGroupRequest {
+  roundId?: string;
   nodes?: Array<string>;
   command?: string;
   preset?: string;
@@ -2503,6 +2525,12 @@ export interface OpsSettingsApply {
   policy: OpsServerPolicy;
   token: string;
 }
+export interface OpsFileSource {
+  mode: string;
+  run: OpsRef;
+  path: string;
+  reference?: string;
+}
 export interface OpsAffectedRun {
   id: string;
   revision: number;
@@ -2519,6 +2547,7 @@ export interface OpsSchedule {
   missed: string;
 }
 export interface OpsTarget {
+  sourceDigest?: string;
   restoreDigest?: string;
   node: string;
   name: string;
@@ -2533,6 +2562,7 @@ export interface OpsTarget {
   changed: boolean;
 }
 export interface OpsPreview {
+  fileSource?: OpsFileSource | null;
   requiresConfirmation: boolean;
   affected?: Array<OpsAffectedRun>;
   planRevision?: number;
@@ -2550,6 +2580,7 @@ export interface OpsPreview {
   expiresAt: number;
 }
 export interface OpsChange {
+  fileSource?: OpsFileSource | null;
   savedTarget?: OpsRef | null;
   requestId?: string;
   action: string;
@@ -2566,6 +2597,11 @@ export interface OpsReview {
 export interface OpsApply {
   id: string;
   token?: string;
+}
+export interface OpsFileAction {
+  node: string;
+  mode: string;
+  reason: string;
 }
 export interface OpsHostIdentity {
   user: string;
@@ -2590,6 +2626,8 @@ export interface OpsResult {
   evidence: string;
 }
 export interface OpsDetail {
+  fileActions?: Array<OpsFileAction>;
+  fileSource?: OpsFileSource | null;
   host?: OpsHostIdentity | null;
   summary: OpsSummary;
   definition: OpsDefinition;
@@ -3504,6 +3542,43 @@ export interface ProjectDetail {
   project: Project;
   environments: Array<ProjectEnvironment>;
   references: Array<ProjectLink>;
+}
+export interface ServerReleaseImage {
+  stack?: string;
+  service?: string;
+  name: string;
+  digest: string;
+}
+export interface ServerServiceRelease {
+  targetId: string;
+  revision: number;
+  active?: ActivatedRelease | null;
+  latest?: DeliveryActivity | null;
+  lastFailure?: DeliveryActivity | null;
+  service: string;
+  name: string;
+  targetName: string;
+  images?: Array<ServerReleaseImage>;
+}
+export interface ServerProject {
+  projectId: string;
+  project: string;
+  environmentId: string;
+  environment: string;
+  serverId: string;
+  server: string;
+  services?: Array<ServerServiceRelease>;
+}
+export interface ServerProjectPage {
+  items: Array<ServerProject>;
+  more: boolean;
+}
+export interface ServerProjectQuery {
+  serverId?: string;
+  groupId?: string;
+  revision: number;
+  offset: number;
+  keyword?: string;
 }
 export interface VariableSet {
   id: string;
@@ -6390,6 +6465,7 @@ export interface Requests {
   sshCollect: SSHRef;
   projectSearch: ProjectQuery;
   projectDetail: ProjectRef;
+  serverProjects: ServerProjectQuery;
   variableSets: ProjectRef;
   variableSetChange: VariableSetChange;
   projectSettings: SettingScope;
@@ -6848,6 +6924,7 @@ export interface Responses {
   sshCollect: SSHCollection;
   projectSearch: ProjectPage;
   projectDetail: ProjectDetail;
+  serverProjects: ServerProjectPage;
   variableSets: VariableSets;
   variableSetChange: VariableSet;
   projectSettings: SettingsPage;
@@ -7306,6 +7383,7 @@ export const endpoints = {
   sshCollect: { method: "POST", path: "/api/v1/ssh/collect" }, // SSHCollection
   projectSearch: { method: "POST", path: "/api/v1/projects/search" }, // ProjectPage
   projectDetail: { method: "POST", path: "/api/v1/projects/detail" }, // ProjectDetail
+  serverProjects: { method: "POST", path: "/api/v1/projects/servers" }, // ServerProjectPage
   variableSets: { method: "POST", path: "/api/v1/projects/variable-sets" }, // VariableSets
   variableSetChange: { method: "POST", path: "/api/v1/projects/variable-sets/change" }, // VariableSet
   projectSettings: { method: "POST", path: "/api/v1/projects/settings" }, // SettingsPage

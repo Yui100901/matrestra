@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { Context } from '../account/Workspace'
 import type { Client } from '../../api/client'
-import type { Account, GraphPort, NodeDetail, NodeEndpoint, NodeGroup, Project, ProjectDetail, Server, SSHDetail } from '../../api/generated'
+import type { Account, GraphPort, NodeDetail, NodeEndpoint, NodeGroup, Project, ProjectDetail, Server, ServerProjectQuery, SSHDetail } from '../../api/generated'
 
 export type SettingControl = {
   context: Context
@@ -36,6 +36,7 @@ export type Entry = {
   SettingBinding?: ComponentType<SettingControl>
   ServerMonitoring?: ComponentType<{ client: Client; servers: Server[]; groups?: NodeGroup[]; initial: string[]; ops?: boolean; delivery?: boolean; docker?: boolean }>
   ServerConfigFiles?: ComponentType<{ client: Client; server: Server }>
+  ServerProjects?: ComponentType<{ client: Client; source: ServerProjectQuery; name: string; close: () => void }>
   ServerPanel?: ComponentType<{ client: Client; server: string }>
   ModuleSettings?: ComponentType<{ client: Client }>
   ServerAccess?: ComponentType<Context & {

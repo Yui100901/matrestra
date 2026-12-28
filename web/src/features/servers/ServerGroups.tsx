@@ -5,6 +5,7 @@ import type { NodeGroup, Server, SSHStatus } from '../../api/generated'
 import { newRequestId } from '../../api/requestId'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { TargetActions, type Tools } from './TargetActions'
+import ServerProjectsButton from './ServerProjectsButton'
 import { addresses } from './ServerCard'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
@@ -87,7 +88,8 @@ export function GroupEditor({ client, servers, groups, manageable, draft, close,
   </Modal>
 }
 
-export function ServerGroups({ groups, manageable, manage, servers, edit, tools, statusOf }: Groups & {
+export function ServerGroups({ client, groups, manageable, manage, servers, edit, tools, statusOf }: Groups & {
+  client: Client
   tools: Tools; edit: (m: Membership) => void; statusOf: (v: Server) => SSHStatus | undefined
 }) {
   const { navigate } = useNavigation()
@@ -131,6 +133,7 @@ export function ServerGroups({ groups, manageable, manage, servers, edit, tools,
       </div>
       <footer className={css.actions}>
         <PageLink to="servers" params={{ group: g.id }} label="查看成员" />
+        {available && !!g.members.length && <ServerProjectsButton client={client} account={tools.account} subject={g} />}
         {available && <TargetActions tools={tools} group={g} ids={g.members.map(m => m.id)} />}
         {manage && g.members.every(m => manageable.has(m.id)) && <>
           <Button onClick={() => edit({ group: g })}>编辑分组</Button>

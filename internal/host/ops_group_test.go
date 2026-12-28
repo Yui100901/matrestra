@@ -29,6 +29,11 @@ type opsGroup struct {
 
 func groupedOps(t *testing.T, count int) *opsGroup {
 	t.Helper()
+	return groupedOpsFixture(t, count, false)
+}
+
+func groupedOpsFixture(t *testing.T, count int, serversOnly bool) *opsGroup {
+	t.Helper()
 	r := operations(t)
 	_, planner, binding := r.operator(t, "planner", "nodes.types", "nodes.define", "nodes.create", "nodes.read", "nodes.manage", "nodes.groups", "ops.read", "ops.command", "ops.file_read", "ops.file_write", "ops.schedule", "ops.reconcile", "ssh.read", "ssh.use")
 	_, reviewer, approval := r.operator(t, "reviewer", "nodes.read", "nodes.approve")
@@ -50,15 +55,17 @@ func groupedOps(t *testing.T, count int) *opsGroup {
 	if err != nil {
 		t.Fatal(err)
 	}
-	g := api.NodeGroup{Name: "业务分组"}
+	g := api.NodeGroup{Name: "业务分组", Servers: serversOnly}
 	for i := range count {
 		n := addNode(t, s, planner, host, fmt.Sprintf("主机 %d", i+1))
 		g.Members = append(g.Members, api.NodePlacement{ID: n.ID, Revision: n.Revision})
 		v.servers = append(v.servers, n.ID)
 	}
 	slices.Sort(v.servers)
-	device := addNode(t, s, planner, nodeType(t, s, planner, "设备"), "传感器")
-	g.Members = append(g.Members, api.NodePlacement{ID: device.ID, Revision: device.Revision})
+	if !serversOnly {
+		device := addNode(t, s, planner, nodeType(t, s, planner, "设备"), "传感器")
+		g.Members = append(g.Members, api.NodePlacement{ID: device.ID, Revision: device.Revision})
+	}
 	v.group = saveGroup(t, s, planner, g)
 	f, err := s.Freeze(planner, v.group)
 	if err != nil {
