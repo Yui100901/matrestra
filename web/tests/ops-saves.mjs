@@ -184,7 +184,16 @@ export async function manualOps(browser, host, tag, enrollment) {
       const node = { name, id: await register(name, host) }
       await serviceHost(page, url, node, label)
       assert.equal((await api(page, url, 'me/authenticator')).enabled, false)
+      // The first GET can contend with background jobs after changing pages.
+      // Recover without reloading, and still submit the saved plan exactly once.
+      let busyRead = 0
+      await page.route('**/api/v1/ops', route => {
+        assert.equal(route.request().method(), 'GET')
+        busyRead++
+        return route.fulfill({ status: 503, json: { code: 'storage_busy', requestId: 'simulated-busy' } })
+      }, { times: 1 })
       await routine(page, url, node, label)
+      assert.equal(busyRead, 1)
       const { secret } = await api(page, url, 'me/authenticator/begin', { password: login })
       await api(page, url, 'me/authenticator/enable', { code: authenticatorCode(secret) })
       assert.equal((await api(page, url, 'me/authenticator')).enabled, true)
