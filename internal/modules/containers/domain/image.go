@@ -108,6 +108,12 @@ func (i Image) layer(ctx context.Context, k int) (io.Reader, int64) {
 	return i.staged.open(ctx, v), v.descriptor.Size
 }
 func (i Image) VerifyContext(ctx context.Context, p Pin) error {
+	return i.verify(ctx, p, nil)
+}
+
+// Offline collections bound the expanded layer bytes across the entire
+// selection, including repeated references to a shared compressed layer.
+func (i Image) verify(ctx context.Context, p Pin, remaining *int64) error {
 	m, err := ParseManifest(i.Manifest, p.Manifest)
 	n := len(i.Layers)
 	if i.staged != nil {
@@ -151,6 +157,9 @@ func (i Image) VerifyContext(ctx context.Context, p Pin) error {
 		if i.staged == nil {
 			r = io.LimitReader(r, plain+1)
 		}
+		if remaining != nil {
+			r = io.LimitReader(r, *remaining+1)
+		}
 		expanded := sha256.New()
 		count, e := io.Copy(expanded, cancellable{ctx, r})
 		if gz != nil {
@@ -163,6 +172,12 @@ func (i Image) VerifyContext(ctx context.Context, p Pin) error {
 		if i.staged == nil {
 			wire -= size
 			plain -= count
+		}
+		if remaining != nil {
+			*remaining -= count
+			if *remaining < 0 {
+				return ErrImage
+			}
 		}
 	}
 	return ctx.Err()

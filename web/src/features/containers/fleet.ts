@@ -1,5 +1,6 @@
 import { type Client, reason } from '../../api/client'
 import type { ContainerInventory, DockerReport, Server } from '../../api/generated'
+import { assetReferences, heldBy } from './assetReferences'
 
 export type Host = Pick<Server, 'id' | 'name' | 'revision'>
 export type Report = ContainerInventory & { report: DockerReport }
@@ -74,21 +75,21 @@ export function resources(v: Scan): Resource[] {
   const items: Resource[] = []
   for (const img of data.images) {
     const u = images.get(img.id)
-    const refs = references.get('image:' + img.id) ?? []
+    const refs = [...(references.get('image:' + img.id) ?? []), ...assetReferences(img)]
     items.push({
       key: JSON.stringify([server.id, 'image', img.id]), server, id: img.id, type: 'image',
       name: img.tags[0] ?? '无标签', labels: [...img.tags, ...img.digests, img.platform],
       bytes: u?.bytes ?? img.size, shared: u?.shared, created: img.createdAt, refs, protected: !!img.protected,
-      blocked: blocked(!!img.protected, refs, u?.references) || (img.tags.length > 1 ? '有多个标签' : ''),
+      blocked: heldBy(img) || blocked(!!img.protected, refs, u?.references) || (img.tags.length > 1 ? '有多个标签' : ''),
     })
   }
   for (const vol of data.volumes) {
     const u = volumes.get(vol.name)
-    const refs = references.get('volume:' + vol.name) ?? []
+    const refs = [...(references.get('volume:' + vol.name) ?? []), ...assetReferences(vol)]
     items.push({
       key: JSON.stringify([server.id, 'volume', vol.name]), server, id: vol.name, type: 'volume',
       name: vol.name, labels: [vol.driver], bytes: u?.bytes, refs, protected: !!vol.protected, identity: vol.identity,
-      blocked: blocked(!!vol.protected, refs, u?.references) ||
+      blocked: heldBy(vol) || blocked(!!vol.protected, refs, u?.references) ||
         (!vol.local || vol.managed || vol.driver !== 'local' || vol.name.startsWith('matrestra-') ? '系统管理或非本地卷' :
           !vol.identity ? '缺少卷身份' :
           !v.canControl || data.host.disabledControl ? '无容器控制权限' : ''),

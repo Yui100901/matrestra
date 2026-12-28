@@ -229,7 +229,8 @@
       "002_hosts.sql",
       "003_registries.sql",
       "004_servers.sql",
-      "005_retention.sql"
+      "005_retention.sql",
+      "006_asset_references.sql"
     ],
     "page": {
       "title": "容器与应用迁移",

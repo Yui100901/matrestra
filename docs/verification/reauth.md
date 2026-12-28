@@ -650,6 +650,7 @@
 | web/src/features/delivery/ExternalJobEditor.tsx | Sensitive externalJobReview | #507 核对服务任务的上报周期与凭据变化，免输登录密码 |
 | internal/modules/delivery/app/external_controls.go#ExternalJobReview | Acknowledge | #507 按服务与动作绑定回执任务计划 |
 | internal/modules/delivery/app/external_controls.go#ExternalJobApply | ConsumeImpact | #507 校验目标修订，变更前消费一次性确认票据 |
+| web/src/features/containers/imageTransferActions.ts | containerReview | #509 逐项核对选定的源和目标镜像、执行状态、审批时效与转移权限 |
 | web/src/features/containers/ServerDocker.tsx | serverDockerReview | #509 在服务器详情核对 Docker 身份和接入范围 |
 | web/src/features/servers/ServerEditor.tsx | Sensitive nodeReview | #505 核对端点或退役影响。登记和仅更新标签无需重复认证 |
 | web/src/features/ops/Settings.tsx | Sensitive opsSettingsReview | #510 核对服务器运维权限、命令和文件目录变化 |

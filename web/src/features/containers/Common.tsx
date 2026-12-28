@@ -25,6 +25,7 @@ export const status: Record<string, string> = {
   healthy: '健康', unhealthy: '异常', starting: '启动中', dead: '已终止',
 }
 export const kind: Record<string, string> = {
+  registry_copy: '仓库同步', image_distribution: '镜像分发',
   recreate:'重建容器', recover:'恢复旧容器',
   protect_image:'保护镜像', unprotect_image:'解除镜像保护', protect_volume:'保护卷', unprotect_volume:'解除卷保护', remove_volume:'删除空闲卷',
   archive: '保存到服务器目录', create: '创建容器', start: '启动容器', stop: '停止容器', restart: '重启容器',
@@ -43,7 +44,7 @@ export function Summary({ item: v }: { item: ContainerOperation }) {
   return <div className={s.grow}>
     <div className={s.actions}><Tag color={color}>{expired ? '已过期' : states[v.state] ?? v.state}</Tag>
       <strong>{kind[v.kind] ?? v.kind} {v.name}</strong>
-      <span>{stage(v.host)} · {v.host.name}</span>
+      <span>{v.transfer && !v.host.targetId ? '项目仓库' : stage(v.host) + ' · ' + v.host.name}</span>
     </div>
     <div className={s.code}>{stamp(v.createdAt)} · {v.id} · 修订 {v.revision}</div>
   </div>
