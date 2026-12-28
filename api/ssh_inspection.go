@@ -26,15 +26,34 @@ type SSHInspectionResult struct {
 }
 
 type SSHMaintenanceImpact struct {
-	Items []SSHMaintenanceMatch `json:"items"`
+	Items      []SSHMaintenanceMatch `json:"items"`
+	OpsChecked bool                  `json:"opsChecked,omitempty"`
+	Tasks      []SSHMaintenanceTask  `json:"tasks,omitempty"`
+}
+
+type SSHMaintenanceTask struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Servers  []string `json:"servers"`
+	Status   string   `json:"status"`
+	At       int64    `json:"at"`
+	WindowAt int64    `json:"windowAt,omitempty"`
+}
+
+type SSHMaintenanceAlternative struct {
+	Label     string `json:"label"`
+	Source    string `json:"source"`
+	Health    string `json:"health"`
+	CheckedAt int64  `json:"checkedAt,omitempty"`
 }
 
 type SSHMaintenanceMatch struct {
-	ServerID  string     `json:"serverId"`
-	Name      string     `json:"name"`
-	Address   string     `json:"address"`
-	Target    ServiceRef `json:"target"`
-	CanManage bool       `json:"canManage"`
+	Alternatives []SSHMaintenanceAlternative `json:"alternatives,omitempty"`
+	ServerID     string                      `json:"serverId"`
+	Name         string                      `json:"name"`
+	Address      string                      `json:"address"`
+	Target       ServiceRef                  `json:"target"`
+	CanManage    bool                        `json:"canManage"`
 }
 
 type SSHMaintenance struct {

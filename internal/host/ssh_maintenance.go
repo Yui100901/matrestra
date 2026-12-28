@@ -11,9 +11,12 @@ import (
 )
 
 func attachSSHMaintenance(s *remote.Service) {
-	monitor := &services.Service{Runtime: s.Runtime}
+	monitor := &services.Service{Runtime: s.Runtime, Optional: map[string]services.Collector{
+		"ssh": {Revision: s.MaintenanceRevision},
+	}}
 	s.MaintenanceTarget = monitor.MaintenanceTarget
 	s.MaintenanceOptions = monitor.MaintenanceOptions
 	plans := &ops.Service{Runtime: s.Runtime, BaseRoot: os.Getenv("MATRESTRA_OPS_ROOT"), Resolve: s.Resolve}
 	s.OpsRoot = plans.MountRoot
+	s.MaintenanceTasks = plans.MaintenanceTasks
 }

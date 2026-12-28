@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"slices"
 	"time"
 
@@ -16,6 +17,9 @@ func (s *Service) MaintenanceImpact(ctx context.Context, in api.SSHInspectionReq
 	out := api.SSHMaintenanceImpact{Items: []api.SSHMaintenanceMatch{}}
 	err := s.Run(ctx, "ssh.maintenance_impact", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		if len(in.Targets) == 0 || len(in.Targets) > 32 || in.Action != "maintenance" {
+			return access.ErrInvalid
+		}
+		if (in.StartsAt != 0 || in.EndsAt != 0) && (in.StartsAt <= 0 || in.StartsAt >= in.EndsAt || in.EndsAt > 253402300799999) {
 			return access.ErrInvalid
 		}
 		selected := map[string]api.SSHRef{}
@@ -43,14 +47,45 @@ func (s *Service) MaintenanceImpact(ctx context.Context, in api.SSHInspectionReq
 			}
 			selected[id] = b.SSHRef
 		}
-		if s.MaintenanceOptions == nil {
-			return nil
+		if s.MaintenanceTasks != nil && s.Bus.Require(ctx, tx, "ops") == nil {
+			tasks, err := s.MaintenanceTasks(ctx, tx, a, selected, in.StartsAt, in.EndsAt)
+			if err != nil && !errors.Is(err, access.ErrDenied) {
+				return err
+			}
+			if err == nil {
+				out.Tasks, out.OpsChecked = tasks, true
+			}
 		}
-		var err error
-		out.Items, err = s.MaintenanceOptions(ctx, tx, a, selected)
-		return err
+		if s.MaintenanceOptions != nil {
+			var err error
+			out.Items, err = s.MaintenanceOptions(ctx, tx, a, selected)
+			return err
+		}
+		return nil
 	})
-	return out, err
+	if err != nil {
+		return api.SSHMaintenanceImpact{}, err
+	}
+	return out, nil
+}
+
+// Looking up another location must not require or grant permission to probe it.
+func (s *Service) MaintenanceRevision(ctx context.Context, tx *sql.Tx, a access.Subject, id string) (int64, error) {
+	_, b, err := s.load(ctx, tx, a, id, "ssh.read")
+	if err != nil {
+		return 0, err
+	}
+	if b.State != "trusted" || b.Trusted != b.Observed || b.Trusted.Fingerprint == "" || b.NodeID != id {
+		return 0, access.ErrDenied
+	}
+	versions, err := s.Vault.ConnectionVersions(ctx, tx, a.Space, b.CredentialID)
+	if err != nil {
+		return 0, err
+	}
+	if versions[b.CredentialID] != b.Version {
+		return 0, access.ErrConflict
+	}
+	return b.Revision, nil
 }
 
 // Only selected configuration facts can be approved. This also prevents

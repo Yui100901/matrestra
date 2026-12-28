@@ -1,11 +1,10 @@
 import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Modal, Select, Tag } from 'antd'
-import type { SSHInspectionRequest, SSHInspectionSnapshot, SSHMetrics, SSHServerSample } from '../../api/generated'
+import type { SSHInspectionRequest, SSHInspectionSnapshot, SSHMaintenanceImpact, SSHMetrics, SSHServerSample } from '../../api/generated'
 import type { Client } from '../../api/client'
 import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
-import { useRead } from '../../patterns/useRead'
-import { useNavigation } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { Panel } from '../../ui'
 import { bytes } from './ServerInfo'
 import s from '../../patterns/Fields.module.css'
@@ -69,6 +68,53 @@ function exportReport(results: { server: string; nodeId: string; fields: ReturnT
   setTimeout(() => URL.revokeObjectURL(a.href), 1000)
 }
 
+const healthNames: Record<string, string> = { healthy: '正常', offline: '不可达', unhealthy: '异常', unavailable: '不可用' }
+
+function MaintenanceEvidence({ impact, rows }: { impact: SSHMaintenanceImpact; rows: Row[] }) {
+  const { links } = useNavigation()
+  const active = impact.tasks?.filter(v => v.status !== 'scheduled') ?? []
+  const plans = impact.tasks?.filter(v => v.status === 'scheduled') ?? []
+  const conflicts = plans.filter(v => v.windowAt)
+  const services = [...new Map(impact.items.map(v => [v.target.id, v])).values()]
+  return <>
+    {!!services.length && <div>
+      <strong>其他可见探测位置</strong>
+      <div className={s.muted}>已排除本次维护的 SSH 目标。停用定时探测或样本超过 90 秒时显示未知。网址可能与维护服务器位于同一主机，探测正常也不能保证服务可用。</div>
+      {services.map(v => <div key={v.target.id}>
+        <strong>{v.name}</strong>
+        {!v.alternatives?.length ? <span className={s.muted}> · 未找到其他可见位置</span> :
+          v.alternatives.map((a, i) => <div className={s.row} key={i}>
+            <span className={s.grow}>{a.label} · {a.source.toUpperCase()}
+              <span className={s.muted}> · {a.checkedAt ? time(a.checkedAt) : '暂无样本'}</span>
+            </span>
+            <Tag color={a.health === 'healthy' ? 'green' : a.health === 'unknown' ? 'default' : 'orange'}>
+              {healthNames[a.health] ?? '未知'}
+            </Tag>
+          </div>)}
+      </div>)}
+    </div>}
+    {impact.opsChecked && <>
+      {(!!conflicts.length || !!active.length) && <Alert type="warning"
+        title={'当前有 ' + new Set(active.map(v => v.id)).size + ' 个任务涉及所选目标，维护窗口内有 ' + conflicts.length + ' 个计划到期。'} />}
+      <details open={!!conflicts.length || !!active.length}>
+        <summary>关联运维任务与计划</summary>
+        <div className={s.muted}>仅核对本人可见且接入版本一致的任务。正在运行的任务可能在维护前结束，定时计划仅列出窗口内首次执行时间。</div>
+        {[...active, ...conflicts, ...plans.filter(v => !v.windowAt)].map(v => <div key={v.id + v.status} className={s.row}>
+          <div className={s.grow}>{v.name} · {v.servers.map(id => rows.find(row => row.id === id)?.name).join('、')}
+            <div className={v.windowAt || v.status !== 'scheduled' ? s.problem : s.muted}>
+              {v.status === 'scheduled' ? (v.windowAt ? '窗口内首次执行 ' : '下次执行 ') + time(v.windowAt ?? v.at)
+                : (v.status === 'inflight' ? '执行中' : '等待执行') + ' · 任务开始于 ' + time(v.at)}
+            </div>
+          </div>
+          {links.some(link => link.id === 'ops') && <PageLink to="ops" newTab
+            params={v.status === 'scheduled' ? { plan: v.id } : { run: v.id }} label={v.status === 'scheduled' ? '查看方案' : '查看任务'} />}
+        </div>)}
+        {!active.length && !plans.length && <span className={s.muted}>未找到关联任务或计划。</span>}
+      </details>
+    </>}
+  </>
+}
+
 function TargetDialog({ client, dialog: d, close, refresh }: Pick<Props,'client'|'refresh'> & { dialog: Dialog; close: () => void }) {
   const { run, error, busy } = useAction()
   const [from, start] = useState(() => fieldTime(Date.now()))
@@ -84,16 +130,13 @@ function TargetDialog({ client, dialog: d, close, refresh }: Pick<Props,'client'
   const maintenance = d.action === 'maintenance'
   const schedule = d.action === 'schedule'
   const targets = d.rows.map(r => ({ target: r.data.settings.target, revision: r.data.inspections.revision, snapshotId: d.snapshotId }))
-  const impact = useQuery(client, 'sshMaintenanceImpact', { action: 'maintenance', targets }, maintenance)
-  const { links } = useNavigation()
-  const plans = useRead(client, 'opsList', maintenance && links.some(v => v.id === 'ops'))
-  const scheduled = plans.data?.plans.filter(({ definition: v }) => v.cron && d.rows.some(r => v.nodes.includes(r.id)))
-  const overlap = scheduled?.filter(v => v.nextAt >= startsAt && v.nextAt < endsAt)
+  const validWindow = startsAt > 0 && endsAt > startsAt && endsAt > Date.now()
+  const impact = useQuery(client, 'sshMaintenanceImpact', { action: 'maintenance', targets, startsAt, endsAt }, maintenance && validWindow)
   const references = d.rows.filter(r => r.data.inspections.history.some(v => v.id === d.snapshotId && v.sample))
   const available = impact.data?.items ?? []
-  const selected = available.filter(v => services.includes(JSON.stringify(v.target)))
+  const selected = available.filter(v => v.canManage && services.includes(JSON.stringify(v.target)))
   const tooFrequent = schedule && interval > 0 && d.rows.some(r => r.data.settings.intervalSeconds > interval * (minutes ? 60 : 3600))
-  const invalid = maintenance && (!(startsAt > 0 && endsAt > startsAt && endsAt > Date.now()) || !description.trim()) ||
+  const invalid = maintenance && (!validWindow || !description.trim() || !impact.data && !impact.error || services.length !== selected.length) ||
     schedule && interval > 0 && (tooFrequent || d.rows.some(r => !r.data.settings.enabled || !r.data.nextAt)) ||
     d.action === 'baseline' && (!fields.length || !reference && references.length < targets.length)
   return <Modal open title={d.title} onCancel={close} cancelText="取消" okText="确认" confirmLoading={busy}
@@ -116,20 +159,12 @@ function TargetDialog({ client, dialog: d, close, refresh }: Pick<Props,'client'
         <label>结束时间<Input type="datetime-local" value={to} onChange={e => end(e.target.value)} /></label>
         <label>维护原因<Input value={description} onChange={e => explain(e.target.value)} maxLength={160} /></label>
         <Alert type="info" title="暂停所选服务器的资源告警及恢复判定。采集、服务探测和运维任务照常运行。" />
-        {!!overlap?.length && <Alert type="warning" title={overlap.length + ' 个运维方案的下次执行时间落在维护窗口内。'} />}
-        {!!scheduled?.length && <details><summary>关联的定时运维方案 · {scheduled.length}</summary>
-          <div className={s.muted}>仅核对当前记录的下次执行时间，窗口内后续的重复执行需另行核对。</div>
-          {scheduled.map(({ definition: v, nextAt }) => <div className={s.row} key={v.id}>
-            <div className={s.grow}>{v.name} · {v.cron} · {v.zone}
-              <div className={nextAt >= startsAt && nextAt < endsAt ? s.problem : s.muted}>下次执行 {time(nextAt)}</div>
-            </div>
-          </div>)}
-        </details>}
-        {plans.error && <span className={s.problem}>无法核对关联运维计划。</span>}
+        {impact.data && <MaintenanceEvidence impact={impact.data} rows={d.rows} />}
+        {validWindow && <Button size="small" disabled={!impact.data && !impact.error} onClick={impact.reload}>重新核对维护影响</Button>}
         <div><strong>同时静默关联服务通知 · 已选 {selected.length}</strong>
           <div className={s.muted}>仅限当前 SSH 接入关联的指定探测地址。服务、接入或授权变化后不再沿用。</div>
-          {impact.error ? <span className={s.problem}>{impact.error} 本次仅维护服务器资源。</span> :
-            !impact.data ? '正在核对关联服务…' : !available.length ? '未找到可见的 SSH 探测地址。' :
+          {impact.error ? <span className={s.problem}>{impact.error} 无法核对服务和运维任务。确认后仅维护服务器资源。</span> :
+            !validWindow ? null : !impact.data ? '正在核对维护影响…' : !available.length ? '未找到可见的 SSH 探测地址。' :
               available.map(v => {
                 const key = JSON.stringify(v.target)
                 return <div className={s.row} key={key}>
@@ -140,7 +175,9 @@ function TargetDialog({ client, dialog: d, close, refresh }: Pick<Props,'client'
                 </div>
               })}
         </div>
-        {invalid && <span className={s.problem}>请填写原因，结束时间需晚于当前时间及开始时间。</span>}
+        {validWindow && (impact.data || impact.error) && services.length !== selected.length &&
+          <Button onClick={() => pick([])}>已选地址发生变化，清空并重新选择</Button>}
+        {(!validWindow || !description.trim()) && <span className={s.problem}>请填写原因，结束时间需晚于当前时间及开始时间。</span>}
       </>}
       {schedule && <>
         <div className={s.actions}>
