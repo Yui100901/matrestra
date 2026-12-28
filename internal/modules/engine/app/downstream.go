@@ -86,6 +86,9 @@ func (s *Service) guardRule(ctx context.Context, tx *sql.Tx, x execution, plan a
 	if _, err := s.settings(ctx, tx, x.ActorRecord, plan.Draft, x.Entry); err != nil {
 		return err
 	}
+	if x.Source == retrySource || x.State.RetryOf != nil {
+		return s.guardRetry(ctx, tx, x)
+	}
 	if x.State.Invocation != "" {
 		return s.guardPinned(ctx, tx, x.ActorRecord, binding(x))
 	}

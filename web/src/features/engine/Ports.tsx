@@ -1,4 +1,5 @@
 import { useContext } from 'react'
+import { ProductChoice } from './ArtifactBuildPicker'
 import { useQuery } from '../../patterns/useQuery'
 import { PageLink } from '../../patterns/Navigation'
 import { pin, ProjectScope, targetLabel } from './ProjectScope'
@@ -39,6 +40,7 @@ function Value({ port: p, label, value, set }: { port: GraphPort; label: string;
 export function Ports({ label, ports, set, entry }: {
   label: string; ports: GraphPort[]; set: (values: GraphPort[]) => void; entry?: Context
 }) {
+  const project = useContext(ProjectScope)
   const SettingBinding = features.find(v => v.id === 'engine')?.SettingBinding
   return <Series label={label} items={ports} limit={32} template={port} change={set}>
     {(p, change, i) => <>
@@ -47,11 +49,13 @@ export function Ports({ label, ports, set, entry }: {
       {!safePort(p) && <span className={c.issue}>MATRESTRA_ 前缀为系统保留，敏感参数须使用凭据引用。</span>}
       <label className={s.field}>显示名<Input aria-label={label + i + '显示名'} maxLength={100} value={p.label} onChange={e => change({ ...p, label: e.target.value })} /></label>
       <label className={s.field}>类型<Select aria-label={label + i + '类型'} options={named(kinds)} value={p.kind}
-        disabled={!!p.setting} onChange={kind => change({ ...p, kind, limit: kind === 'multi' ? 1 : undefined, options: undefined, default: undefined })} /></label>
+        disabled={!!p.setting} onChange={kind => change({ ...p, kind, product: undefined, limit: kind === 'multi' ? 1 : undefined, options: undefined, default: undefined })} /></label>
       {(p.kind === 'select' || p.kind === 'multi') && <label className={s.field}>备选项（按回车添加）<Select aria-label={label + i + '备选项'} mode="tags" maxCount={32} value={p.options ?? []} onChange={options => change({ ...p, options })} /></label>}
       {p.kind === 'multi' && <label className={s.field}>最多可选<InputNumber aria-label={label + i + '多选上限'} min={1} max={p.options?.length || 1}
         precision={0} value={p.limit} onChange={limit => change({ ...p, limit: limit ?? 1 })} /></label>}
       <Checkbox checked={p.required} onChange={e => change({ ...p, required: e.target.checked })}>必填</Checkbox>
+      {entry && p.kind === 'artifact' && project?.canReadArtifacts && <ProductChoice client={entry.client}
+        projectId={project.id} value={p.product ?? undefined} label={label + i + '项目产物'} change={product => change({ ...p, product })} />}
       {entry && SettingBinding && ['text', 'number', 'boolean'].includes(p.kind) &&
         <SettingBinding context={entry} port={p} change={change} />}
       {entry && !SettingBinding && p.setting && <span>配置引用不可用，无法发布此参数。</span>}

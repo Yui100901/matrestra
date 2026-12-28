@@ -10,20 +10,21 @@ type ArtifactBinding struct {
 	Parameter string `json:"parameter"`
 }
 type RuleSpec struct {
-	Artifact        *ArtifactBinding `json:"artifact,omitempty"`
-	GraphID         string           `json:"graphId"`
-	Version         int64            `json:"version"`
-	Entry           string           `json:"entry"`
-	Source          string           `json:"source"`
-	Inputs          []GraphValue     `json:"inputs"`
-	Project         ProjectUse       `json:"project"`
-	Issuer          string           `json:"issuer"`
-	Event           string           `json:"event"`
-	MaxAgeSeconds   int              `json:"maxAgeSeconds"`
-	Cron            string           `json:"cron"`
-	Zone            string           `json:"zone"`
-	CooldownSeconds int              `json:"cooldownSeconds"`
-	Upstream        GraphRef         `json:"upstream"`
+	Artifacts       []ArtifactBinding `json:"artifacts,omitempty"`
+	Artifact        *ArtifactBinding  `json:"artifact,omitempty"`
+	GraphID         string            `json:"graphId"`
+	Version         int64             `json:"version"`
+	Entry           string            `json:"entry"`
+	Source          string            `json:"source"`
+	Inputs          []GraphValue      `json:"inputs"`
+	Project         ProjectUse        `json:"project"`
+	Issuer          string            `json:"issuer"`
+	Event           string            `json:"event"`
+	MaxAgeSeconds   int               `json:"maxAgeSeconds"`
+	Cron            string            `json:"cron"`
+	Zone            string            `json:"zone"`
+	CooldownSeconds int               `json:"cooldownSeconds"`
+	Upstream        GraphRef          `json:"upstream"`
 }
 type GraphRule struct {
 	RuleRef

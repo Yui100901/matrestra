@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Select } from 'antd'
 import type { Client } from '../../api/client'
 import type { GraphPort } from '../../api/generated'
+import { sameProduct } from '../engine/artifactBuilds'
 import { productLabel } from '../../api/productPorts'
 import { useQuery } from '../../patterns/useQuery'
 import { useAction } from '../../patterns/useAction'
@@ -51,7 +52,8 @@ export function ProjectChainsInputs({ client, projectId, port, value, change, bu
   const options = repo ? (selection && !found ? [selection, ...locks] : locks).map(v => ({
     value: v.id, label: v.pins.map(p => p.alias + ' · ' + p.ref + '@' + p.commit.slice(0, 8)).join('，') + ' · ' + new Date(v.createdAt).toLocaleString() + ' · ' + v.id,
   })) : (selected && !local ? [selected, ...items] : items).filter(v =>
-    (!directory || v.product.kind === 'directory') && (!executable || v.executable && v.product.kind === 'file')).map(v => ({
+    (v.product.kind === 'directory' || v.product.kind === 'file') &&
+    (!port.product || sameProduct(port.product, v.product)) && (!directory || v.product.kind === 'directory') && (!executable || v.executable && v.product.kind === 'file')).map(v => ({
     value: v.id, label: [productLabel(v.product), v.platform, 'v' + v.version, new Date(v.createdAt).toLocaleString(),
       ...(v.pins ?? []).map(p => p.ref + '@' + p.commit.slice(0, 8)), v.id].join(' · '),
   }))
@@ -72,6 +74,8 @@ export function ProjectChainsInputs({ client, projectId, port, value, change, bu
       <span className={s.note}>还没有可用的提交。请拉取最新提交，或按分支、标签或提交号锁定版本。</span>}
     {selection?.pins.map(v => <span key={v.alias} className={s.code}>{v.alias} · {v.ref} · {v.commit}</span>)}
     {pinned.data && !selection && <Alert type="warning" title="该锁定版本已失效或不属于当前操作人，请重新选择。" />}
+    {port.product && <span>限定项目产物 · {productLabel(port.product)}</span>}
+    {selected && port.product && !sameProduct(port.product, selected.product) && <Alert type="warning" title="产物与入口要求不匹配，请重新选择。" />}
     {selected && <ArtifactSummary artifact={selected} />}
     {selected && directory && selected.product.kind !== 'directory' &&
       <Alert type="warning" title="请改选目录产物。" />}

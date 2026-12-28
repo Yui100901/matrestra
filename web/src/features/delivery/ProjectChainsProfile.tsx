@@ -48,7 +48,7 @@ function ProfileEditor({ client, project, services, initial, bind, close, defaul
   const discard = useDraft(dirty)
   const products = draft.products ?? []
   const issues = productIssues(products)
-  const available = definitions.data?.items.filter(v => v.product.kind !== 'image').map(({ product, description }) => ({
+  const available = definitions.data?.items.filter(v => v.product.kind === 'directory' || v.product.kind === 'file').map(({ product, description }) => ({
     value: product.name, label: [productLabel(product), description].filter(Boolean).join(' · '),
     disabled: products.some(v => v.name === product.name),
   }))
@@ -116,7 +116,7 @@ function ProfileEditor({ client, project, services, initial, bind, close, defaul
       <div className={s.field}>从项目产物添加
         <Select aria-label="选择项目登记产物" placeholder="选择已登记的名称和路径，或在下方手动填写" showSearch={{ optionFilterProp: 'label' }}
           options={available ?? []} value={null} loading={!definitions.data && !definitions.error} onChange={(name: string) => {
-            const item = definitions.data?.items.find(v => v.product.kind !== 'image' && v.product.name === name)
+            const item = definitions.data?.items.find(v => v.product.name === name && (v.product.kind === 'directory' || v.product.kind === 'file'))
             if (item) edit({ ...draft, products: [...products, { ...item.product }] })
           }} />
         <div className={s.actions}>

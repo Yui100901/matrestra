@@ -1,3 +1,5 @@
+import { portName } from '../../api/productPorts'
+import { encodeMappings, mappings } from './artifactBuilds'
 import CopyableID from '../../patterns/CopyableID'
 import { useContext, useEffect, useState } from 'react'
 import { ProjectScope } from './ProjectScope'
@@ -19,7 +21,7 @@ const emptyProject = (): ProjectUse => ({
 })
 const blank = (): RuleSpec => ({
   graphId: '', version: 0, entry: '', source: '', inputs: [], project: emptyProject(), issuer: '', event: '',
-  artifact: undefined, maxAgeSeconds: 0, cron: '', zone: '', cooldownSeconds: 0, upstream: { id: '', version: 0 },
+  artifact: undefined, artifacts: undefined, maxAgeSeconds: 0, cron: '', zone: '', cooldownSeconds: 0, upstream: { id: '', version: 0 },
 })
 const reasons: Record<string, string> = {
   allowed: '试算通过，未产生运行', invalid: '入口、参数或规则配置无效', denied: '授权未通过', stale: '版本已变更', unavailable: '提供模块不可用',
@@ -66,9 +68,12 @@ export default function Rules({ client, base, entries, data, reload, editing, ma
     v?.source === 'UPSTREAM' && !!parents?.some(g => g.id === v.upstream.id && g.latest === v.upstream.version))
   const publishedOutputs = upstream.data?.plan.draft.nodes.filter(n => n.type === 'engine.end').flatMap(n =>
     (n.outputs ?? []).filter(p => p.kind === 'artifact').map(p => ({ end: n.id, output: p.name,
+      product: portName(n.inputs?.find(i => i.name === p.name)?.port) ?? portName(p.name),
       label: (n.label || n.id) + ' → ' + (p.label || p.name), value: n.id + '.' + p.name }))) ?? []
   const chosen = entries.find(n => n.id === v?.entry)
   const artifacts = (chosen?.parameters ?? []).filter(p => p.kind === 'artifact' && (!p.overrides?.length || p.overrides.includes('UPSTREAM')))
+  const mapped = v ? mappings(v) : []
+  const unbound = artifacts.filter(p => !mapped.some(m => m.parameter === p.name) && !v?.inputs.some(i => i.name === p.name) && p.default == null)
   const canInvoke = base.actions.includes('engine.invoke') && base.actions.includes('engine.run')
   const [invoke, open] = useState('')
   const manage = base.actions.includes('engine.rules')
@@ -84,7 +89,8 @@ export default function Rules({ client, base, entries, data, reload, editing, ma
   }
   function patch(value: Partial<RuleSpec>) {
     if (!draft) return
-    result(undefined); clear(); edit({ ...draft, spec: { ...draft.spec, ...value } })
+    const resetOutputs = value.upstream && (value.upstream.id !== draft.spec.upstream.id || value.upstream.version !== draft.spec.upstream.version)
+    result(undefined); clear(); edit({ ...draft, spec: { ...draft.spec, ...value, ...(resetOutputs ? encodeMappings([]) : {}) } })
   }
   function defaults({ entry, source }: { entry: string; source: string }) {
     const next = { ...blank(), graphId: base.id, version: base.latest, entry, source }
@@ -174,28 +180,46 @@ export default function Rules({ client, base, entries, data, reload, editing, ma
           const value = v.project[key]
           return <div key={key}>{typeof value === 'number' ? formNumber(label, value, change) : formText(label, value, change)}</div>
         })}</div>}
-        {v.source === 'UPSTREAM' && !!artifacts.length && <div className={s.fields}>
-          <div className={s.field}>接收上游产物<Select aria-label="接收上游产物" value={v.artifact?.parameter ?? ''}
-            options={[{ value: '', label: '不传递' }, ...artifacts.map(p => ({ value: p.name, label: p.label || p.name }))]}
-            onChange={parameter => patch({ artifact: parameter ? { end: publishedOutputs[0]?.end ?? 'end', output: publishedOutputs[0]?.output ?? 'artifact', parameter } : undefined,
-              inputs: v.inputs.filter(i => i.name !== parameter) })} /></div>
-          {v.artifact && <>
-            {project && <div className={s.field}>选择上游产物
-              <Select aria-label="选择上游产物" options={publishedOutputs} value={publishedOutputs.find(o =>
-                o.end === v.artifact?.end && o.output === v.artifact.output)?.value} placeholder="选择结束节点的命名产物"
-                onChange={value => {
-                  const item = publishedOutputs.find(o => o.value === value)
-                  if (item) patch({ artifact: { ...v.artifact!, end: item.end, output: item.output } })
-                }} />
-              {upstream.error && <span role="alert">{upstream.error}</span>}
-              {upstream.data && !publishedOutputs.length && <span>上游尚未声明产物输出。请在上游结束节点绑定构建产物后重新发布。</span>}
-            </div>}
-            {formText('上游结束节点', v.artifact.end, end => patch({ artifact: { ...v.artifact!, end } }))}
-            {formText('上游产物输出名', v.artifact.output, output => patch({ artifact: { ...v.artifact!, output } }))}
-          </>}
+        {v.source === 'UPSTREAM' && !!artifacts.length && <div className={s.stack}>
+          <strong>按结束节点输出传递产物</strong>
+          <span>固定输入保持不变。任一输出缺失或与项目产物不匹配，整次触发停止。</span>
+          {mapped.map((binding, index) => {
+            const suffix = index ? ' ' + (index + 1) : ''
+            const update = (fields: Partial<typeof binding>) => patch(encodeMappings(
+              mapped.map((m, i) => i === index ? { ...m, ...fields } : m)))
+            return <div key={binding.parameter} className={s.fields}>
+              <div className={s.field}>接收上游产物<Select aria-label={'接收上游产物' + suffix} value={binding.parameter}
+                options={[{ value: '', label: '不传递' }, ...artifacts.filter(p => p.name === binding.parameter || unbound.includes(p))
+                  .map(p => ({ value: p.name, label: p.label || p.name }))]}
+                onChange={parameter => parameter ? update({ parameter }) : patch(encodeMappings(mapped.filter(m => m !== binding)))} /></div>
+              {project && <div className={s.field}>选择上游产物
+                <Select aria-label={'选择上游产物' + suffix} options={publishedOutputs} value={publishedOutputs.find(o =>
+                  o.end === binding.end && o.output === binding.output)?.value} placeholder="选择结束节点的命名产物"
+                  onChange={value => {
+                    const item = publishedOutputs.find(o => o.value === value)
+                    if (item) update({ end: item.end, output: item.output })
+                  }} />
+              </div>}
+              {formText('上游结束节点' + suffix, binding.end, end => update({ end }))}
+              {formText('上游产物输出名' + suffix, binding.output, output => update({ output }))}
+            </div>
+          })}
+          {!!unbound.length && <div className={s.field}>{mapped.length ? '再传一个产物' : '接收上游产物'}
+            <Select aria-label={mapped.length ? '再传一个产物' : '接收上游产物'} value="" options={[
+              { value: '', label: '不传递' }, ...unbound.map(p => ({ value: p.name, label: p.label || p.name }))]}
+              onChange={parameter => {
+                if (!parameter) return
+                const product = artifacts.find(p => p.name === parameter)?.product?.name
+                const option = product ? publishedOutputs.find(o => o.product === product) :
+                  publishedOutputs.find(o => !mapped.some(m => m.end === o.end && m.output === o.output))
+                patch(encodeMappings([...mapped, { parameter, end: option?.end ?? (project ? '' : 'end'), output: option?.output ?? (project ? '' : 'artifact') }]))
+              }} />
+          </div>}
+          {upstream.error && <span role="alert">{upstream.error}</span>}
+          {upstream.data && !publishedOutputs.length && <span>上游尚未声明产物输出。请在上游结束节点绑定构建产物后重新发布。</span>}
         </div>}
         {chosen && <PinnedInputs client={client} nodes={[chosen]} />}
-        <Parameters ports={(chosen?.parameters ?? []).filter(p => p.name !== v.artifact?.parameter)} source={v.source} inputs={v.inputs}
+        <Parameters ports={(chosen?.parameters ?? []).filter(p => !mapped.some(m => m.parameter === p.name))} source={v.source} inputs={v.inputs}
           renderResource={(p, value, change) => project?.renderResource(p, value, change, busy)} set={inputs => patch({ inputs })} />
         <span className={s.muted}>规则中填写的是固定输入。试算校验完整输入，不创建运行。保存后的规则处于停用状态，需单独启用。</span>
       </>}
@@ -215,6 +239,7 @@ export default function Rules({ client, base, entries, data, reload, editing, ma
       <div className={s.grow}>
         <strong>{r.spec.entry} · {channels[r.spec.source]} · v{r.spec.version}</strong>
         <Tag color={r.enabled && r.spec.version === base.latest ? 'green' : 'default'}>{r.spec.version !== base.latest ? '版本过期' : r.enabled ? '启用中' : '已停用'}</Tag>
+        {mappings(r.spec).map(b => <div key={b.parameter}>上游产物 {b.end}.{b.output} → {b.parameter}</div>)}
         <div>规则 <CopyableID value={r.id} label="复制规则编号" /> · 修订 {r.revision}</div>
         <div>最近触发 {time(r.lastAt)}{r.nextAt ? ' · 下次 ' + time(r.nextAt) : ''}</div>
       </div>
@@ -253,7 +278,7 @@ export default function Rules({ client, base, entries, data, reload, editing, ma
       {plan.action === 'enable' && <div>启用人 <CopyableID value={pending.impact.member} label="复制启用人编号" /></div>}
       {pending.impact.verification && <div>自动投递可能调用其他执行图或触发外部操作，请核对授权范围。</div>}
       <strong>{effective.entry} · {channels[effective.source]} · v{effective.version}</strong>
-      {effective.artifact && <div className={s.note}>上游产物 {effective.artifact.end}.{effective.artifact.output} → {effective.artifact.parameter}</div>}
+      {mappings(effective).map(b => <div key={b.parameter} className={s.note}>上游产物 {b.end}.{b.output} → {b.parameter}</div>)}
       <div className={s.note}>{effective.cron} {effective.zone} {effective.issuer} {effective.event} {effective.upstream.id && effective.upstream.id + ' v' + effective.upstream.version} · 冷却 {effective.cooldownSeconds} 秒
         {effective.project.reference && <div>资源引用　{effective.project.reference} · {effective.project.field}</div>}
         {effective.inputs?.map(v => <div key={v.name}>{v.name} = {JSON.stringify(v.value)}</div>)}

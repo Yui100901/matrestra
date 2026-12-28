@@ -11,6 +11,7 @@
     "project_delivery"
   ],
   "tables": [
+    "delivery_version_reports", "delivery_version_evidence",
     "delivery_service_favorites",
     "delivery_git_networks",
     "delivery_external_jobs", "delivery_external_cycles", "delivery_external_receipts",

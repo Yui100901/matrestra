@@ -120,13 +120,11 @@ func (s *Service) deliver(ctx context.Context, tx *sql.Tx, d delivery) (api.Rule
 			d.source == "FLOW_CALL" && (previous.Status != "running" || previous.ActorRecord != a) {
 			return finish("parent", "")
 		}
-		if v.Artifact != nil {
-			item, ok := previous.State.Artifact(*v.Artifact)
-			if !ok {
-				return finish("missing_output", "")
-			}
-			d.Inputs = append(d.Inputs, item)
+		items, ok := previous.State.MappedArtifacts(v)
+		if !ok {
+			return finish("missing_output", "")
 		}
+		d.Inputs = append(d.Inputs, items...)
 		parent, cause = previous.ID, previous.Cause
 		for depth := 0; ; depth++ {
 			if depth >= 12 || previous.GraphID == v.GraphID {
@@ -143,6 +141,9 @@ func (s *Service) deliver(ctx context.Context, tx *sql.Tx, d delivery) (api.Rule
 	}
 	input := append(slices.Clone(v.Inputs), d.Inputs...)
 	normalized, err := s.entryValues(ctx, tx, a, p, v.Entry, d.source, input)
+	if err == nil {
+		err = s.checkProducts(ctx, tx, a, p, v.GraphID, v.Entry, normalized, parent, domain.ArtifactBindings(v))
+	}
 	if err != nil {
 		if errors.Is(err, access.ErrInvalid) {
 			return finish("input", "")
