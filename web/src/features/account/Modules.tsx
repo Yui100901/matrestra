@@ -78,8 +78,20 @@ export default function Modules({ client, account, accessCheck, refreshAccess, i
       const control = Array.from(row?.querySelectorAll<HTMLElement>('[data-action]') ?? [])
         .find(el => el.dataset.action === focus.current)
       const el = control ?? row
-      el?.focus({ preventScroll: true })
-      row?.scrollIntoView({ block: 'center' })
+      if (!row || !el) return
+      // The list and its page header can settle in different frames when
+      // navigating from a project. Keep the requested action in view, but
+      // never steal focus or scroll back if the operator already moved on.
+      const action = control ?? row.querySelector<HTMLElement>('[data-action="recheck"]') ?? row
+      action.scrollIntoView({ block: 'center', behavior: 'instant' })
+      el.focus({ preventScroll: true })
+      const frame = requestAnimationFrame(() => {
+        if (!action.isConnected || document.activeElement !== el) return
+        const bounds = action.getBoundingClientRect()
+        if (bounds.top < 0 || bounds.bottom > window.innerHeight)
+          action.scrollIntoView({ block: 'center', behavior: 'instant' })
+      })
+      return () => cancelAnimationFrame(frame)
     }
     if (selected && jump.current === selected && target.current) {
       jump.current = ''
