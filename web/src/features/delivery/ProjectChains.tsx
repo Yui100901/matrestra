@@ -17,6 +17,8 @@ import { chainList, initialFilter } from './ProjectChainList'
 import type { Context } from '../account/Workspace'
 import { channels, delay, named, title } from '../engine/model'
 import { hostLabel, hostPin, imageFromArtifact, withImage } from '../engine/dockerSteps'
+import { actions as dockerActions, dockerEntry, dockerPreset, settings, type DockerAction } from '../engine/dockerPresets'
+import DockerPresetDialog, { DockerPresetFields, useComposeReader } from '../engine/DockerPresetFields'
 import { batches, candidates, firstRelease, preferredProduct, runtimeChoices } from './ProjectChainsBatches'
 import ProjectChainsTargets from './ProjectChainsTargets'
 import { has } from '../inventory/labels'
@@ -42,6 +44,8 @@ const presets = {
   BUILD_ONLY: { title: '构建', desc: '仓库、历史目录或空目录 → Shell 构建 → 输出产物', icon: <CodeOutlined /> },
   BUILD_IMAGE: { title: '构建镜像', desc: 'Shell 构建 → 可执行产物 → 测试服务器镜像', icon: <CodeOutlined /> },
   HISTORY_IMAGE: { title: '已有产物构建镜像', desc: '可执行产物 → 测试服务器镜像', icon: <HistoryOutlined /> },
+  DEPLOY_IMAGE: { title: '部署镜像', desc: '已有镜像、私库或产物 → 隔离测试容器', icon: <DeploymentUnitOutlined /> },
+  COMPOSE: { title: 'Docker Compose', desc: '从清单生成可编辑的隔离测试部署步骤', icon: <DeploymentUnitOutlined /> },
   BUILD_DISTRIBUTE: { title: '构建并部署', desc: '构建 → 传递产物 → 同机或跨机部署', icon: <DeploymentUnitOutlined /> },
   HISTORY_DEPLOY: { title: '部署已有产物', desc: '选择历史产物 → 部署到指定服务', icon: <HistoryOutlined /> },
 }
@@ -79,10 +83,15 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
   const [runtimeDeploy, chooseTarget] = useState(false)
   const [product, output] = useState<string>()
   const [host, chooseHost] = useState<string>()
+  const [after, follow] = useState<DockerAction>()
+  const [options, configure] = useState(() => settings())
   const [requestId] = useState(newRequestId)
   const { run, error, busy } = useAction()
   const current = presets[recipe]
   const image = recipe === 'BUILD_IMAGE' || recipe === 'HISTORY_IMAGE'
+  const standalone = recipe === 'DEPLOY_IMAGE' || recipe === 'COMPOSE'
+  const operation: DockerAction | undefined = standalone ? recipe === 'COMPOSE' ? 'compose' : 'deploy' : image ? after : undefined
+  const reader = useComposeReader(operation === 'compose')
   const docker = scope.docker.find(h => host == null ? h.targetId === params.get('docker') : hostPin(h) === host)
   const first = recipe === 'FIRST_RELEASE'
   const build = first || recipe === 'BUILD_ONLY' || recipe === 'BUILD_DISTRIBUTE' || recipe === 'BUILD_IMAGE'
@@ -95,8 +104,9 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
   const selected = preferredProduct(products, recommended, product)
   const label = name ?? [(deploy && destination?.name) || project.name, current.title].join(' · ').slice(0, 100)
   const images = steps.some(s => s.type === 'containers.build' && s.version === 1)
+  const launch = steps.some(s => s.type === 'containers.deploy' && s.version === 1)
   const available = { ...supported(steps), SIMPLE: true, FIRST_RELEASE: supported(steps).BUILD_DISTRIBUTE,
-    BUILD_IMAGE: supported(steps).BUILD_ONLY && images, HISTORY_IMAGE: images }
+    BUILD_IMAGE: supported(steps).BUILD_ONLY && images, HISTORY_IMAGE: images, DEPLOY_IMAGE: launch, COMPOSE: launch }
   const selection: Selection = {
     recipe: recipe === 'HISTORY_DEPLOY' ? recipe : deploy ? 'BUILD_DISTRIBUTE' : 'BUILD_ONLY',
     profile: profileItem ? pin(profileItem) : '', repository: repo, workspace,
@@ -104,9 +114,13 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
   }
   const other = destination && deploy ? candidates(destination, targets) : []
   const ordered = destination && deploy && !runtimeDeploy ? [destination, ...extra.flatMap(id => other.filter(v => v.id === id))] : []
-  const base: GraphDraft = recipe === 'SIMPLE' ? delay() : recipe === 'HISTORY_IMAGE' ? imageFromArtifact(project.id, docker) :
+  const base: GraphDraft = standalone ? dockerEntry() : recipe === 'SIMPLE' ? delay() : recipe === 'HISTORY_IMAGE' ? imageFromArtifact(project.id, docker) :
     first ? firstRelease(selection, ordered, size) : batches(fragment(selection), ordered, size)
-  const draft = runtimeChoices(recipe === 'BUILD_IMAGE' ? withImage(base, project.id, selected, docker) : base,
+  const template = recipe === 'BUILD_IMAGE' ? withImage(base, project.id, selected, docker) : base
+  const form = operation && { ...options, action: operation, source: image ? 'previous' as const : options.source }
+  const expanded = form && dockerPreset({ draft: template, index: template.edges.length - 1, catalog: steps,
+    host: docker, project: project.id, form, expose: true, reader })
+  const draft = runtimeChoices(expanded?.draft ?? template,
     runtimeBuild && build, runtimeDeploy && deploy)
   for (const n of draft.nodes) {
     if (n.type === 'engine.start') {
@@ -119,13 +133,13 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
     }
     if (n.type === 'engine.wait') n.inputs = [{ name: 'seconds', value: '1' }]
   }
-  const dirty = workspace || !!directory || runtimeBuild || runtimeDeploy || name != null || recipe !== initialRecipe || product != null || hasRepository !== repo ||
+  const dirty = !!after || workspace || !!directory || runtimeBuild || runtimeDeploy || name != null || recipe !== initialRecipe || product != null || hasRepository !== repo ||
     profileItem !== initialProfile || destination !== initialTarget || !!lock || !!history || !!sources.length || !!host || !!extra.length
   const discard = useDraft(dirty)
   const needsBuild = build && !profileItem && !runtimeBuild
   const needsTarget = deploy && !destination && !runtimeDeploy
   const needsProduct = build && (deploy || image) && !selected
-  const allowed = !!label.trim() && available[recipe] && draft.nodes.length <= 256 && !busy
+  const allowed = !!label.trim() && available[recipe] && (!expanded || !!expanded.draft) && draft.nodes.length <= 256 && !busy
   function save(preflight: boolean) {
     if (!allowed) return
     void run(async () => {
@@ -149,16 +163,25 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
           onChange={v => { buildWith(v || ''); output(undefined) }} /></div>}
         {build && <div className={s.field}>构建产物<Select aria-label="执行链构建产物" value={selected || undefined} disabled={!products.length || busy}
           placeholder={image ? '选择可执行文件' : deploy ? '部署时必选' : '可选'} options={products} allowClear onChange={v => output(v || '')} /></div>}
-        {image && <div className={s.field}>Docker 服务器
+        {(image || standalone) && <div className={s.field}>Docker 服务器
           <Select aria-label="镜像构建服务器" allowClear showSearch={{ optionFilterProp: 'label' }} value={docker ? hostPin(docker) : undefined}
-            loading={scope.dockerLoading} disabled={busy} placeholder="选择测试服务器" onChange={v => chooseHost(v || '')}
+            loading={scope.dockerLoading} disabled={busy} placeholder="选择测试服务器" onChange={v => {
+              chooseHost(v || '')
+              configure({ ...options, digest: '', group: undefined, source: 'local' })
+            }}
             options={scope.docker.map(h => ({ value: hostPin(h), label: hostLabel(h) }))} />
+        </div>}
+        {image && <div className={s.field}>构建镜像后
+          <Select aria-label="构建镜像后" allowClear disabled={busy} value={after} placeholder="仅输出镜像摘要"
+            options={named(dockerActions)} onChange={follow} />
         </div>}
         {deploy && <div className={s.field}>部署服务<Select aria-label="执行链部署服务" value={destination?.id}
           allowClear placeholder="可在画布中补充" disabled={busy} showSearch={{ optionFilterProp: 'label' }}
           options={targets.map(v => ({ value: v.id, label: targetLabel(v, scope) }))}
           onChange={v => { sendTo(v || ''); output(undefined); add([]); resize(undefined) }} /></div>}
       </div>
+      {form && expanded && <DockerPresetFields client={client} project={scope} busy={busy} form={form} host={docker}
+        result={expanded} built={image} update={next => configure({ ...next, source: image ? options.source : next.source })} />}
       {!!recommended.length && <div className={s.note}>
         <strong>服务关联产物 · {recommended.join('、')}</strong>
         {build && profileItem && <div>{match ? selected === match ? '已匹配构建输出，可另选。' : '已调整选择，请核对本次输出。' :
@@ -208,7 +231,7 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
           {build && profileItem && (destination.machine.target === profileItem.machine.target ? '同机部署' : '跨机部署')}{' '}
           {scope.machineName(destination.machine)} → {destination.path}
         </div>}
-        {image && <div>请选择与目标平台匹配的可执行文件。构建镜像后，可继续插入推送、导出或部署测试容器步骤。
+        {image && <div>请选择与目标平台匹配的可执行文件。{!after && '构建镜像后，可继续插入推送、导出或部署测试容器步骤。'}
           {!docker && '发布前请绑定支持镜像操作的测试服务器。'}</div>}
       </div>
       {(needsBuild || needsTarget || needsProduct) && <div className={s.actions}>
@@ -281,6 +304,9 @@ export default function ProjectChains(props: Props) {
     current: id, refreshGraphs: list.reload, catalog: catalog.data ?? [],
     docker: docker.data?.canImage ? docker.data.targets.filter(h => h.stage === 'test' && !h.disabledImages && h.projectId === project.id) : [],
     dockerLoading: hasDocker && !docker.data && !docker.error,
+    renderDockerPreset: hasDocker && catalog.data?.some(s => s.type === 'containers.deploy' && s.version === 1)
+      ? (draft, selected, busy, edit, close) => <DockerPresetDialog client={client} project={scope} draft={draft}
+        selected={selected} busy={busy} edit={edit} close={close} catalog={scope.catalog} /> : undefined,
     renderHook: (rule, entry, patch) => <ProjectChainsHooks client={client} projectId={project.id} rule={rule} entry={entry} patch={patch} />,
     targets: targets.data?.targets ?? [], canReadArtifacts,
     canBuild: !!builds.data?.canBuild, canDeploy: !!targets.data?.canDeploy, canExecute: !!targets.data?.canExecute,
