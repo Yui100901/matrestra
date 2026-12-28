@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode, type Ref } from 'react'
 import { Alert, Button, InputNumber, Select } from 'antd'
 import type { Client } from '../../api/client'
 import type { GraphDraft, GraphSummary, GraphTemplateField, GraphTemplatePlan, GraphTemplatePoint,
@@ -10,7 +10,7 @@ import { useAction } from '../../patterns/useAction'
 import { useQuery } from '../../patterns/useQuery'
 import Canvas from './Canvas'
 import { pin, targetLabel, type ChainScope } from './ProjectScope'
-import { selectBinding, templatePlan, templateReady, type Choices } from './templatePlan'
+import { bindingValue, selectBinding, templatePlan, templateReady, type Choices } from './templatePlan'
 import s from '../../patterns/Fields.module.css'
 
 type Props = {
@@ -32,6 +32,7 @@ const roles: Record<string, string> = { profile: '构建配置与服务器', rep
   variables: '变量集合', settings: '变量范围', seconds: '等待秒数' }
 
 type FieldProps = {
+  firstMissing?: Ref<HTMLDivElement>
   project: ChainScope
   field: GraphTemplateField
   values: Choices
@@ -39,7 +40,7 @@ type FieldProps = {
   disabled: boolean
   change: (next?: string) => void
 }
-function Binding({ field: f, project, values, fields, disabled, change }: FieldProps) {
+function Binding({ field: f, project, values, fields, disabled, change, firstMissing }: FieldProps) {
   const role = roles[f.kind] ?? '未知输入'
   const value = values[f.key]
   const group = fields.filter(v => v.step === f.step && v.kind === f.kind)
@@ -47,14 +48,19 @@ function Binding({ field: f, project, values, fields, disabled, change }: FieldP
   let options: { label: string; value: string }[] = []
   let input: ReactNode
   let help = ''
+  let problem = ''
   switch (f.kind) {
     case 'profile':
       options = project.canBuild ? project.profiles.map(p => ({ value: pin(p),
         label: p.name + ' · 修订 ' + p.revision + ' · ' + project.machineName(p.machine) })) : []
+      if (!options.length) problem = project.canBuild ? '目标项目暂无可选配置，请先登记构建配置和服务器。'
+        : '请核对目标项目的构建权限，恢复后刷新并清空选择。'
       break
     case 'target':
       options = project.targets.filter(t => t.stage === 'production' ? project.canExecute : project.canDeploy)
         .map(t => ({ value: pin(t), label: targetLabel(t, project) + ' · 修订 ' + t.revision }))
+      if (!options.length) problem = !project.canReadArtifacts ? '请核对目标项目的产物读取权限。'
+        : '没有可选的服务实例，请核对目标项目的服务配置和对应环境的部署权限。'
       break
     case 'product': {
       const profile = project.profiles.find(p => pin(p) === values[f.parent ?? ''])
@@ -62,6 +68,10 @@ function Binding({ field: f, project, values, fields, disabled, change }: FieldP
         '请先选择步骤 ' + fields.find(v => v.key === f.parent)?.step + ' 的构建配置。'
       options = (profile?.products ?? []).filter(p => p.kind === f.productKind)
         .map(p => ({ value: productPort(p.name), label: productLabel(p) }))
+      if (profile && !options.length) {
+        problem = '所选配置没有可用的' + (f.productKind === 'directory' ? '目录' : '文件') + '产物，请改选构建配置。'
+        help = ''
+      }
       break
     }
     case 'repository': case 'artifact': case 'workspace': {
@@ -69,7 +79,7 @@ function Binding({ field: f, project, values, fields, disabled, change }: FieldP
       input = project.renderResource({ kind, required: true, name: f.kind, label: title }, value, change, disabled,
         false, undefined, f.kind === 'workspace' || f.productKind === 'directory') ||
         <span className={s.problem}>没有可用的目标项目资源，请先核对权限。</span>
-      if (f.productKind === 'file') help = '请选择文件原件。'
+      if (f.productKind === 'file' && project.canReadArtifacts) help = '请选择文件原件。'
       break
     }
     case 'variables': case 'settings':
@@ -79,13 +89,17 @@ function Binding({ field: f, project, values, fields, disabled, change }: FieldP
     case 'seconds':
       input = <InputNumber aria-label={title} min={1} max={86400} precision={0} disabled={disabled}
         value={value ? Number(value) : null} onChange={v => change(v ? String(v) : undefined)} placeholder="1 至 86400" />
+      break
+    default:
+      problem = '当前版本不支持此绑定类型，请改选其他入口。'
   }
-  return <div className={s.field}>
+  return <div className={s.field} ref={firstMissing} tabIndex={-1} role="group" aria-label={title}>
     {title}
     {input ?? <Select aria-label={title} showSearch={{ optionFilterProp: 'label' }} allowClear value={value}
-      onChange={change} disabled={disabled || project.loading} options={options} placeholder={'选择' + role}
+      onChange={change} disabled={disabled || project.loading || !options.length} options={options} placeholder={'选择' + role}
       notFoundContent="暂无可选项，请核对目标项目资源和权限" />}
     {help && <span className={s.muted}>{help}</span>}
+    {!project.loading && problem && <span className={s.problem}>{problem}</span>}
   </div>
 }
 
@@ -110,11 +124,13 @@ export default function CrossProjectTemplate({ client, project, catalog, name, d
     latest: selected?.latest ?? 0, ...(selected?.preset && { preset: true }) }, target }
   const entries = useQuery(client, 'graphTemplateEntries', query, !!selected && !unavailable)
   const current = entries.data?.find(v => v.index === entry)
+  const firstMissing = useRef<HTMLDivElement>(null)
+  const missing = current?.fields.filter(field => !bindingValue(field, values)) ?? []
   const plan = templatePlan(query, current, values)
   const result = preview && JSON.stringify(plan) === JSON.stringify(preview.plan) ? preview.result : undefined
   const ready = !!result && templateReady(draft, result)
   const pending = busy || action.busy
-  const disabled = !plan || unavailable || pending || !!result && (!ready || !!action.error)
+  const disabled = !plan || unavailable || pending || project.loading || !!result && (!ready || !!action.error)
   const error = action.error || entries.error || projects.error || all.error || presets.error
 
   function reset(index?: number) {
@@ -185,10 +201,22 @@ export default function CrossProjectTemplate({ client, project, catalog, name, d
                 (v.issues.length ? ' · 需调整' : '') }))} disabled={pending} notFoundContent="来源草稿没有入口" />
           </div>}
           {current && <>
-            <strong>重新绑定到 {project.name}</strong>
+            <div className={s.actions}>
+              <strong className={s.grow}>重新绑定到 {project.name}</strong>
+              {!current.issues.length && !!current.fields.length && <>
+                <span role="status">{missing.length ? '待绑定 ' + missing.length + ' 项' : '已完成全部绑定'}</span>
+                {!!missing.length && <Button size="small" disabled={pending || project.loading} onClick={() => {
+                  const field = firstMissing.current
+                  if (!field) return
+                  field.scrollIntoView({ block: 'center' })
+                  const input = field.querySelector<HTMLElement>('input:not([disabled]):not([type=hidden])') ?? field
+                  input.focus({ preventScroll: true })
+                }}>定位待绑定项</Button>}
+              </>}
+            </div>
             {current.issues.map(v => <Alert key={v} title={v} type="warning" showIcon />)}
             {current.fields.map(f => <Binding key={f.key} field={f} project={project} values={values}
-              fields={current.fields} disabled={pending}
+              fields={current.fields} disabled={pending} firstMissing={f === missing[0] ? firstMissing : undefined}
               change={v => { set(selectBinding(current, values, f.key, v)); display(undefined); action.clear() }} />)}
           </>}
         </> : result?.fragment && <>

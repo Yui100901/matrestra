@@ -5,7 +5,7 @@ import { flowTemplate, initialFlow } from '../src/features/delivery/flowTemplate
 import { deliveryInput, fromEntry, projectPlan, resolvedDelivery, resourceSelections } from '../src/features/engine/projectPlan.ts'
 import { append, addition, delay } from '../src/features/engine/model.ts'
 import { asTemplate, duplicateNode, extract, presetSelection } from '../src/features/engine/fragments.ts'
-import { selectBinding, templatePlan, templateReady } from '../src/features/engine/templatePlan.ts'
+import { bindingValue, selectBinding, templatePlan, templateReady } from '../src/features/engine/templatePlan.ts'
 import { compatibleVariables, pinVariables, runVariables } from '../src/features/engine/variables.ts'
 import { defaultDockerfile, dockerInputs, imageFromArtifact, imagePlan, validBuildPaths, withImage } from '../src/features/engine/dockerSteps.ts'
 import { batches, candidates, firstRelease, preferredProduct, runtimeChoices } from '../src/features/delivery/ProjectChainsBatches.ts'
@@ -211,6 +211,11 @@ test('cross-project bindings isolate the selected entry and invalidate product c
   assert.deepEqual(plan.bindings, [{ key: 'p1', value: values.p1 }, { key: 'p2', value: values.p2 }, { key: 'p3', value: '3' }])
   assert.equal(plan.entry, 2)
   const stale = selectBinding(entry, values, 'p1', 'target@4')
+  assert.deepEqual(entry.fields.filter(f => !bindingValue(f, stale)).map(f => f.key), ['p2'])
+  assert.equal(bindingValue(entry.fields[1], { p2: 'product_app_id' }), undefined)
+  assert.equal(bindingValue(entry.fields[2], { p3: '86400' }), '86400')
+  assert.equal(bindingValue(entry.fields[2], { p3: '86401' }), undefined)
+  assert.equal(templatePlan(query, { ...entry, fields: [{ key: 'p1', kind: 'unrecognized' }] }, values), undefined)
   assert.equal(stale.p2, undefined)
   assert.equal(values.p2, 'product_app_id')
   assert.equal(templatePlan(query, entry, stale), undefined)
