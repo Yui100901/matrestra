@@ -16,7 +16,7 @@ export async function withConnectedServer(browser, tag, test, modules = [], opti
       await enable(admin, url, 'catalog', 'nodes', 'vault', 'ssh', ...modules)
       const user = await member(admin, page, url, 'hostuser', '机房维护')
       const reader = await member(admin, guest, url, 'auditor', '只读核对')
-      await assign(admin, url, user.id, '机房服务器', ['nodes.types', 'nodes.read', 'nodes.create', 'nodes.manage', 'vault.use', 'vault.manage',
+      const serverAccess = await assign(admin, url, user.id, '机房服务器', ['nodes.types', 'nodes.read', 'nodes.create', 'nodes.manage', 'vault.use', 'vault.manage',
         'ssh.read', 'ssh.manage', 'ssh.observe', 'ssh.trust', 'ssh.probe'])
       await assign(admin, url, reader.id, '复核主机', ['nodes.read', 'ssh.read'])
       await assign(admin, url, reader.id, '查看审计', ['platform.audit'])
@@ -47,7 +47,7 @@ export async function withConnectedServer(browser, tag, test, modules = [], opti
       assert.equal((await call('ssh/probe', target)).status, 'connected')
       const detail = () => call('ssh/detail', { id: node.id })
       const link = url + '/console/nodes?node=' + node.id
-      await test({ admin, page, guest, host, user, reader, url, call, change, target, config, detail, link, runtime })
+      await test({ admin, page, guest, host, user, reader, url, call, change, target, config, detail, link, runtime, serverAccess })
     } finally {
       await Promise.all([admin.close(), page.close(), guest.close()])
     }

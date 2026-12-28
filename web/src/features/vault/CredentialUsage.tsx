@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Alert, Button, Input, Pagination } from 'antd'
-import type { Client } from '../../api/client'
+import { Failure, type Client } from '../../api/client'
 import type { Credential, VaultConsumer, VaultConsumerResult, VaultUsage } from '../../api/generated'
 import { useQuery } from '../../patterns/useQuery'
 import { PageLink } from '../../patterns/Navigation'
@@ -49,8 +49,8 @@ function LocationLink({ row }: { row: VaultConsumer }) {
   }
 }
 
-export default function CredentialUsage({ client, item, compact = false }: {
-  client: Client; item: Credential; compact?: boolean
+export default function CredentialUsage({ client, item, compact = false, reloadCredential }: {
+  client: Client; item: Credential; compact?: boolean; reloadCredential?: () => void
 }) {
   const credential = { id: item.id, revision: item.revision }
   const query = useQuery(client, 'vaultUsage', credential)
@@ -79,10 +79,12 @@ export default function CredentialUsage({ client, item, compact = false }: {
       if (!client.signal.aborted) setChecks(all => ({
         source: data, results: { ...(all?.source === data ? all.results : {}), [key]: result },
       }))
-    } catch {
+    } catch (err) {
       if (!client.signal.aborted) {
         reload()
-        fail('验证未完成。请重新核对当前凭据、位置和授权。')
+        fail(err instanceof Failure && err.status === 403
+          ? '当前位置或授权已变化。请核对凭据使用权限和目标授权，恢复后刷新位置。'
+          : '验证未完成。请重新核对当前凭据、位置和授权。')
       }
     } finally { busy('') }
   }
@@ -90,7 +92,14 @@ export default function CredentialUsage({ client, item, compact = false }: {
     ssh: 'SSH 接入', ops: '本人的群控方案和最近 100 次任务', delivery: '项目仓库和本人最近 100 次锁定',
     containers: '镜像仓库配置', protection: '数据保护', machines: '部署目标和构建配置', hooks: 'Webhook 签名',
   } as Record<string, string>)[source]).filter(Boolean).join('、')
-  const prompt = query.error ? <Alert type="warning" title="未能加载使用位置，请刷新后重试。" />
+  // A second usage read with the old revision cannot recover from a rotation.
+  // In a confirmation dialog leave the original decision untouched.
+  const recover = query.conflict || query.denied
+  const warning = query.conflict ? '凭据修订已变化，请重新加载凭据和使用位置。'
+    : query.denied ? '当前无权查看使用位置，请核对凭据管理权限，恢复后重新加载凭据。'
+    : '未能加载使用位置，请刷新后重试。'
+  const prompt = query.error ? <Alert type="warning" title={warning}
+    description={compact && recover ? '请先取消本次操作，再刷新凭据详情。' : undefined} />
     : !data ? <LoadState state="loading" /> : null
   if (compact) {
     const active = data?.current.filter(row => row.version === item.version) ?? []
@@ -102,8 +111,10 @@ export default function CredentialUsage({ client, item, compact = false }: {
       <div>仅供核对，未覆盖的使用方仍可能受影响。</div>
     </div>
   }
-  return <Panel title="使用位置" extra={<Button disabled={!!pending} onClick={reload}>刷新位置</Button>}>
-    {problem && <Alert type="warning" title={problem} />}
+  return <Panel title="使用位置" extra={recover
+    ? <Button disabled={!!pending || !reloadCredential} onClick={reloadCredential}>重新加载凭据</Button>
+    : <Button disabled={!!pending} onClick={reload}>刷新位置</Button>}>
+    {problem && !recover && <Alert type="warning" title={problem} />}
     {prompt}
     {data && <div className={s.stack}>
       <div className={s.actions}>

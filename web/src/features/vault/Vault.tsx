@@ -275,6 +275,7 @@ export default function Vault({ client, account, interrupted = false }: Context)
         </div>
       </Panel> : <Alert type="warning" title="已暂停的凭据不能分配引用。" /> :
       info.data ? <CredentialDetail client={client} detail={info.data} owner={owner} blocked={blocked}
+        reloadCredential={() => { fail(''); report(''); refresh(n => n + 1) }}
         rotateFile={() => start(command('rotate', info.data!.credential))}
         act={(action, referenceId = '') => void preview({ ...command(action, info.data!.credential), referenceId })} /> :
       !info.error && <LoadState state="loading" />}

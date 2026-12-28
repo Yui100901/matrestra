@@ -12,7 +12,7 @@ export function useQuery<K extends keyof Requests>(client: Client, name: K, inpu
   // client and query. A denial or other failure replaces it immediately.
   const [poll, tick] = useState(0)
   const [result, set] = useState<{
-    client: Client; name: K; key: string; scope: string; version: number; data?: Responses[K]; error?: string; denied?: boolean
+    client: Client; name: K; key: string; scope: string; version: number; data?: Responses[K]; error?: string; status?: number
   }>()
   useEffect(() => {
     if (!enabled) { set(undefined); return }
@@ -20,14 +20,14 @@ export function useQuery<K extends keyof Requests>(client: Client, name: K, inpu
     const view = { client, name, key, scope, version }
     void client.call(name, key === undefined ? undefined as Requests[K] : JSON.parse(key)).then(
       data => { if (live && !client.signal.aborted) set({ ...view, data }) },
-      err => { if (live && !client.signal.aborted) set({ ...view, error: reason(err), denied: err instanceof Failure && err.status === 403 }) },
+      err => { if (live && !client.signal.aborted) set({ ...view, error: reason(err), status: err instanceof Failure ? err.status : undefined }) },
     )
     return () => { live = false }
   }, [client, name, key, scope, version, enabled, poll])
   const visible = enabled && result?.client === client && result.name === name &&
     result.key === key && result.scope === scope && result.version === version
   return { data: visible ? result.data : undefined, error: visible ? result.error : undefined,
-    denied: visible && !!result.denied,
+    denied: visible && result.status === 403, conflict: visible && result.status === 409,
     refresh: () => tick(n => n + 1),
     reload: () => change(n => n + 1) }
 }
