@@ -81,17 +81,9 @@ func (s *Service) PlanRuns(ctx context.Context, in api.OpsPlanQuery) (api.OpsPla
 		if !domain.ID.MatchString(in.Plan.ID) || in.Plan.Revision < 1 || in.Before < 0 || (in.Before == 0) != (in.ID == "") || in.ID != "" && !domain.ID.MatchString(in.ID) {
 			return access.ErrInvalid
 		}
-		allow, err := s.ScopeFilter(ctx, tx, "ops.read")
+		d, allow, err := s.planAccess(ctx, tx, a, in.Plan.ID)
 		if err != nil {
 			return err
-		}
-		f, err := read[snapshot](tx.QueryRowContext(ctx, "SELECT snapshot FROM ops_plans WHERE space_id=? AND id=? AND member=?", a.Space, in.Plan.ID, a.Member))
-		if err != nil {
-			return err
-		}
-		d := f.Change.Definition
-		if d.ID != in.Plan.ID || !visible(allow, d) {
-			return access.ErrDenied
 		}
 		if d.Revision != in.Plan.Revision {
 			return access.ErrConflict

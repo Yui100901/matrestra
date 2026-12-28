@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Checkbox, Input, Select } from 'antd'
 import type { OpsDetail } from '../../api/generated'
 import CopyValue from '../../patterns/CopyValue'
+import { iniError, lineChanges } from './fileChanges'
 import s from '../../patterns/Fields.module.css'
 
 const limit = 16384
@@ -64,19 +65,10 @@ function validJSON(value: string) {
 }
 
 function Difference({ source, other }: { source: string; other: string }) {
-  const a = source.split('\n'), b = other.split('\n')
-  const lines: string[] = []
-  let total = 0
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    if (a[i] === b[i]) continue
-    total++
-    if (total > 60) continue
-    if (b[i] !== undefined) lines.push('− ' + (i + 1) + ' │ ' + b[i])
-    if (a[i] !== undefined) lines.push('+ ' + (i + 1) + ' │ ' + a[i])
-  }
+  const { lines, removed, added, grouped } = lineChanges(other, source)
   return <details>
-    <summary>逐行对照 · {total} 行显示差异{total > 60 ? '（仅显示前 60 行）' : ''}</summary>
-    <div className={s.muted}>减号为目标原文，加号为参考内容。回执可能已经脱敏。</div>
+    <summary>逐行对照 · 新增 {added} 行 · 移除 {removed} 行{added + removed > 60 ? '（最多显示 60 行）' : ''}</summary>
+    <div className={s.muted}>减号为目标原文行号，加号为参考文件行号。回执可能已经脱敏。{grouped && '差异范围较大，中间段按整段替换展示。'}</div>
     <pre className={s.wrap}>{lines.join('\n') || '显示内容相同，原文件摘要不同。'}</pre>
   </details>
 }
@@ -90,7 +82,7 @@ export function FileComparison({ data, prepare }: {
   const [selected, pick] = useState<string[]>([])
   const [local, toggle] = useState(false)
   const [content, change] = useState('')
-  const [validate, check] = useState(false)
+  const [validate, check] = useState('')
   const [verified, verify] = useState<{ value: string; digest: string }>()
   const name = (id: string) => data.targets.find(t => t.node === id)?.name ?? id
   const remote = files.find(v => v.node === choice) ?? files[0]
@@ -106,18 +98,20 @@ export function FileComparison({ data, prepare }: {
   const path = data.definition.path
   const targets = files.filter(v => v.after !== source.after && selected.includes(v.node))
   const canUse = !!digest && source.after === digest && !!value
-  const valid = !validate || validJSON(value)
+  const problem = validate === 'INI' ? iniError(value) : validate === 'JSON' && !validJSON(value) ? '请先修正参考文件的 JSON 语法。' : ''
   return <section className={s.note} aria-label="配置文件对比">
     <div className={s.stack}>
       <strong>配置文件对比 · {path}</strong>
       <div className={s.actions}>
         <Checkbox checked={local} onChange={e => { toggle(e.target.checked); pick([]) }}>使用本地参考文件</Checkbox>
-        <Checkbox checked={validate} onChange={e => check(e.target.checked)}>检查 JSON 语法</Checkbox>
+        {['JSON', 'INI'].map(format => <Checkbox key={format} checked={validate === format}
+          onChange={e => check(e.target.checked ? format : '')}>检查 {format} 语法</Checkbox>)}
       </div>
       {local ? <LocalFile content={content} update={v => { change(v); pick([]) }} /> :
       <div className={s.field}>参考服务器<Select aria-label="参考服务器" value={source.node} onChange={v => { choose(v); pick([]) }}
         options={files.map(v => ({ value: v.node, label: name(v.node) + ' · ' + v.node.slice(0, 6) }))} /></div>}
-      {validate && <span className={valid ? s.muted : s.problem}>{valid ? 'JSON 语法通过' : '请先修正参考文件的 JSON 语法。'}</span>}
+      {validate && <span className={problem ? s.problem : s.muted}>{problem || validate + ' 语法通过'}</span>}
+      {validate === 'INI' && <span className={s.muted}>基础格式检查支持键值、节名和以 # 或分号开头的注释，每节内键名唯一。</span>}
       <div className={s.code}>参考摘要 {source.after}</div>
       <div>已读取 {files.length} 台 · 与参考文件不同 {files.filter(v => v.after !== source.after).length} 台 · 未读取 {data.results.length - files.length} 台</div>
       {!canUse && <div className={s.muted}>空文件或无法验证原文完整性，仅供对照，不能作为下发内容。</div>}
@@ -132,7 +126,7 @@ export function FileComparison({ data, prepare }: {
         {v.after !== source.after && <Difference source={source.output} other={v.output} />}
       </div>)}
       {prepare && <div className={s.actions}>
-        <Button disabled={!valid || !canUse || !targets.length} onClick={() => prepare(targets.map(v => v.node), source.output,
+        <Button disabled={!!problem || !canUse || !targets.length} onClick={() => prepare(targets.map(v => v.node), source.output,
           { path, source: local ? '本地参考文件' : name(source.node), hashes: new Map(targets.map(v => [v.node, v.after])) })}>向所选服务器分发（{targets.length}）</Button>
         <span className={s.muted}>先生成写入草稿，重新预检目标文件后再确认。</span>
       </div>}

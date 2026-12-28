@@ -1,3 +1,18 @@
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(390px, 100%), 1fr));
+  gap: var(--gap);
+  align-items: start;
+  min-width: 0;
+}
+.grid > div {
+  align-items: start;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+}
 .terminal {
   min-width: 0;
   border-radius: 8px;

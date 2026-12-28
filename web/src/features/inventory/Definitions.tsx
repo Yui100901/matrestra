@@ -7,7 +7,7 @@ import { parkedForm } from '../../patterns/parked'
 import { typeChanges, typeDraft } from './typeDraft'
 import { LoadState, PageHeader, Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
-import { kinds, summary, typeTitle } from './labels'
+import { kinds, summary, typeNames } from './labels'
 import { Contract } from './Schema'
 import TypeEditor, { blankType, mayDefine, useTypeEditor } from './TypeEditor'
 import s from '../../patterns/Fields.module.css'
@@ -38,6 +38,7 @@ export default function Definitions({ client, account }: Context) {
       return { resume: () => { edit(saved); view(undefined); clear() } }
     },
   })
+  const typeTitle = typeNames(list.data)
   const latest = list.data?.find(t => t.id === detail?.id)
   return <div className={s.stack}>
     <PageHeader title="节点类型" description="发布后保留每个版本。已有节点继续使用登记时的版本。"
@@ -60,7 +61,7 @@ export default function Definitions({ client, account }: Context) {
       {detail && latest && <Panel title={typeTitle(detail) + ' · 版本 ' + detail.version}>
         <div className={s.stack}>
           <div>类型编号 <CopyableID value={detail.id} label="复制类型标识" /></div>
-          {detail.builtin && <span>系统内置，只读。需要其他能力时可创建自己的服务器类型。</span>}
+          {detail.builtin && <span>系统内置类型，只读。</span>}
           <Contract value={detail.schema} />
           <div className={s.actions}>查看版本
             <InputNumber aria-label="查看版本号" min={1} max={latest.version} value={detail.version} precision={0} disabled={busy}

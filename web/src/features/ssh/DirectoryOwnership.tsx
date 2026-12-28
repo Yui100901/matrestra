@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { Button, Tag } from 'antd'
 import type { Client } from '../../api/client'
-import type { SSHMetrics, SSHDisk } from '../../api/generated'
+import type { SSHMetrics, SSHDisk, SSHHistoryPoint, SSHMountReport } from '../../api/generated'
+import { useAction } from '../../patterns/useAction'
 import { endpoints } from '../../api/routes'
 import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
@@ -12,24 +13,59 @@ import s from '../../patterns/Fields.module.css'
 export type Sources = { ops?: boolean; delivery?: boolean; docker?: boolean }
 type Props = { client: Client; data: SSHMetrics; sources: Sources }
 
-export function CapacityChange({ data, disk }: { data: SSHMetrics; disk: SSHDisk }) {
+function growthWindow(points: SSHHistoryPoint[], interval: number) {
+  const last = points.at(-1)
+  if (!last?.disk) return
+  let since = last.at, used = last.disk.usedBytes, free = last.disk.availableBytes
+  let increases = 0
+  for (let i = points.length - 2; i >= 0; i--) {
+    const prior = points[i]!, later = points[i + 1]!
+    if (!later.continuous || !prior.disk || !later.disk || last.at - prior.at > 6 * 3600000 ||
+        later.at - prior.at > interval * 3000) break
+    if (prior.disk.usedBytes > later.disk.usedBytes || prior.disk.availableBytes < later.disk.availableBytes) break
+    if (since - prior.at < 600000) continue
+    if (used > prior.disk.usedBytes && free < prior.disk.availableBytes) increases++
+    since = prior.at
+    used = prior.disk.usedBytes
+    free = prior.disk.availableBytes
+  }
+  const elapsed = last.at - since, depleted = free - last.disk.availableBytes
+  if (increases < 3 || elapsed < 1800000 || depleted <= 0) return
+  const remaining = last.disk.availableBytes * elapsed / depleted
+  if (remaining > 365 * 86400000) return
+  return { since, rate: depleted * 3600000 / elapsed, exhausted: last.at + remaining }
+}
+
+export function CapacityChange({ data, disk, points }: { data: SSHMetrics; disk: SSHDisk; points?: SSHHistoryPoint[] }) {
   const at = data.collection?.sampledAt
   if (!at) return null
-  const earlier = data.inspections.history.find(v => v.sample && v.collection.sampledAt && at - v.collection.sampledAt >= 3600000 &&
-    v.sample.disks.some(d => d.mount === disk.mount && d.totalBytes === disk.totalBytes))
+  const stale = !['ready', 'partial'].includes(data.collection?.status ?? '') ||
+    !!data.collection?.expiresAt && Date.now() >= data.collection.expiresAt
+  const latest = points?.at(-1)
+  const growth = !stale && points && latest?.disk?.mount === disk.mount && latest.at === data.points.at(-1)?.at &&
+    latest.disk.totalBytes === disk.totalBytes && latest.disk.usedBytes === disk.usedBytes &&
+    latest.disk.availableBytes === disk.availableBytes ? growthWindow(points, data.settings.intervalSeconds) : undefined
+  if (growth) return <div className={growth.exhausted - Date.now() <= 86400000 ? s.problem : s.muted}>
+    自 {new Date(growth.since).toLocaleString()} 起，每小时平均消耗 {bytes(Math.round(growth.rate))} 可用容量。
+    若保持此增速，预计 {new Date(growth.exhausted).toLocaleString()} 耗尽。
+  </div>
+  const earlier = data.inspections.history.find(v => v.sample?.disks.some(d => d.mount === disk.mount) &&
+    v.collection.sampledAt && at - v.collection.sampledAt >= 3600000)
   const before = earlier?.sample?.disks.find(d => d.mount === disk.mount)
-  if (!before || !earlier?.collection.sampledAt) return null
-  const hours = (at - earlier.collection.sampledAt) / 3600000
-  const growth = disk.usedBytes - before.usedBytes
-  const remaining = growth > 0 ? Math.ceil(disk.availableBytes / growth * hours) : undefined
+  const delta = before && before.totalBytes === disk.totalBytes ? disk.usedBytes - before.usedBytes : undefined
+  if (delta == null && !points) return null
   return <div className={s.muted}>
-    与 {new Date(earlier.collection.sampledAt).toLocaleString()} 快照相比，已用容量{growth === 0 ? '无变化' :
-      (growth > 0 ? '增加 ' : '减少 ') + bytes(Math.abs(growth))}
-    {remaining != null && remaining <= 8760 && ' · 若保持该增速，约 ' + remaining + ' 小时后用尽可用容量'}
+    {delta != null && earlier?.collection.sampledAt && <div>
+      与 {new Date(earlier.collection.sampledAt).toLocaleString()} 同路径快照相比，已用容量{delta === 0 ? '无变化' :
+        (delta > 0 ? '增加 ' : '减少 ') + bytes(Math.abs(delta))}
+    </div>}
+    {points && (stale ? '样本已失效，暂停估算。' : '近 6 小时内未取得同一可写挂载点至少 30 分钟的持续增长数据，暂不预测。')}
   </div>
 }
 
 function Records({ client, data, sources }: Props) {
+  const { busy, run, error } = useAction()
+  const [report, set] = useState<SSHMountReport>()
   const id = data.settings.target.nodeId
   const ops = useQuery(client, 'opsSettings', { id }, !!sources.ops && !!endpoints.opsSettings)
   const plans = useRead(client, 'opsList', !!ops.data && !!endpoints.opsList)
@@ -47,7 +83,23 @@ function Records({ client, data, sources }: Props) {
   const archives = archive.data?.items.filter(v => v.kind === 'archive' && v.state === 'success') ?? []
   const errors = [ops.error, delivery.error, plans.error, archive.error].filter(Boolean)
   return <div className={s.stack}>
-    <div className={s.muted}>按已登记路径匹配最近采样中的最长挂载点。容量为整个挂载点的用量，目录本身的大小未知。</div>
+    <div className={s.muted}>按已登记路径匹配最近采样中的最长挂载点。下方的已用和可用容量对应整个挂载点。</div>
+    {data.inspections.canInspect && paths.length > 0 && <div className={s.stack}>
+      <div className={s.actions}><Button loading={busy} onClick={() => void run(async () => {
+        set(undefined)
+        set(await client.call('sshMountUsage', data.settings.target))
+      })}>实测目录占用</Button><span className={s.muted}>只统计可读的运维及部署根目录，不跨文件系统。大目录可能超时。</span></div>
+      {error && <span className={s.problem}>{error}</span>}
+      {report && <div className={s.note}>
+        <strong>实测于 {new Date(report.observedAt).toLocaleString()}</strong>
+        {report.directories.map(v => <div key={v.root} className={s.row}>
+          <div className={s.grow}><span className={s.code}>{v.root}</span>
+            <div>{v.complete ? '所在挂载点 ' + v.mount : '未能完整统计，请核对目录权限和路径。'}</div></div>
+          {v.complete && <strong>{bytes(v.bytes)}</strong>}
+        </div>)}
+        {report.directories.length > 1 && <small>目录可能嵌套或共享文件，请勿直接相加。</small>}
+      </div>}
+    </div>}
     {!!errors.length && <span className={s.problem}>部分来源未配置或不可读，仅显示已取得的记录。</span>}
     {paths.map(v => {
       const disk = disks.find(d => d.mount === '/' || v.path === d.mount || v.path.startsWith(d.mount + '/'))
@@ -82,6 +134,6 @@ export default function DirectoryOwnership(props: Props) {
   if (!v.ops && !v.delivery && !v.docker) return null
   return <div className={s.stack}>
     <div><Button onClick={() => change(!open)}>{open ? '收起目录归属' : '查看目录归属'}</Button></div>
-    {open && <Records {...props} />}
+    {open && <Records key={JSON.stringify(props.data.settings.target)} {...props} />}
   </div>
 }

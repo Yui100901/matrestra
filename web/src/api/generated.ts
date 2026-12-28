@@ -778,6 +778,43 @@ export interface AssistantStatus {
 export interface AssistantCheck {
   protocol: number;
 }
+export interface PortalFavorite {
+  projectId: string;
+  service: string;
+  revision: number;
+  favorite: boolean;
+}
+export interface PortalOption {
+  id: string;
+  name: string;
+}
+export interface ProjectServiceAddress {
+  name: string;
+  url: string;
+}
+export interface PortalService {
+  projectId: string;
+  service: string;
+  revision: number;
+  favorite: boolean;
+  projectName: string;
+  name: string;
+  tags: Array<string>;
+  addresses: Array<ProjectServiceAddress>;
+}
+export interface PortalPage {
+  projects: Array<PortalOption>;
+  tags: Array<string>;
+  items: Array<PortalService>;
+  total: number;
+}
+export interface PortalQuery {
+  search: string;
+  tag: string;
+  projectId: string;
+  favorites: boolean;
+  offset: number;
+}
 export interface DeliverySource {
   name: string;
   url: string;
@@ -1031,11 +1068,8 @@ export interface ServiceRepository {
   alias: string;
   path: string;
 }
-export interface ProjectServiceAddress {
-  name: string;
-  url: string;
-}
 export interface ProjectService {
+  tags?: Array<string>;
   repositories?: Array<ServiceRepository>;
   serviceType?: string;
   description?: string;
@@ -1059,6 +1093,7 @@ export interface ProjectUse {
   field: string;
 }
 export interface ProjectServiceChange {
+  tags?: Array<string>;
   repositories?: Array<ServiceRepository>;
   serviceType?: string;
   description?: string;
@@ -1654,16 +1689,6 @@ export interface RepoRef {
   revision: number;
   choices?: Array<RepoChoice>;
 }
-export interface OpsSavedTarget {
-  id: string;
-  revision: number;
-  name: string;
-  tags: Array<string>;
-  include: Array<string>;
-  exclude: Array<string>;
-  requestId?: string;
-  remove?: boolean;
-}
 export interface OpsDefinition {
   id: string;
   revision: number;
@@ -1686,6 +1711,36 @@ export interface OpsDefinition {
 export interface OpsRef {
   id: string;
   revision: number;
+}
+export interface OpsVersion {
+  id: string;
+  revision: number;
+  name: string;
+  kind: string;
+  targets: number;
+  scheduled: boolean;
+  createdAt: number;
+}
+export interface OpsVersionPage {
+  items: Array<OpsVersion>;
+  more: boolean;
+}
+export interface OpsOccurrences {
+  starts: Array<number>;
+}
+export interface OpsTiming {
+  cron: string;
+  zone: string;
+}
+export interface OpsSavedTarget {
+  id: string;
+  revision: number;
+  name: string;
+  tags: Array<string>;
+  include: Array<string>;
+  exclude: Array<string>;
+  requestId?: string;
+  remove?: boolean;
 }
 export interface OpsPlan {
   definition: OpsDefinition;
@@ -2246,17 +2301,114 @@ export interface ServiceApply {
   requestId?: string;
   token?: string;
 }
-export interface SSHCollection {
-  status: string;
-  attemptedAt: number;
-  sampledAt?: number;
-  expiresAt?: number;
+export interface SSHDirectoryUsage {
+  kind: string;
+  root: string;
+  mount: string;
+  bytes: number;
+  complete: boolean;
+}
+export interface SSHMountReport {
+  observedAt: number;
+  directories: Array<SSHDirectoryUsage>;
+}
+export interface SSHMaintenanceMatch {
+  serverId: string;
+  name: string;
+  address: string;
+  target: ServiceRef;
+  canManage: boolean;
+}
+export interface SSHMaintenanceImpact {
+  items: Array<SSHMaintenanceMatch>;
+}
+export interface SSHInspectionTarget {
+  services?: Array<ServiceRef>;
+  target: SSHRef;
+  revision: number;
+  attemptedAt?: number;
+  snapshotId?: string;
+}
+export interface SSHInspectionRequest {
+  fields?: Array<string>;
+  referenceId?: string;
+  intervalMinutes?: number;
+  action: string;
+  targets: Array<SSHInspectionTarget>;
+  startsAt?: number;
+  endsAt?: number;
+  reason?: string;
+  intervalHours?: number;
+}
+export interface ServerUsage {
+  cpu?: number | null;
+  memory?: number | null;
+  disk?: number | null;
 }
 export interface SSHDisk {
   mount: string;
   totalBytes: number;
   usedBytes: number;
   availableBytes: number;
+}
+export interface SSHHistoryPoint {
+  at: number;
+  status: string;
+  usage?: ServerUsage | null;
+  mount?: string;
+  continuous?: boolean;
+  rx?: number | null;
+  tx?: number | null;
+  disk?: SSHDisk | null;
+}
+export interface SSHHistory {
+  points: Array<SSHHistoryPoint>;
+  mounts: Array<string>;
+  interfaces: Array<string>;
+  interface?: string;
+  rxBytes?: string;
+  txBytes?: string;
+  swapTotal?: number | null;
+  swapFree?: number | null;
+  limitReached?: boolean;
+  partial?: boolean;
+}
+export interface SSHHistoryRequest {
+  target: SSHRef;
+  hours: number;
+  mount?: string;
+  interface?: string;
+}
+export interface SSHProcess {
+  pid: number;
+  name: string;
+  unit?: string;
+  cpu: number;
+  rss: number;
+}
+export interface SSHListener {
+  protocol: string;
+  address: string;
+  port: number;
+  pid?: number;
+  process?: string;
+  unit?: string;
+}
+export interface SSHIncident {
+  id: string;
+  createdAt: number;
+  status: string;
+  intervalMs: number;
+  cpu: Array<SSHProcess>;
+  memory: Array<SSHProcess>;
+  ports: Array<SSHListener>;
+  notes: Array<string>;
+}
+export interface SSHCollection {
+  status: string;
+  attemptedAt: number;
+  sampledAt?: number;
+  expiresAt?: number;
 }
 export interface SSHServerSample {
   system?: string;
@@ -2309,7 +2461,16 @@ export interface SSHDetail {
   binding: SSHBinding;
   history: Array<SSHVerification>;
 }
+export interface SSHMaintenance {
+  serviceCount?: number;
+  id: string;
+  startsAt: number;
+  endsAt: number;
+  reason: string;
+  endedAt?: number;
+}
 export interface SSHInspectionSnapshot {
+  baselineFields?: Array<string>;
   id: string;
   createdAt: number;
   scheduled: boolean;
@@ -2318,14 +2479,12 @@ export interface SSHInspectionSnapshot {
   baselineId?: string;
   baseline?: SSHServerSample | null;
 }
-export interface SSHMaintenance {
-  id: string;
-  startsAt: number;
-  endsAt: number;
-  reason: string;
-  endedAt?: number;
-}
 export interface SSHInspections {
+  scheduleId?: string;
+  canInspect?: boolean;
+  intervalMinutes?: number;
+  windows?: Array<SSHMaintenance>;
+  incidents?: Array<SSHIncident>;
   revision: number;
   intervalHours: number;
   nextAt?: number;
@@ -2346,11 +2505,6 @@ export interface SSHMetricsSettings {
   cpu: SSHMetricLimit;
   memory: SSHMetricLimit;
   disk: SSHMetricLimit;
-}
-export interface ServerUsage {
-  cpu?: number | null;
-  memory?: number | null;
-  disk?: number | null;
 }
 export interface SSHMetricPoint {
   at: number;
@@ -2384,20 +2538,6 @@ export interface SSHMetrics {
 export interface SSHInspectionResult {
   id: string;
   count: number;
-}
-export interface SSHInspectionTarget {
-  target: SSHRef;
-  revision: number;
-  attemptedAt?: number;
-  snapshotId?: string;
-}
-export interface SSHInspectionRequest {
-  action: string;
-  targets: Array<SSHInspectionTarget>;
-  startsAt?: number;
-  endsAt?: number;
-  reason?: string;
-  intervalHours?: number;
 }
 export interface SSHStatus {
   usage?: ServerUsage | null;
@@ -4379,6 +4519,7 @@ export interface VaultReference {
   version: number;
   kind: string;
   target: string;
+  credentialName?: string;
   credentialId: string;
   memberId: string;
   state: string;
@@ -5027,6 +5168,8 @@ export interface Requests {
   assistantOrderApply: AssistantOrderApply;
   assistantStatus: undefined;
   assistantCheck: AssistantCheck;
+  deliveryFavorite: PortalFavorite;
+  deliveryPortal: PortalQuery;
   deliverySettings: DeliverySettingsQuery;
   serviceVersionCheck: ServiceVersionTarget;
   deliverySettingsApply: DeliverySettingsChange;
@@ -5075,6 +5218,9 @@ export interface Requests {
   repoReview: RepoReview;
   repoApply: RepoApply;
   repoLock: RepoRef;
+  opsVersion: OpsRef;
+  opsVersions: OpsRef;
+  opsSchedulePreview: OpsTiming;
   opsList: undefined;
   opsTargetSave: OpsSavedTarget;
   opsHost: OpsHostQuery;
@@ -5116,6 +5262,10 @@ export interface Requests {
   serviceReview: ServiceReview;
   serviceApply: ServiceApply;
   serviceProbe: ServiceRef;
+  sshMountUsage: SSHRef;
+  sshMaintenanceImpact: SSHInspectionRequest;
+  sshHistory: SSHHistoryRequest;
+  sshIncident: SSHRef;
   sshDetail: NodeRef;
   sshMetrics: NodeRef;
   sshMetricsSettings: SSHMetricsSettings;
@@ -5406,6 +5556,8 @@ export interface Responses {
   assistantOrderApply: AssistantOrder;
   assistantStatus: AssistantStatus;
   assistantCheck: AssistantStatus;
+  deliveryFavorite: PortalFavorite;
+  deliveryPortal: PortalPage;
   deliverySettings: DeliverySettings;
   serviceVersionCheck: ServiceVersionResult;
   deliverySettingsApply: DeliverySettings;
@@ -5454,6 +5606,9 @@ export interface Responses {
   repoReview: Ticket;
   repoApply: RepoSet;
   repoLock: RepoLock;
+  opsVersion: OpsDefinition;
+  opsVersions: OpsVersionPage;
+  opsSchedulePreview: OpsOccurrences;
   opsList: OpsPage;
   opsTargetSave: OpsSavedTarget;
   opsHost: OpsHostPage;
@@ -5495,6 +5650,10 @@ export interface Responses {
   serviceReview: Ticket;
   serviceApply: ServicePolicy;
   serviceProbe: ServiceDetail;
+  sshMountUsage: SSHMountReport;
+  sshMaintenanceImpact: SSHMaintenanceImpact;
+  sshHistory: SSHHistory;
+  sshIncident: SSHIncident;
   sshDetail: SSHDetail;
   sshMetrics: SSHMetrics;
   sshMetricsSettings: SSHMetrics;
@@ -5785,6 +5944,8 @@ export const endpoints = {
   assistantOrderApply: { method: "POST", path: "/api/v1/ai/models/apply" }, // AssistantOrder
   assistantStatus: { method: "GET", path: "/api/v1/ai/status" }, // AssistantStatus
   assistantCheck: { method: "POST", path: "/api/v1/ai/check" }, // AssistantStatus
+  deliveryFavorite: { method: "POST", path: "/api/v1/delivery/services/favorite" }, // PortalFavorite
+  deliveryPortal: { method: "POST", path: "/api/v1/delivery/services/portal" }, // PortalPage
   deliverySettings: { method: "POST", path: "/api/v1/delivery/settings" }, // DeliverySettings
   serviceVersionCheck: { method: "POST", path: "/api/v1/delivery/services/version" }, // ServiceVersionResult
   deliverySettingsApply: { method: "POST", path: "/api/v1/delivery/settings/apply" }, // DeliverySettings
@@ -5833,6 +5994,9 @@ export const endpoints = {
   repoReview: { method: "POST", path: "/api/v1/delivery/repositories/review" }, // Ticket
   repoApply: { method: "POST", path: "/api/v1/delivery/repositories/apply" }, // RepoSet
   repoLock: { method: "POST", path: "/api/v1/delivery/repositories/lock" }, // RepoLock
+  opsVersion: { method: "POST", path: "/api/v1/ops/version" }, // OpsDefinition
+  opsVersions: { method: "POST", path: "/api/v1/ops/versions" }, // OpsVersionPage
+  opsSchedulePreview: { method: "POST", path: "/api/v1/ops/schedule-preview" }, // OpsOccurrences
   opsList: { method: "GET", path: "/api/v1/ops" }, // OpsPage
   opsTargetSave: { method: "POST", path: "/api/v1/ops/targets/save" }, // OpsSavedTarget
   opsHost: { method: "POST", path: "/api/v1/ops/host" }, // OpsHostPage
@@ -5874,6 +6038,10 @@ export const endpoints = {
   serviceReview: { method: "POST", path: "/api/v1/services/review" }, // Ticket
   serviceApply: { method: "POST", path: "/api/v1/services/apply" }, // ServicePolicy
   serviceProbe: { method: "POST", path: "/api/v1/services/probe" }, // ServiceDetail
+  sshMountUsage: { method: "POST", path: "/api/v1/ssh/metrics/directories" }, // SSHMountReport
+  sshMaintenanceImpact: { method: "POST", path: "/api/v1/ssh/inspection/impact" }, // SSHMaintenanceImpact
+  sshHistory: { method: "POST", path: "/api/v1/ssh/metrics/history" }, // SSHHistory
+  sshIncident: { method: "POST", path: "/api/v1/ssh/incident" }, // SSHIncident
   sshDetail: { method: "POST", path: "/api/v1/ssh/detail" }, // SSHDetail
   sshMetrics: { method: "POST", path: "/api/v1/ssh/metrics" }, // SSHMetrics
   sshMetricsSettings: { method: "POST", path: "/api/v1/ssh/metrics/settings" }, // SSHMetrics

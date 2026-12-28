@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
-import { Button, Input, InputNumber, Select, Switch } from 'antd'
+import { Input, InputNumber, Select, Switch } from 'antd'
 import type { Node, OpsCommand, OpsDefinition, OpsPage } from '../../api/generated'
 import s from '../../patterns/Fields.module.css'
 import { LocalFile } from './FileSource'
+import Timing, { type useTimingPreview } from './Timing'
 
 export const actions: Record<string, string> = { command: '固定命令', read: '读取文件', write: '写入文件', restart: '重启主机', offline: '下线主机' }
 export const point: Record<string, string> = { command: 'ops.command', read: 'ops.file_read', write: 'ops.file_write', restart: 'ops.lifecycle', offline: 'ops.lifecycle' }
@@ -10,8 +11,8 @@ export const fresh = (kind = 'command'): OpsDefinition => ({
   id: '', revision: 0, name: '', nodes: [], batches: [1], threshold: 1, kind,
   command: kind === 'command' ? 'uptime' : '', path: '', content: '', baseline: '', cron: '', zone: '', missed: '',
 })
-type Props = { catalog?: OpsCommand[], source?: ReactNode, value: OpsDefinition, change: (d: OpsDefinition) => void, nodes: Node[], page: OpsPage, allowed: string[], batch: string, size: (v: string) => void }
-export default function Definition({ catalog, source, value: d, change, nodes, page, allowed, batch, size }: Props) {
+type Props = { preview: ReturnType<typeof useTimingPreview>, catalog?: OpsCommand[], source?: ReactNode, value: OpsDefinition, change: (d: OpsDefinition) => void, nodes: Node[], page: OpsPage, allowed: string[], batch: string, size: (v: string) => void }
+export default function Definition({ preview, catalog, source, value: d, change, nodes, page, allowed, batch, size }: Props) {
   const command = catalog?.find(v => v.id === d.command)
   const names = catalog?.map(v => v.id) ?? page.commands
   const update = (v: Partial<OpsDefinition>) => change({ ...d, ...v })
@@ -49,17 +50,7 @@ export default function Definition({ catalog, source, value: d, change, nodes, p
     {allowed.includes('ops.schedule') && point[d.kind] !== 'ops.lifecycle' && <div className={s.actions}>
       启用定时计划<Switch aria-label="启用定时计划" checked={!!d.missed} onChange={on => update(on ? { cron: '0 9 * * *', zone: 'Asia/Shanghai', missed: 'skip' } : { cron: '', zone: '', missed: '' })} />
     </div>}
-    {d.missed && <div className={s.actions}>
-      <span>常用周期</span>
-      <Button size="small" onClick={() => update({ cron: '0 * * * *' })}>每小时整点</Button>
-      <Button size="small" onClick={() => update({ cron: '0 9 * * *' })}>每天 09:00</Button>
-      <Button size="small" onClick={() => update({ cron: '0 9 * * 1-5' })}>周一至周五 09:00</Button>
-    </div>}
-    {d.missed && <div className={s.fields}>
-      <label className={s.field}>五段 Cron<Input value={d.cron} onChange={e => update({ cron: e.target.value })} /></label>
-      <label className={s.field}>时区<Input value={d.zone} onChange={e => update({ zone: e.target.value })} /></label>
-      <div className={s.field}>漏跑策略<Select aria-label="漏跑策略" value={d.missed} options={[{ value: 'skip', label: '记录并跳过' }, { value: 'once', label: '合并补跑一次' }]} onChange={missed => update({ missed })} /></div>
-    </div>}
+    {d.missed && <Timing value={d} update={update} preview={preview} />}
     <div className={s.muted}>已选 {d.nodes.length} / 32 台。每批最多 8 台，并发最多 4 台。批末累计失败达到 {d.threshold} 台或结果未知时暂停。生产主机仅允许受控读取。</div>
   </div>
 }

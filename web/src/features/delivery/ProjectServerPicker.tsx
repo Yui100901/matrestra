@@ -11,9 +11,10 @@ import { LoadState } from '../../ui'
 import { has } from '../inventory/labels'
 import ProjectReview, { type Review } from '../projects/ProjectReview'
 import { states } from '../ssh/Progress'
+import type { ServerAssignment } from './useProjectMachine'
 import s from '../../patterns/Fields.module.css'
 
-type Props = { client: Client; project: Project; onBound: () => void }
+type Props = { client: Client; project: Project; onBound: (selection: ServerAssignment) => void }
 
 export default function ProjectServerPicker(props: Props) {
   const [opened, open] = useState(false)
@@ -21,7 +22,7 @@ export default function ProjectServerPicker(props: Props) {
     <Button onClick={() => open(true)}>选择服务器</Button>
     <PageLink to="servers" label="服务器管理" newTab />
     {opened && <Modal open destroyOnHidden width={720} title="选择项目使用的服务器" footer={null} onCancel={() => open(false)}>
-      <Picker key={props.project.id} {...props} onBound={() => { open(false); props.onBound() }} />
+      <Picker key={props.project.id} {...props} onBound={selection => { open(false); props.onBound(selection) }} />
     </Modal>}
   </>
 }
@@ -90,12 +91,15 @@ function Picker({ client, project, onBound }: Props) {
     if (!name.trim() || duplicate || !canManage) return
     void run(async () => {
       const value = name.trim()
-      await client.call('projectApply', { change: { action: 'environment', projectId: id, revision: current.revision, name: value }, token: '' })
+      const saved = await client.call('projectApply', { change: { action: 'environment', projectId: id, revision: current.revision, name: value }, token: '' })
       notify('已创建环境「' + value + '」。')
       edit('')
       create(false)
       const latest = await client.call('projectDetail', { id })
-      selectEnvironment(latest.environments.find(e => e.name === value)?.id ?? '')
+      const added = latest.project.revision === saved.revision && latest.environments.find(e =>
+        e.name === value && !environments.some(previous => previous.id === e.id))
+      selectEnvironment(added ? added.id : '')
+      if (!added) notify('项目已变化，请重新选择服务器所属环境。')
       detail.reload()
     })
   }
@@ -113,6 +117,7 @@ function Picker({ client, project, onBound }: Props) {
       <Button disabled={busy} onClick={refresh}>刷新服务器</Button>
     </div>
     {notice && <div role="status" className={s.muted}>{notice}</div>}
+    {!env && environment && !creating && <Alert type="warning" title="原环境已不可用，请重新选择。" />}
     {error && <Alert type="error" title={error} action={<Button onClick={refresh}>刷新后核对</Button>} />}
     <div className={s.fields}>
       <div className={s.field}>项目环境
@@ -153,6 +158,11 @@ function Picker({ client, project, onBound }: Props) {
         <span className={s.muted}>关联只对所选项目环境生效，不会更改服务器配置。</span>
       </div>}
     {review && <ProjectReview client={client} project={current} review={review}
-      close={() => confirm(undefined)} saved={() => { confirm(undefined); notify('服务器已关联。'); detail.reload(); onBound() }} />}
+      close={() => confirm(undefined)} saved={() => {
+        const { target, targetRevision, environment } = review.change
+        confirm(undefined)
+        if (target && targetRevision && environment) onBound({ target, targetRevision, environment })
+        else refresh()
+      }} />}
   </section>
 }

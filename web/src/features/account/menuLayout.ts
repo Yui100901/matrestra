@@ -85,3 +85,29 @@ export function workspaceMenu<T extends Item>(items: T[], active: string) {
   }
   return { links, personal }
 }
+
+type SearchItem = Item & { href: string; domain?: { label: string } }
+
+// Only compact spaces in one visible label. IDs and independent fields
+// retain their original token boundaries.
+function compact(name: string) {
+  return name.toLowerCase().replace(/([\p{Script=Han}\p{Nd}])\s+(?=[\p{Script=Han}\p{Nd}])/gu, '$1')
+}
+
+export function findMenu<T extends SearchItem>(links: T[], query: string) {
+  const words = query.toLowerCase().trim().split(/\s+/)
+  const needle = compact(query.trim())
+  const unique = new Set<string>()
+  return links.flatMap(link => {
+    const title = link.domain?.label ?? link.label
+    const names = [title, link.label, ...(link.keywords ?? [])].map(compact)
+    const hay = [link.id, ...names].join(' ').toLowerCase()
+    if (!words.every(word => hay.includes(word))) return []
+    const href = link.domain ? link.href.split('?')[0]! : link.href
+    return [{ link, title, href, rank: names[0] === needle ? 0 : names.includes(needle) ? 1 : 2 }]
+  }).sort((a, b) => a.rank - b.rank).filter(({ href }) => {
+    if (unique.has(href)) return false
+    unique.add(href)
+    return true
+  })
+}

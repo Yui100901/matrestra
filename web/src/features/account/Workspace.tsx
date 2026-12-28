@@ -149,7 +149,7 @@ export default function Workspace(props: Context & { checking: boolean }) {
     </div>}
     actions={<>
       {!passwordPrompt && <GlobalSearch key={account.space.id + '/' + account.member.id + '/' + account.revision + '/' + props.generation + '/' + entry.id}
-        client={client} links={destinations.map(p => ({ ...p, href: '/console/' + p.id }))} navigate={openSearchResult} />}
+        client={client} menu={menu.links} links={destinations.map(p => ({ ...p, href: '/console/' + p.id }))} navigate={openSearchResult} />}
       {!passwordPrompt && <Dropdown trigger={['click']} menu={{
         items: menu.personal.map(p => ({
           key: p.href, icon: <span aria-hidden="true">{p.icon}</span>, label: p.accountLabel ?? p.label,

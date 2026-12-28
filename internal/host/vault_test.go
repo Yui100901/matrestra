@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/modules/iam/domain"
 	"github.com/Yui100901/matrestra/internal/modules/vault"
 	vaultapp "github.com/Yui100901/matrestra/internal/modules/vault/app"
 	"github.com/Yui100901/matrestra/internal/platform/access"
@@ -93,6 +94,21 @@ func TestVaultDirectCreateAndBoundImpact(t *testing.T) {
 	refs, err := s.References(user)
 	if err != nil || len(refs) != 2 {
 		t.Fatal("assigned references", err)
+	}
+	if refs[0].CredentialName != "" || refs[1].CredentialName != "" {
+		t.Fatal("credential label exposed to use-only member")
+	}
+	view := h.bind(t, holder, h.create(t, "读取凭据名称", "vault.manage"), domain.Whole)
+	named, err := s.References(user)
+	if err != nil || len(named) != 2 || named[0].CredentialName != v.Name || named[1].CredentialName != v.Name {
+		t.Fatal("missing scoped labels", err)
+	}
+	if err := h.s.Withdraw(h.admin, withdraw(view)); err != nil {
+		t.Fatal(err)
+	}
+	again, err := s.References(user)
+	if err != nil || len(again) != 2 || again[0].CredentialName != "" {
+		t.Fatal("name survived revocation", err)
 	}
 	ack := func(c api.VaultChange) api.VaultApply {
 		t.Helper()

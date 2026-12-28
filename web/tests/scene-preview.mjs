@@ -17,18 +17,27 @@ export async function selectSceneOption(page, name, value) {
 async function hold(page, path, start, whilePending) {
   const unlock = Promise.withResolvers()
   const pattern = '**/api/v1/' + path
+  const done = Promise.withResolvers()
   await page.route(pattern, async route => {
-    const response = await route.fetch()
-    await unlock.promise
-    await route.fulfill({ response })
+    try {
+      const response = await route.fetch()
+      await unlock.promise
+      await route.fulfill({ response })
+      done.resolve(true)
+    } catch {
+      done.resolve(false)
+    }
   }, { times: 1 })
   try {
     const [request] = await Promise.all([page.waitForRequest(pattern), start()])
+    let released
     try {
       await whilePending()
     } finally {
       unlock.resolve()
+      released = await done.promise
     }
+    assert.ok(released, 'unable to release delayed ' + path)
     assert.equal((await request.response())?.status(), 200, path)
   } finally {
     unlock.resolve()
@@ -39,8 +48,19 @@ export async function requireSelection(page, hint) {
   const submit = button(page, '预览变更')
   await text(page, hint).waitFor()
   assert.ok(await submit.isDisabled())
-  await submit.click({ force: true })
-  await noOverflow(page)
+  const unexpected = []
+  const listen = req => {
+    if (/\/scenes\/(preview|review|apply)$/.test(new URL(req.url()).pathname)) unexpected.push('unexpected write or preview')
+  }
+  page.on('request', listen)
+  try {
+    await submit.click({ force: true })
+    await submit.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+    assert.deepEqual(unexpected, [])
+    await noOverflow(page)
+  } finally {
+    page.off('request', listen)
+  }
 }
 
 export async function delayedPreview(page, label, next) {
@@ -88,6 +108,9 @@ export async function pinnedEntry(page, select) {
   await requireSelection(page, '请选择固定流程和流程版本。')
   // Return the first graph after the second. It has no "start" entry.
   await hold(page, 'engine/version', () => select('固定流程', '较早选择 · 最新 v1'), async () => {
+    // The first graph is still loading. Check the pending case separately
+    // from the empty-entry case after the second response.
+    await requireSelection(page, '请选择与调用来源匹配的固定入口。')
     await select('固定流程', '本地计算 · 最新 v1')
     await requireSelection(page, '请选择与调用来源匹配的固定入口。')
     await select('固定入口', 'start')

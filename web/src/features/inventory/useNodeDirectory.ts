@@ -5,7 +5,7 @@ import { connected, states } from '../../patterns/deviceSession'
 import { useNavigation } from '../../patterns/Navigation'
 import { useRead } from '../../patterns/useRead'
 import type { Context } from '../account/Workspace'
-import { has, kinds, typeTitle } from './labels'
+import { has, kinds, typeNames } from './labels'
 
 const statuses: Record<string, string> = { registered: '已登记', online: '已联网', offline: '未联网' }
 type Summary = { state: string; label: string; at?: number }
@@ -68,6 +68,7 @@ export function useNodeDirectory({ account, client }: Context, rows: Node[] | un
     }
   }
   const sessions = new Map(devices.data?.map(d => [d.node.id, d]))
+  const typeTitle = typeNames(types)
   const definitions = new Map(types?.map(t => [t.id, t]))
   const group = canSeeGroups ? one(params, 'group') : ''
   const type = one(params, 'type')

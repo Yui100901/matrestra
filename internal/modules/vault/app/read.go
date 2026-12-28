@@ -84,11 +84,12 @@ func get(ctx context.Context, tx *sql.Tx, space, id string) (api.Credential, err
 
 // The consumer projection is always restricted by immutable space and either
 // an authorized credential or the exact requesting member.
-func references(ctx context.Context, tx *sql.Tx, space, id, member string, revision int64) ([]api.VaultReference, error) {
+func references(ctx context.Context, tx *sql.Tx, space, id, member string, revision int64, withNames bool) ([]api.VaultReference, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT r.id,c.id,c.purpose,r.version,r.kind,r.target,r.member_id,
+ CASE WHEN ? AND r.revoked_at IS NULL AND c.version=r.version AND c.state='active' THEN c.name ELSE '' END,
  CASE WHEN r.revoked_at IS NOT NULL THEN 'revoked' WHEN c.version<>r.version THEN 'rotated' ELSE c.state END
  FROM vault_references r JOIN vault_credentials c ON c.space_id=r.space_id AND c.id=r.credential_id
- WHERE r.space_id=? AND ((r.credential_id=? AND ?='') OR (r.member_id=? AND r.member_revision=?)) ORDER BY r.id`, space, id, member, member, revision)
+ WHERE r.space_id=? AND ((r.credential_id=? AND ?='') OR (r.member_id=? AND r.member_revision=?)) ORDER BY r.id`, withNames, space, id, member, member, revision)
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +97,7 @@ func references(ctx context.Context, tx *sql.Tx, space, id, member string, revis
 	list := []api.VaultReference{}
 	for rows.Next() {
 		var r api.VaultReference
-		if err := rows.Scan(&r.ReferenceID, &r.CredentialID, &r.Purpose, &r.Version, &r.Kind, &r.Target, &r.MemberID, &r.State); err != nil {
+		if err := rows.Scan(&r.ReferenceID, &r.CredentialID, &r.Purpose, &r.Version, &r.Kind, &r.Target, &r.MemberID, &r.CredentialName, &r.State); err != nil {
 			return nil, err
 		}
 		list = append(list, r)
@@ -108,7 +109,10 @@ func (s *Service) References(ctx context.Context) ([]api.VaultReference, error) 
 	var list []api.VaultReference
 	err := s.Run(ctx, "vault.references", use, func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		var err error
-		list, err = references(ctx, tx, a.Space, "", a.Member, a.MemberRevision)
+		// A use grant alone never reveals credential names. Keep the
+		// existing member projection, including its immutable revision.
+		withNames := s.Check(ctx, tx, manage) == nil
+		list, err = references(ctx, tx, a.Space, "", a.Member, a.MemberRevision, withNames)
 		return err
 	})
 	return list, err

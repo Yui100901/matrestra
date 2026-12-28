@@ -1,5 +1,5 @@
 import CopyableID from '../../patterns/CopyableID'
-import { useState } from 'react'
+import { useLayoutEffect, useState } from 'react'
 import { Alert, Button } from 'antd'
 import { ReloadOutlined } from '@ant-design/icons'
 import type { SceneChange, SceneTemplate } from '../../api/generated'
@@ -14,6 +14,7 @@ import NextStep from '../../patterns/NextStep'
 import { useQuery } from '../../patterns/useQuery'
 import { empty, ProjectChoice, version, type Data } from './common'
 import Editor, { Summary } from './Editor'
+import { forgetFlow, resumeFlow, takeFlow } from './flowDraft'
 import Directory, { Requirements } from './Directory'
 import Instance from './Instance'
 import s from '../../patterns/Fields.module.css'
@@ -84,6 +85,8 @@ export default function Scenes({ client, account }: Context) {
   const id = account.scoped.includes('projects.read') ? target ?? '' : ''
   const [message, notify] = useState('')
   const [draft, set] = useState<SceneChange>()
+  const [pending, clearPending] = useState(() => takeFlow(memory))
+  useLayoutEffect(() => { forgetFlow(memory) }, [memory])
   const content = useQuery(client, 'sceneCatalog', { id }, !!id)
   const info = useQuery(client, 'projectDetail', { id }, !!id)
   useProjectAddress(target, content.data ? info.data?.project : undefined, !id || !!info.error || !!content.error)
@@ -95,16 +98,18 @@ export default function Scenes({ client, account }: Context) {
   const instance = data?.catalog.instances.find(v => v.id === scene)
   const template = data?.catalog.templates.find(t => t.id === templateId && (!revision || t.version === Number(revision)))
   const missing = scene && !instance || templateId && !template
-  const changes = draft ?? (data && create && !invalid && !missing ? initial(data, create, template) : undefined)
+  const resumed = pending && data && !invalid && !missing && !view && !invocation
+    ? resumeFlow(pending, account, data, instance) : undefined
+  const changes = draft ?? resumed ?? (data && create && !invalid && !missing ? initial(data, create, template) : undefined)
   function reset() {
     replaceQuery(q => { for (const k of fields) q.delete(k) })
-    set(undefined); notify('')
+    clearPending(undefined); set(undefined); notify('')
   }
   function refresh() { content.reload(); info.reload() }
   function edit(value: SceneChange) {
     memory.y = window.scrollY
     memory.row = document.activeElement?.closest<HTMLElement>('[data-list-row]')?.dataset.listRow
-    set(value); notify('')
+    clearPending(undefined); set(value); notify('')
   }
   function saved(value: SceneChange) {
     const t = value.template
@@ -120,6 +125,7 @@ export default function Scenes({ client, account }: Context) {
         q.set('version', String(t.version))
       }
     })
+    clearPending(undefined)
     set(undefined)
     notify(t ? '已保存模板 v' + t.version : value.instance ? (value.instance.disabled ? '实例已停用' : '已保存绑定修订 ' + value.instance.revision) :
       value.operation ? '已发布 ' + version(value.operation.ref) : '操作已停用')
@@ -128,9 +134,9 @@ export default function Scenes({ client, account }: Context) {
     refresh()
   }
   const stop = changes?.action === 'retire' || changes?.action === 'disable'
-  const editor = data && changes && <Editor data={data} initial={changes} saved={saved}
+  const editor = data && changes && <Editor data={data} initial={changes} saved={saved} account={account} resumed={!!resumed}
     back={!!create && returnPath === links.find(l => l.id === 'scenes')?.href}
-    close={() => { set(undefined); replaceQuery(q => q.delete('create')) }}
+    close={() => { clearPending(undefined); set(undefined); replaceQuery(q => q.delete('create')) }}
     canReadTypes={data.catalog.devices && account.permissions.includes('nodes.types')} />
   if (editor && !stop) return editor
   const detail = !!(scene || templateId || create)
@@ -157,6 +163,9 @@ export default function Scenes({ client, account }: Context) {
       {(target === null || info.error || content.error) && <Alert type="warning" title="当前项目不可用或链接不明确，请重新选择项目。" />}
     </Panel>}
     {message && <Alert type="success" title={message} showIcon />}
+    {pending && data && !resumed && <Alert type="warning"
+      title="实例、版本或权限已变化，无法恢复暂存操作。请重新核对后再编辑。"
+      action={<Button onClick={() => clearPending(undefined)}>放弃暂存</Button>} />}
     {invalid ? <Alert type="warning" title="场景链接不明确，请重新选择实例。"
       action={<Button onClick={reset}>返回项目场景</Button>} /> : !id ? null :
       content.error || info.error ? <NextStep kind="error" message={content.error || info.error || '项目不可用'} retry={refresh} /> :

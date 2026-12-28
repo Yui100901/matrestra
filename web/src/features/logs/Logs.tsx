@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Checkbox, Input, Segmented, Select, Switch } from 'antd'
 import Directory from './Directory'
+import { useLogOrigin } from './LogOrigin'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { has } from '../inventory/labels'
 import UnitPicker from './UnitPicker'
@@ -40,6 +41,8 @@ export default function Logs({ account, client }: Context) {
   const [draft, edit] = useState<LogSource>()
   const [reading, watch] = useState<Pick<LogSummary, 'id' | 'revision'>>()
   const { items, source, title, missing, preset } = scope(params, list.data?.items ?? [])
+  const origin = useLogOrigin({ client, account }, list.data?.kinds.includes(preset?.kind ?? '') ? preset : undefined, revision)
+  const pinned = !!origin && !!draft && !draft.id
   const shortcut = items.find(v => v.id === reading?.id)
   const detail = source ?? shortcut
   const viewing = detail?.available && detail.id === reading?.id && detail.revision === reading.revision
@@ -74,7 +77,7 @@ export default function Logs({ account, client }: Context) {
     if (preset && kind === preset.kind) {
       v.target = preset.target
       v.selector = preset.selector
-      v.name = locationName(preset.selector).slice(0, 80)
+      v.name = origin?.name ?? locationName(preset.selector).slice(0, 80)
     }
     start(v)
   }
@@ -89,7 +92,7 @@ export default function Logs({ account, client }: Context) {
   const invalidUnit = journal && !!draft.selector && !validUnit.test(draft.selector)
   const canFollow = container || journal
   const needsMatchingHost = container && !draft.id && !!preset?.project && !draft.deploymentId
-  const valid = !needsMatchingHost && draft?.name.trim() && draft.target.trim() && !invalidRun && !invalidContainer && !invalidUnit && (!picks[draft.kind] || draft.selector.trim())
+  const valid = (!pinned || origin?.item?.id === draft?.target && draft?.kind === preset?.kind) && !needsMatchingHost && draft?.name.trim() && draft.target.trim() && !invalidRun && !invalidContainer && !invalidUnit && (!picks[draft.kind] || draft.selector.trim())
   const supported = !preset || list.data?.kinds.includes(preset.kind)
   const autoCount = list.data?.items.filter(v => v.follow && v.enabled).length ?? 0
   useEffect(() => {
@@ -97,7 +100,7 @@ export default function Logs({ account, client }: Context) {
     const timer = window.setInterval(() => { if (!document.hidden) void list.reload() }, 15000)
     return () => window.clearInterval(timer)
   }, [autoCount, !!draft, viewing, list.reload])
-  const canStart = !!list.data && create && !missing && supported
+  const canStart = !!list.data && create && !missing && supported && (!origin || !!origin.item)
   async function save(source: LogSource, token?: string) {
     const v = await client.call('logApply', { source, token })
     edit(undefined)
@@ -113,25 +116,26 @@ export default function Logs({ account, client }: Context) {
     <PageHeader title="统一日志" description="定位服务或服务器，查看脱敏记录与采集状态。"
       actions={!draft && <div className={s.actions}>
         {list.data && scoped && returnPath !== '/console/logs' && <PageLink to="logs" label="全部日志源" />}
-        {!detail && canStart && <Button type="primary" onClick={() => createSource()}>登记日志源</Button>}
+        {!detail && canStart && !origin && <Button type="primary" onClick={() => createSource()}>登记日志源</Button>}
       </div>} />
+    {origin?.summary}
     {list.error && <NextStep kind="error" message={list.error} retry={list.reload} />}
     {status && <Alert showIcon type="success" title={status} />}
     {draft ? <Panel title="采集设置">
       <div className={s.stack}>
         <div className={s.fields}>
           <label className={s.field}>来源名称<Input maxLength={80} value={draft.name} onChange={e => edit({ ...draft, name: e.target.value })} /></label>
-          <div className={s.field}>来源类型<Select aria-label="来源类型" disabled={!!draft.id} value={draft.kind}
+          <div className={s.field}>来源类型<Select aria-label="来源类型" disabled={!!draft.id || pinned} value={draft.kind}
             options={list.data?.kinds.map(value => ({ value, label: labels[value] }))}
             onChange={kind => edit({ ...fresh(), name: draft.name, enabled: draft.enabled, kind })} /></div>
-          {!draft.id && !serverTarget && (container ?
+          {!draft.id && !pinned && !serverTarget && (container ?
             <ContainerTarget account={account} client={client} target={draft.target} selector={draft.selector}
               initialProject={preset?.project} linked={!!draft.deploymentId}
               pick={(target, selector, host) => edit({ ...draft, target, selector,
                 projectId: host?.projectId, deploymentId: host?.targetId, deploymentRevision: host?.revision })} /> :
             <Targets key={draft.kind} reviewing={!!review} account={account} client={client} kind={draft.kind} target={draft.target} pick={target => edit({ ...draft, target, selector: journal ? '' : draft.selector })} />)}
           <div className={s.field}>
-            <label>目标标识<Input disabled={!!draft.id || busy || serverTarget} value={draft.target} placeholder={container ? '部署目标 ID' : draft.kind === 'service' ? '服务 ID' : draft.kind === 'task' ? '运行 ID' : '目标 ID'}
+            <label>目标标识<Input disabled={!!draft.id || busy || serverTarget || pinned} value={draft.target} placeholder={container ? '部署目标 ID' : draft.kind === 'service' ? '服务 ID' : draft.kind === 'task' ? '运行 ID' : '目标 ID'}
               aria-describedby={invalidRun ? 'log-run-format' : undefined} aria-invalid={invalidRun}
               status={invalidRun && draft.target ? 'error' : undefined}
               onChange={e => edit({ ...draft, target: e.target.value.trim(), selector: container ? byName ? 'name:' : '' : journal ? '' : draft.selector,
@@ -161,7 +165,7 @@ export default function Logs({ account, client }: Context) {
         </div>}
         {journal && <div className={invalidUnit ? s.problem : s.muted}>填写完整的 systemd 服务单元，如 orders.service。</div>}
         {draft.kind === 'file' && <div className={s.muted}>可读取 /var/log/ 下的普通文件，如 /var/log/nginx/access.log。</div>}
-        {!review && draft.kind === 'task' && !invalidRun && <RunSummary account={account} client={client} target={draft.target} />}
+        {!review && !origin && draft.kind === 'task' && !invalidRun && <RunSummary account={account} client={client} target={draft.target} />}
         <div className={s.actions}>允许采集<Switch aria-label="允许采集" disabled={busy} checked={draft.enabled}
           onChange={enabled => edit({ ...draft, enabled, notifyCollector: undefined, follow: enabled ? draft.follow : undefined })} /></div>
         {canFollow && <div className={s.actions}>
@@ -197,16 +201,17 @@ export default function Logs({ account, client }: Context) {
               {!source && !viewing && <Button onClick={stop}>返回来源列表</Button>}
             </div>
           </div> :
-          items.length ? <Directory items={items} watch={view} edit={start} client={client} account={account} /> : !supported ?
-            <NextStep kind="readonly" message="该来源类型未启用，请核对模块。" /> : create ?
+          origin && !origin.item ? null : items.length ? <Directory items={items} watch={view} edit={start} client={client} account={account} /> : !supported ?
+            <NextStep kind="readonly" message="该来源类型未启用，请核对模块。" /> : canStart ?
             <NextStep kind="empty" message={preset ? '此目标暂无可见日志源。登记后可按权限采集并查看。' :
               '先选择要查看的日志类型。只登记来源不会连接主机。'}
               action={<div className={s.actions}>
-                <Button onClick={() => createSource()}>{preset ? '为此目标设置来源' : '设置第一个来源'}</Button>
+                <Button onClick={() => createSource()}>{origin?.action ?? (preset ? '为此目标设置来源' : '设置第一个来源')}</Button>
                 {!preset && list.data.kinds.filter(v => ['journal', 'container', 'file', 'service'].includes(v)).map(kind =>
                   <Button key={kind} onClick={() => createSource(kind)}>{kind === 'journal' ? 'systemd 服务' : labels[kind]}</Button>)}
               </div>} /> :
-            <NextStep kind="readonly" message="请联系管理员分配日志读取范围，登记来源还需要日志源登记权限。" />}
+            <NextStep kind="readonly" message={origin ? '此目标暂无可见日志源。请联系有日志源登记权限的管理员。' :
+              '请联系管理员分配日志读取范围，登记来源还需要日志源登记权限。'} />}
       </Panel>
       {detail && viewing && <Viewer key={detail.id + '@' + detail.revision} client={client} source={detail}
         close={stop} reload={list.reload} />}

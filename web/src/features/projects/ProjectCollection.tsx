@@ -1,11 +1,10 @@
 import { flushSync } from 'react-dom'
-import { useDraft } from '../../patterns/useDraft'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { Alert, Button, Input, Pagination, Segmented, Select } from 'antd'
 import { PlusOutlined, ReloadOutlined } from '@ant-design/icons'
-import type { Project, ProjectChange } from '../../api/generated'
+import type { Project } from '../../api/generated'
 import { LoadState, PageHeader } from '../../ui'
-import NameEditor from '../../patterns/NameEditor'
+import ProjectEditor from './ProjectEditor'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import NextStep from '../../patterns/NextStep'
 import { useAction } from '../../patterns/useAction'
@@ -16,7 +15,6 @@ import type { Context } from '../account/Workspace'
 import ProjectCard, { type ProjectAction } from './ProjectCard'
 import ProjectReview, { type Review } from './ProjectReview'
 import { projectPanels, requestedSection } from './projectSections'
-import { useCreateProject } from './useCreateProject'
 import s from '../../patterns/Fields.module.css'
 import c from './Collection.module.css'
 
@@ -26,8 +24,6 @@ function preferred() {
   catch { return 'cards' }
 }
 
-type Edit = { title: string; name: string; action: 'rename' | 'edit' | 'create'; project?: Project; description?: string }
-const create: Edit = { title: '新建项目', name: '', action: 'create' }
 const limit = 12
 
 export default function ProjectCollection({ client, account, deleted = false }: Context & { deleted?: boolean }) {
@@ -40,9 +36,7 @@ export default function ProjectCollection({ client, account, deleted = false }: 
   const section = requestedSection(params)
   const invalid = !deleted && (params.has('project') || section === '')
   const [layout, display] = useState(preferred)
-  const [edit, setEdit] = useState<Edit | undefined>(() => starting ? create : undefined)
-  useDraft(!!edit && (edit.name !== (edit.project?.name ?? '') ||
-    edit.action !== 'rename' && (edit.description ?? '') !== (edit.project?.description ?? '')))
+  const [edit, setEdit] = useState<Project | 'create' | undefined>(() => starting ? 'create' : undefined)
   const [review, setReview] = useState<(Review & { project: Project })>()
   const [notice, announce] = useState(deleted ? '已删除项目，共享资源已保留' : '')
   const [query, search] = useState(() => ({
@@ -57,7 +51,6 @@ export default function ProjectCollection({ client, account, deleted = false }: 
   const manageable = new Set(grants.data?.objects.filter(o =>
     o.module === 'projects' && o.actions.includes('projects.manage')).map(o => o.id))
   const action = useAction()
-  const creation = useCreateProject(client, canRead)
   const total = list.data?.total
   const outOfRange = total !== undefined && query.offset > 0 && query.offset >= total
   useListPosition(memory, !!list.data && !outOfRange, query)
@@ -79,10 +72,8 @@ export default function ProjectCollection({ client, account, deleted = false }: 
     if (back) q.set('from', back.id)
     navigate('/console/projects?' + q)
   }
-  function editing(next?: Edit) {
+  function editing(next: Project | 'create') {
     action.clear()
-    if (next) creation.clear()
-    else creation.reset()
     setEdit(next)
   }
   function saved(p: Project) {
@@ -90,28 +81,12 @@ export default function ProjectCollection({ client, account, deleted = false }: 
     flushSync(() => setEdit(undefined))
     setReview(undefined)
     if (p.retired && workspace.project === p.id) workspace.project = null
-    if (edit?.action === 'create' && canRead) { open(p); return }
+    if (edit === 'create' && canRead) { open(p); return }
     announce(p.retired ? '已删除项目，共享资源已保留' : p.name + ' 已保存 · 修订 ' + p.revision)
     refresh()
   }
-  function save() {
-    if (!edit) return
-    const name = edit.name.trim()
-    const p = edit.project
-    if (!p || edit.action === 'create') {
-      void action.run(() => creation.create(name, saved, edit.description?.trim()))
-      return
-    }
-    const change: ProjectChange = { action: edit.action, projectId: p.id, revision: p.revision, name,
-      description: edit.action === 'edit' ? edit.description?.trim() : undefined }
-    void action.run(async () => saved(await client.call('projectApply', { change, token: '' })))
-  }
   function operate(project: Project, key: ProjectAction) {
-    if (key !== 'delete') {
-      editing({ action: key, project, name: project.name, description: project.description,
-        title: key === 'rename' ? '修改项目名称' : '编辑项目信息' })
-      return
-    }
+    if (key === 'edit') return editing(project)
     const change = { action: key, projectId: project.id, revision: project.revision }
     void action.run(async () => setReview({ project, change, impact: await client.call('projectPreview', change) }))
   }
@@ -119,7 +94,7 @@ export default function ProjectCollection({ client, account, deleted = false }: 
   return <div className={s.stack}>
     <PageHeader title="项目管理" description={section ? '选择一个项目，继续查看「' + projectPanels[section] + '」。' : undefined}
       actions={<>
-        {canCreate && <Button aria-label="新建项目" type="primary" icon={<PlusOutlined />} onClick={() => editing(create)}>新建项目</Button>}
+        {canCreate && <Button aria-label="新建项目" type="primary" icon={<PlusOutlined />} onClick={() => editing('create')}>新建项目</Button>}
       </>} />
     {back && <div className={s.actions}><PageLink to={back.id} label={'返回' + back.label} /></div>}
     {notice && <Alert type="success" title={notice} closable={{ onClose: () => announce('') }} />}
@@ -156,18 +131,11 @@ export default function ProjectCollection({ client, account, deleted = false }: 
       </> : query.keyword || query.filter ?
         <NextStep kind="filtered" clear={() => { type(''); filter({ keyword: '', filter: '' }) }} /> :
         canCreate ? <NextStep kind="empty" message="新建项目后即可登记仓库、配置环境变量和关联资源。"
-          action={<Button onClick={() => editing(create)}>创建第一个项目</Button>} /> :
+          action={<Button onClick={() => editing('create')}>创建第一个项目</Button>} /> :
           <NextStep kind="readonly" message="请联系管理员分配可读项目，或申请创建项目权限。" />)}
     </>}
-    {edit && <NameEditor title={edit.title} label="项目名称" value={edit.name} limit={100}
-      change={name => editing({ ...edit, name })} busy={action.busy} error={action.error}
-      action={creation.duplicate ? '仍然创建同名项目' : '保存'} submit={save} close={() => editing()}>
-      {creation.duplicate && <Alert type="warning" showIcon title="已有同名项目。可以换个名称，或保留同名并通过编号区分。" />}
-      {edit.action !== 'rename' && <label className={s.field}>项目说明
-        <Input aria-label="项目说明" maxLength={500} value={edit.description ?? ''} disabled={action.busy}
-          onChange={e => editing({ ...edit, description: e.target.value })} />
-      </label>}
-    </NameEditor>}
+    {edit && <ProjectEditor client={client} project={edit === 'create' ? undefined : edit}
+      canRead={canRead} saved={saved} close={() => setEdit(undefined)} reload={refresh} />}
     {review && <ProjectReview client={client} project={review.project} review={review}
       close={() => setReview(undefined)} saved={saved} />}
   </div>

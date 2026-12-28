@@ -20,7 +20,8 @@ import (
 
 // Exercise the real SSH transport and tool handshake. No shell or systemctl
 // process runs on the test machine.
-func TestSSHSystemServices(t *testing.T) {
+func systemHost(t *testing.T, serve func(ssh.NewChannel)) (string, string, string) {
+	t.Helper()
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -41,7 +42,6 @@ func TestSSHSystemServices(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	requests := make(chan string, 16)
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		for {
@@ -59,15 +59,19 @@ func TestSSHSystemServices(t *testing.T) {
 				defer server.Close()
 				wg.Go(func() { ssh.DiscardRequests(global) })
 				for ch := range channels {
-					serveSystemUnits(ch, requests)
+					serve(ch)
 				}
 			})
 		}
 	})
-	defer func() { ln.Close(); wg.Wait() }()
+	t.Cleanup(func() { ln.Close(); wg.Wait() })
+	return ln.Addr().String(), password, ssh.FingerprintSHA256(signer.PublicKey())
+}
 
-	lab := setupSSHFeatures(t, ln.Addr().String(), "operator", password, nil, "ssh.use", "ssh.collect", "ssh.services")
-	pin := ssh.FingerprintSHA256(signer.PublicKey())
+func TestSSHSystemServices(t *testing.T) {
+	requests := make(chan string, 16)
+	addr, password, pin := systemHost(t, func(ch ssh.NewChannel) { serveSystemUnits(ch, requests) })
+	lab := setupSSHFeatures(t, addr, "operator", password, nil, "ssh.use", "ssh.collect", "ssh.services")
 	lab.observe(t, pin)
 	lab.applySSH(t, api.SSHChange{Action: "trust", Identity: lab.binding.Observed})
 	lab.probe(t, "connected")

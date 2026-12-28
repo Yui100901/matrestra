@@ -3,6 +3,7 @@ import { Input, Progress, Select } from 'antd'
 import type { OpsDetail, OpsResult } from '../../api/generated'
 import { type Client, reason } from '../../api/client'
 import s from '../../patterns/Fields.module.css'
+import terminal from './Terminal.module.css'
 
 type Loaded = { id: string; client: Client; data?: OpsDetail; error?: string }
 
@@ -63,6 +64,8 @@ export default function BatchResults({ data, render }: Props) {
         { value: 'issues', label: '仅异常' }, { value: 'success', label: '仅成功' },
       ]} />
     </div>}
-    {visible.length ? visible.map((v, i) => render(v, i, false)) : <span className={s.muted}>当前条件没有匹配的结果。</span>}
+    {visible.length ? <div className={data.definition.kind === 'command' ? terminal.grid : undefined}>
+      {visible.map((v, i) => render(v, i, false))}
+    </div> : <span className={s.muted}>当前条件没有匹配的结果。</span>}
   </section>
 }

@@ -9,6 +9,7 @@ import NameEditor from '../../patterns/NameEditor'
 import { useAction } from '../../patterns/useAction'
 import { LoadState, Status } from '../../ui'
 import { newRequestId } from '../../api/requestId'
+import GroupFilter, { groupOptions } from './GroupFilter'
 import type { NodeDirectory } from './useNodeDirectory'
 import s from '../../patterns/Fields.module.css'
 import css from './Nodes.module.css'
@@ -56,14 +57,14 @@ export default function Directory({ directory: d, count, canCreate, group, fromB
         <Button type={d.group ? 'default' : 'primary'} aria-pressed={!d.group} onClick={() => d.choose('group')}>全部 · {count}</Button>
         <Button type={d.group === 'none' ? 'primary' : 'default'} aria-pressed={d.group === 'none'}
           onClick={() => d.choose('group', 'none')}>未分组 · {Math.max(0, ungrouped)}</Button>
-        {names.slice(0, 6).map(g => <Button key={g.id} aria-pressed={d.group === g.id}
-          type={d.group === g.id ? 'primary' : 'default'} onClick={() => d.choose('group', g.id)}>{g.name} · {g.members.length}</Button>)}
+        {groupOptions(names).slice(0, 6).map(g => <Button key={g.value} aria-pressed={d.group === g.value}
+          type={d.group === g.value ? 'primary' : 'default'} onClick={() => d.choose('group', g.value)}>{g.label}</Button>)}
       </div>
-      {names.length > 6 && <Select aria-label="筛选分组" allowClear placeholder="搜索全部可见分组" value={d.selected?.id}
-        showSearch={{ optionFilterProp: 'label' }} onChange={value => d.choose('group', value)}
-        options={names.map(g => ({ value: g.id, label: g.name + ' · ' + g.members.length + ' · ' + g.id }))} />}
+      <GroupFilter label="筛选分组" className={names.length > 6 ? undefined : css.mobileGroups}
+        groups={names} count={count} ungrouped={ungrouped} selected={d.group} change={v => d.choose('group', v)} />
       {d.selected ? <div className={css.selected}>
         <strong>{d.selected.name} · {d.selected.members.length} 个节点</strong>
+        {names.some(g => g.id !== d.group && g.name === d.selected?.name) && <span>分组编号 {d.group}</span>}
         <PageLink to="node-groups" params={{ group: d.selected.id }} label="成员与快照" />
         {group && d.selected.members.every(m => manageable.has(m.id)) &&
           <PageLink to="node-groups" params={{ group: d.selected.id, edit: '1' }} label="编辑分组" />}

@@ -20,6 +20,7 @@ type Collector struct {
 	Collect  func(context.Context, access.Subject, api.ServiceAddress, func(context.Context, *sql.Tx) error) api.ServiceObservation
 }
 type Service struct {
+	ServerMuted func(context.Context, *sql.Tx, string, api.ServiceRef, api.ServiceAddress, int64) bool
 	access.Runtime
 	Index    func(context.Context, *sql.Tx, string, api.Resource) error
 	Direct   probe.HTTP

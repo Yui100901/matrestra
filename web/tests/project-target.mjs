@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkProjectEditor } from './project-editor.mjs'
 import { launch, withHost } from './runtime.mjs'
 import { acknowledge, api, assign, bootstrap, button, choose, enable, field, identifier, member, noOverflow, settledDialog, text } from './live.mjs'
 
@@ -33,8 +34,11 @@ try {
         await main.getByText(expected.name, { exact: false }).filter({ visible: true }).first().waitFor()
         assert.deepEqual(new URL(tab.url()).searchParams.getAll('project'), [expected.id], new URL(tab.url()).pathname)
       }
+      const prepared = await api(page, url, 'projects/apply', { change: {
+        action: 'environment', projectId: other.id, revision: other.revision, name: '日常测试',
+      } })
       await api(page, url, 'projects/apply', { change: {
-        action: 'environment', projectId: other.id, revision: other.revision, name: '项目联调区',
+        action: 'environment', projectId: other.id, revision: prepared.revision, name: '项目联调区',
       } })
       const reads = []
       const record = req => {
@@ -61,6 +65,7 @@ try {
       await page.getByRole('button', { name: /^关联资源 ·/ }).click()
       await text(page, '暂无可见的资源引用').waitFor()
       assert.equal(reads.filter(([name]) => name === 'projects/settings').length, 1)
+      if (tag === 'complete') await checkProjectEditor(page, url, other)
       assert.ok(reads.every(([name, body]) => ['projects/settings', 'delivery/overview'].includes(name) && body.projectId === other.id))
       await section('仓库').click()
       await page.getByRole('heading', { name: '代码来源', exact: true }).waitFor()
@@ -129,7 +134,7 @@ try {
         await at(page, other)
       }
       await copy.close()
-      await button(page, '重命名').click()
+      await button(page, '编辑项目信息').click()
       const edit = await settledDialog(page)
       assert.equal(await field(edit, '项目名称').inputValue(), other.name)
       await button(edit, '取消').click()
@@ -163,7 +168,7 @@ try {
         for (const node of await identifier(page, first.id).all()) {
           assert.ok(await node.evaluate(el => !!el.closest('article[data-list-row]')))
         }
-        assert.equal(await button(page, '重命名').count(), 0)
+        assert.equal(await button(page, '编辑项目信息').count(), 0)
       }
       await page.goto(projects + '?project=' + first.id + '&project=' + other.id)
       await reselect()

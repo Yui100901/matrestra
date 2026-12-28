@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import { assign, button, choose, field, noOverflow, settledDialog, text } from './live.mjs'
 import { withConnectedServer } from './connected-server.mjs'
+import { checkBroadcast } from './ops-broadcast.mjs'
+import { checkOpsTiming } from './ops-timing.mjs'
 
 export async function checkOnlineCommand(browser) {
-  await withConnectedServer(browser, 'ops', async ({ admin, page, host, user, url, call, target }) => {
+  await withConnectedServer(browser, 'ops', async context => {
+    const { admin, page, host, user, url, call, target } = context
     const id = target.nodeId
-    await assign(admin, url, user.id, '配置与执行命令', ['nodes.read', 'ops.read', 'ops.configure', 'ops.command', 'ssh.read', 'ssh.use', 'ssh.collect'])
+    await assign(admin, url, user.id, '配置与执行命令', ['nodes.read', 'ops.read', 'ops.configure', 'ops.command', 'ops.schedule', 'ssh.read', 'ssh.use', 'ssh.collect'])
     const { policy } = await call('ops/settings', { id })
     policy.root = '/srv/ops'
     policy.commands.push({ id: 'clock', description: '时间', args: ['/usr/bin/date'], timeoutSeconds: 3,
@@ -53,5 +56,7 @@ export async function checkOnlineCommand(browser) {
     await receipt.getByText(/2026-12-26 UTC/).waitFor()
     assert.equal((await host.control()).commands, 1)
     console.log('Online command policy, saved plan, preset, batch dispatch and redacted terminal receipts passed')
+    await checkOpsTiming(context)
+    await checkBroadcast(context)
   }, ['services', 'logs', 'ops'])
 }

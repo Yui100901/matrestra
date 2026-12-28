@@ -4,6 +4,8 @@ import { acknowledge, api, assign, bootstrap, box, button, enable, field, member
 import { delayedPreview, pinnedEntry, requireSelection, selectSceneOption } from './scene-preview.mjs'
 import { cancelBinding, sceneDirectory } from './scene-directory.mjs'
 import { exercise, sizes } from './scene-replay.mjs'
+import { checkFlowDraft, setupFlowReaders } from './scene-flow-draft.mjs'
+import './scene-trace.mjs'
 import { definitionSaves } from './definition-saves.mjs'
 import { commands } from './commerce.mjs'
 import { registrarPoints, sensor, sensorModules, sensorSchema } from './sensor-fixture.mjs'
@@ -76,6 +78,7 @@ async function fixture(browser, url, code, tag, viewport, watch) {
     ])
     assert.equal(r.status(),200,'scene preview')
     await settledDialog(page)
+    await watch.compare?.(page, r.request())
     await inspect()
     await noOverflow(page)
     const [review, applied] = await Promise.all([
@@ -278,18 +281,28 @@ async function iot(viewport, watch) {
 async function flows(viewport, watch) {
   await withHost('dist-flows',async (url,code) => {
     const {admin,page,request,click,enter,select,instance,publish,finish} = await fixture(browser,url,code,'flows',viewport,watch)
-    for (const [name, id] of [['较早选择','previous'],['本地计算','start']]) {
-      const draft = {nodes:[{id,type:'engine.start',version:1,sources:['API']},{id:'end',type:'engine.end',version:1}],edges:[{from:id,to:'end'}]}
-      const saved = await request('engine/save',{name,draft})
-      const input = {id:saved.id,revision:saved.revision,name,draft}
-      const {plan} = await request('engine/preview',input)
-      assert.ok(plan)
-      await request('engine/publish',{id:saved.id,revision:saved.revision,digest:plan.digest})
+    const publishGraphs = async onDraft => {
+      for (const [name, id] of [['较早选择','previous'],['本地计算','start']]) {
+        const draft = {nodes:[{id,type:'engine.start',version:1,sources:['API']},{id:'end',type:'engine.end',version:1}],edges:[{from:id,to:'end'}]}
+        const saved = await request('engine/save',{name,draft})
+        if (id === 'previous') await onDraft?.()
+        const input = {id:saved.id,revision:saved.revision,name,draft}
+        const {plan} = await request('engine/preview',input)
+        assert.ok(plan)
+        await request('engine/publish',{id:saved.id,revision:saved.revision,digest:plan.digest})
+      }
     }
+    const replay = Number(process.env.MATRESTRA_SCENE_REPLAY)
+    const checkReaders = replay ? undefined : await setupFlowReaders(browser, admin, url)
+    if (replay) await publishGraphs()
     await enter()
     assert.equal(await button(page,'添加设备角色').count(),0)
     await instance()
     assert.deepEqual(page.viewportSize(), viewport)
+    if (checkReaders) {
+      await checkReaders(page.url())
+      await checkFlowDraft(page, request, select, publishGraphs)
+    }
     await pinnedEntry(page, select)
     await publish(() => page.getByText(/^会议模式修订 · meeting/).waitFor())
     await click('确认调用')

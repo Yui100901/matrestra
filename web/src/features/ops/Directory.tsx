@@ -6,6 +6,7 @@ import { useListPosition } from '../../patterns/visits'
 import ResourceName from '../../patterns/ResourceName'
 import NextStep from '../../patterns/NextStep'
 import { actions } from './Definition'
+import { timingLabel, zoned } from './Timing'
 import s from '../../patterns/Fields.module.css'
 
 const size = 10
@@ -20,7 +21,8 @@ const date = (ms: number) => new Date(ms).toLocaleString()
 export function Schedule({ plan }: { plan: OpsPlan }) {
   const d = plan.definition
   return <div className={s.muted}>
-    {d.cron ? '定时 · ' + d.cron + ' · ' + d.zone + (plan.nextAt ? ' · 下次 ' + date(plan.nextAt) : '') : '手动执行'}
+    {d.cron ? '定时 · ' + timingLabel(d.cron) + ' · ' + d.zone + (plan.nextAt ? ' · 下次 ' + zoned(plan.nextAt, d.zone) :
+      d.cron.startsWith('@once ') ? ' · 单次计划已结束' : '') : '手动执行'}
   </div>
 }
 

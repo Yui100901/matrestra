@@ -38,6 +38,16 @@ func nextIncident(p api.ServicePolicy, current api.ServiceIncident, sample *api.
 }
 
 func (s *Service) advance(ctx context.Context, tx *sql.Tx, space string, p api.ServicePolicy, id string, sample *api.ServiceObservation, now int64, removed bool) error {
+	// A server window applies only to the approved SSH address and policy
+	// revision. Do not modify the service-wide maintenance window.
+	if !removed && s.ServerMuted != nil && !domain.Muted(p, now) {
+		for _, addr := range p.Addresses {
+			if addr.ID == id && addr.Source == "ssh" && s.ServerMuted(ctx, tx, space, api.ServiceRef{ID: p.ID, Revision: p.Revision, AddressID: id}, addr, now) {
+				p.WindowStart, p.WindowEnd = now, now+1
+				break
+			}
+		}
+	}
 	current, err := currentIncident(ctx, tx, space, p.ID, id)
 	if err != nil {
 		return err

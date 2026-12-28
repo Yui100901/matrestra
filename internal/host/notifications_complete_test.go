@@ -112,6 +112,12 @@ func TestNotificationSourcesDevice(t *testing.T) {
 	if len(m.sent) != 2 {
 		t.Fatal("unsubscribed delivery escaped")
 	}
+	m.activate(t, "notifications", false)
+	m.tick(t)
+	m.activate(t, "notifications", true)
+	if after, err := m.service.Profile(user); err != nil || after.Ready || !after.Verified || after.Devices || after.Revision <= p.Revision+1 {
+		t.Fatal("device preference survived module suspension", err)
+	}
 }
 
 func TestNotificationSourcesService(t *testing.T) {
@@ -218,4 +224,20 @@ func TestNotificationSourcesService(t *testing.T) {
 	}
 	status.Store(503)
 	checkNotice(probeNow(), false)
+	status.Store(200)
+	probeNow()
+	h.activate(t, "notifications", false)
+	// A disabled optional transport must not roll back service monitoring.
+	status.Store(503)
+	checkNotice(probeNow(), false)
+	h.activate(t, "notifications", true)
+	if p, err := m.service.Profile(user); err != nil || p.Ready || !p.Verified || p.Services {
+		t.Fatal("service preference survived module suspension", err)
+	}
+	status.Store(200)
+	probeNow()
+	m.tick(t)
+	if len(m.sent) != 3 {
+		t.Fatal("disabled channel replayed a service incident")
+	}
 }

@@ -11,7 +11,7 @@ import { LoadState, Status } from '../../ui'
 import { pointName, type Directory } from './shared'
 import s from './access.module.css'
 
-type Props = { data: Directory | undefined; selected: string[]; initialQuery?: string; edit?: (points: string[]) => void }
+type Props = { data: Directory | undefined; selected: string[]; readOnly?: boolean; initialQuery?: string; edit?: (points: string[]) => void }
 
 function dependencies(ids: string[], points: AvailablePermission[]) {
   const seen = new Set(ids)
@@ -19,23 +19,33 @@ function dependencies(ids: string[], points: AvailablePermission[]) {
   return [...seen].filter(id => !ids.includes(id))
 }
 
-export default function PermissionTree({ data, selected, edit, initialQuery = '' }: Props) {
+export default function PermissionTree({ data, selected, edit, readOnly = false, initialQuery = '' }: Props) {
   const [query, search] = useState(initialQuery)
   const [risk, high] = useState(false)
-  const [only, filter] = useState(false)
+  const [only, filter] = useState(readOnly)
   const [duty, choose] = useState<string>()
   const [pending, set] = useState<string[]>()
   // Suspend the choices during a directory check without losing filters.
   if (!data) return null
+  if (readOnly && data.state === 'failed') return <span role="status">权限目录读取失败，请重试后核对已授予权限。</span>
   const points = data.permissions
-  const visible = searchPermissions(points, query).filter(p => (!risk || p.risk === 'high') && (!only || selected.includes(p.id)) &&
+  const chosen = new Set(selected)
+  const visible = searchPermissions(points, query).filter(p => (!risk || p.risk === 'high') && (!only || chosen.has(p.id)) &&
     (!duty || p.duties.includes(duty)))
+  const grants = points.filter(p => chosen.has(p.id))
+  const known = new Set(grants.map(p => p.id))
+  const absent = selected.filter(id => !known.has(id))
+  const byModule = new Map<string, number>()
+  for (const grant of chosen) {
+    const id = grant.split('.')[0]!
+    byModule.set(id, (byModule.get(id) ?? 0) + 1)
+  }
   const modules = [...new Set(visible.map(p => p.id.split('.')[0]!))]
   const missing = dependencies(selected, points)
   const unavailable = visible.filter(p => p.enabled && !p.assignable)
   function counts(rows: AvailablePermission[]) {
     const selectable = edit ? rows.filter(p => p.assignable).length : 0
-    const checked = rows.filter(p => selected.includes(p.id)).length
+    const checked = rows.filter(p => chosen.has(p.id)).length
     const blocked = rows.filter(p => p.enabled && !p.assignable).length
     const off = rows.filter(p => !p.enabled).length
     return `匹配 ${rows.length} · 可选 ${selectable} · 已选 ${checked} · 不可委派 ${blocked}` + (off ? ` · 已停用 ${off}` : '')
@@ -63,6 +73,15 @@ export default function PermissionTree({ data, selected, edit, initialQuery = ''
       <strong>权限点 · 已选 {selected.length} / {points.length}</strong>
       {edit && <span className={s.muted}>勾选模块只影响当前筛选中的可选项</span>}
     </div>
+    {readOnly && <div className={s.stack}>
+      {chosen.size === 1 && grants[0] && <strong>{grants[0].label} · {grants[0].scope === 'space' ? '全空间' : '按资源'}</strong>}
+      <div className={s.muted}>角色定义包含全空间 {grants.filter(p => p.scope === 'space').length} 项、按资源 {grants.filter(p => p.scope !== 'space').length} 项。
+        {absent.length > 0 && '另有 ' + absent.length + ' 项暂时无法确定范围。'}
+        成员的实际权限还取决于授权范围、有效期和模块状态。</div>
+      <div className={s.bar}>{[...byModule].map(([id, count]) => <Status key={id}>{moduleName(id)} · {count} 项</Status>)}</div>
+      {data.state === 'ready' && absent.length > 0 && <Alert type="warning" title="以下权限已授予，当前安装的权限目录未提供对应定义"
+        description={<div className={s.id}>{absent.join('、')}</div>} />}
+    </div>}
     <div className={s.fields}>
       <Input allowClear aria-label="搜索权限" prefix={<SearchOutlined />} placeholder="名称、说明或标识，空格组合" value={query} onChange={e => search(e.target.value)} />
       <Select allowClear aria-label="按职责筛选" placeholder="全部职责" value={duty} onChange={choose}
@@ -71,6 +90,7 @@ export default function PermissionTree({ data, selected, edit, initialQuery = ''
     <div className={s.bar}>
       <Checkbox checked={risk} onChange={e => high(e.target.checked)}>仅高风险</Checkbox>
       <Checkbox checked={only} onChange={e => filter(e.target.checked)}>{edit ? '仅已选' : '仅看已授予'}</Checkbox>
+      {readOnly && <Button onClick={() => { search(''); choose(undefined); high(false); filter(false) }}>查看全部权限</Button>}
     </div>
     <div role="status">当前筛选 · {counts(visible)}</div>
     {unavailable.length > 0 && <details className={s.id}>
@@ -80,7 +100,9 @@ export default function PermissionTree({ data, selected, edit, initialQuery = ''
     </details>}
     {edit && missing.length > 0 && <Alert type="warning" showIcon title={'缺少前置权限 · ' + names(missing)}
       action={<Button disabled={!canAdd(missing)} onClick={() => set(missing)}>核对依赖</Button>} />}
-    {!modules.length && <LoadState state="empty" />}
+    {!modules.length && (readOnly && data.state === 'ready' ?
+      <span role="status">{!selected.length && only ? '此角色尚未授予权限。' : only && selected.length === absent.length ?
+        '当前目录没有可展示的已授予权限。' : '没有匹配当前筛选的权限。'}</span> : <LoadState state="empty" />)}
     {modules.map(module => {
       const rows = visible.filter(p => p.id.startsWith(module + '.'))
       const enabled = rows.filter(p => p.assignable).map(p => p.id)

@@ -1,0 +1,6 @@
+.flow { display: grid; gap: 4px; min-width: 0; }
+.line { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 172px), 1fr)); }
+.step { min-width: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; overflow-wrap: anywhere; }
+.step summary { cursor: pointer; font-weight: 600; }
+.down { color: var(--muted); text-align: center; }
+.lane { display: block; color: var(--muted); font-size: 0.9em; font-weight: 400; }

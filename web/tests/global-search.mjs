@@ -240,6 +240,33 @@ try {
     assert.equal(await button(page, '编辑分组').count(), 0)
     await page.setViewportSize({ width: 1360, height: 780 })
 
+    // Test the actual names and legal destinations of this account's menu.
+    // Menu-only searches do not depend on the order of similarly named objects.
+    await page.goto(url + '/console/home')
+    const nav = page.getByRole('navigation', { name: '功能导航' })
+    await nav.getByRole('link', { name: '节点管理', exact: true }).waitFor()
+    const rows = await nav.getByRole('link').evaluateAll(links => links.map(a => ({ name: a.getAttribute('aria-label'), href: a.href })))
+    for (const [index, row] of rows.entries()) {
+      assert.ok(row.name)
+      await open('Control+k')
+      await kind.selectOption('menu')
+      await query.fill(row.name)
+      await text(results.first(), row.name).waitFor()
+      if (index % 2) await results.first().click()
+      else {
+        await query.press('ArrowDown')
+        await query.press('ArrowUp')
+        await query.press('Enter')
+      }
+      await dialog.waitFor({ state: 'hidden' })
+      await page.waitForURL(row.href)
+    }
+    await open()
+    await kind.selectOption('menu')
+    await query.fill('节点清单')
+    await text(results.first(), '节点管理').waitFor()
+    await query.press('Enter')
+    await page.waitForURL(url + '/console/nodes')
     await open()
     await query.fill(project.name)
     await option(other.id).waitFor()

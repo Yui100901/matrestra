@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { withHost } from './runtime.mjs'
-import { api, assign, bootstrap, button, enable, field, member, noOverflow, text } from './live.mjs'
+import { api, assign, bootstrap, button, choose, enable, field, member, noOverflow, text } from './live.mjs'
 
 export async function checkBuiltinServer(browser) {
   await withHost('dist-inventory', async (url, code, runtime) => {
@@ -48,6 +48,33 @@ export async function checkBuiltinServer(browser) {
     await reader.goto(url + '/console/nodes?node=' + nodes[0].id)
     await reader.waitForURL(/console\/servers\?server=/)
     await text(reader, '服务器已登记').waitFor()
+    await assign(admin, url, user.id, '服务器分组维护', ['nodes.read', 'nodes.groups', 'nodes.manage'])
+    await assign(admin, url, viewer.id, '服务器分组查看', ['nodes.approve'])
+    await page.goto(url + '/console/servers')
+    const long = '演示环境业务服务器'.repeat(4)
+    const first = nodes.find(n => n.name === '主机甲')
+    const group = { name: long, servers: true, members: [{ id: first.id, revision: first.revision, sceneRole: '' }] }
+    const { token } = await api(page, url, 'nodes/groups/review', { group })
+    const saved = await api(page, url, 'nodes/groups/save', { group, token })
+    for (const width of [320, 390, 1440]) {
+      await reader.setViewportSize({ width, height: 840 })
+      await reader.goto(url + '/console/servers')
+      await choose(reader, '筛选服务器分组', long + ' · 1', long)
+      await text(reader, long + ' · 1 台服务器').waitFor()
+      assert.equal(new URL(reader.url()).searchParams.get('group'), saved.id)
+      await noOverflow(reader)
+      assert.equal(await button(reader, '新建分组').count(), 0)
+      assert.equal(await text(reader, '主机乙').count(), 0)
+      await choose(reader, '筛选服务器分组', '未分组 · 1', '未分组')
+      await text(reader, '主机乙').waitFor()
+      assert.equal(await text(reader, '主机甲').count(), 0)
+      await choose(reader, '筛选服务器分组', '全部 · 2', '')
+      await text(reader, '主机甲').waitFor()
+      await noOverflow(reader)
+    }
+    await reader.goto(url + '/console/servers?group=missing')
+    await text(reader, '此分组不可用，请重新选择。').waitFor()
+    assert.equal(await text(reader, '主机甲').count(), 0)
     await page.close()
     await reader.close()
     const other = await api(admin, url, 'spaces', { slug: 'west', name: '西侧' })

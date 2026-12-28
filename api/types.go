@@ -74,6 +74,8 @@ var Endpoints = []Endpoint{
 	{"assistantStatus", "GET", "/api/v1/ai/status", AssistantStatus{}, nil},
 	{"assistantCheck", "POST", "/api/v1/ai/check", AssistantStatus{}, AssistantCheck{}},
 
+	{"deliveryFavorite", "POST", "/api/v1/delivery/services/favorite", PortalFavorite{}, PortalFavorite{}},
+	{"deliveryPortal", "POST", "/api/v1/delivery/services/portal", PortalPage{}, PortalQuery{}},
 	{"deliverySettings", "POST", "/api/v1/delivery/settings", DeliverySettings{}, DeliverySettingsQuery{}},
 	{"serviceVersionCheck", "POST", "/api/v1/delivery/services/version", ServiceVersionResult{}, ServiceVersionTarget{}},
 	{"deliverySettingsApply", "POST", "/api/v1/delivery/settings/apply", DeliverySettings{}, DeliverySettingsChange{}},
@@ -128,6 +130,9 @@ var Endpoints = []Endpoint{
 	{"repoApply", "POST", "/api/v1/delivery/repositories/apply", RepoSet{}, RepoApply{}},
 	{"repoLock", "POST", "/api/v1/delivery/repositories/lock", RepoLock{}, RepoRef{}},
 
+	{"opsVersion", "POST", "/api/v1/ops/version", OpsDefinition{}, OpsRef{}},
+	{"opsVersions", "POST", "/api/v1/ops/versions", OpsVersionPage{}, OpsRef{}},
+	{"opsSchedulePreview", "POST", "/api/v1/ops/schedule-preview", OpsOccurrences{}, OpsTiming{}},
 	{"opsList", "GET", "/api/v1/ops", OpsPage{}, nil},
 	{"opsTargetSave", "POST", "/api/v1/ops/targets/save", OpsSavedTarget{}, OpsSavedTarget{}},
 	{"opsHost", "POST", "/api/v1/ops/host", OpsHostPage{}, OpsHostQuery{}},
@@ -174,6 +179,10 @@ var Endpoints = []Endpoint{
 	{"serviceApply", "POST", "/api/v1/services/apply", ServicePolicy{}, ServiceApply{}},
 	{"serviceProbe", "POST", "/api/v1/services/probe", ServiceDetail{}, ServiceRef{}},
 
+	{"sshMountUsage", "POST", "/api/v1/ssh/metrics/directories", SSHMountReport{}, SSHRef{}},
+	{"sshMaintenanceImpact", "POST", "/api/v1/ssh/inspection/impact", SSHMaintenanceImpact{}, SSHInspectionRequest{}},
+	{"sshHistory", "POST", "/api/v1/ssh/metrics/history", SSHHistory{}, SSHHistoryRequest{}},
+	{"sshIncident", "POST", "/api/v1/ssh/incident", SSHIncident{}, SSHRef{}},
 	{"sshDetail", "POST", "/api/v1/ssh/detail", SSHDetail{}, NodeRef{}},
 	{"sshMetrics", "POST", "/api/v1/ssh/metrics", SSHMetrics{}, NodeRef{}},
 	{"sshMetricsSettings", "POST", "/api/v1/ssh/metrics/settings", SSHMetrics{}, SSHMetricsSettings{}},

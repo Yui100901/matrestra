@@ -52,6 +52,19 @@ func TestLogSubscriptions(t *testing.T) {
 		return v
 	}
 	v := save(api.LogSource{Name: "watch", Kind: "service", Target: "example", Enabled: true})
+	_, register, _ := h.operator(t, "register", "services.read", "logs.create")
+	duplicate := api.LogSource{Name: "new", Kind: "service", Target: v.Target}
+	for _, tc := range []struct {
+		ctx  context.Context
+		want error
+	}{{register, access.ErrDenied}, {owner, access.ErrConflict}} {
+		if _, err := s.Review(tc.ctx, api.LogReview{Source: duplicate}); !errors.Is(err, tc.want) {
+			t.Fatalf("duplicate review: got %v, want %v", err, tc.want)
+		}
+		if _, err := s.Apply(tc.ctx, api.LogApply{Source: duplicate}); !errors.Is(err, tc.want) {
+			t.Fatalf("duplicate registration: got %v, want %v", err, tc.want)
+		}
+	}
 	open := func(ctx context.Context, filter string) api.LogCursor {
 		t.Helper()
 		c, err := s.Open(ctx, api.LogRequest{LogRef: v.LogRef, Filter: filter, Position: "start"})

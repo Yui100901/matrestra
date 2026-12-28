@@ -2,7 +2,9 @@ import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, Button, Checkbox, Input, Tag } from 'antd'
 import type { AssistantAsk, AssistantCitation, AssistantContext, AssistantSession, AssistantSource, AssistantTurn } from '../../api/generated'
 import { blankPlan, DraftOptions, DraftReport } from './Drafts'
-import { PageLink } from '../../patterns/Navigation'
+import { PageLink, useNavigation } from '../../patterns/Navigation'
+import { useListPosition, type ListMemory } from '../../patterns/visits'
+import { useQuery } from '../../patterns/useQuery'
 import { useAction } from '../../patterns/useAction'
 import { useDraft } from '../../patterns/useDraft'
 import { Panel } from '../../ui'
@@ -43,6 +45,9 @@ function Turn({ turn, submitted, children }: { turn: AssistantTurn; submitted: b
   </article>
 }
 
+// Back from the graph directory re-reads the authorized conversation.
+// Retain only its locator on the same in-memory navigation entry.
+const returns = new WeakMap<ListMemory, { owner: string; id: string }>()
 const empty: AssistantSession = { id: '', revision: 0, turns: [] }
 const requestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
 
@@ -55,7 +60,14 @@ type Props = Context & {
   settings: () => void
 }
 export default function Conversation({ client, account, proposal, submitted, offline, settings, active, onDraft }: Props) {
-  const [session, setSession] = useState(empty)
+  const { memory } = useNavigation()
+  const owner = JSON.stringify([account.viewKey, account.space.id, account.member.id])
+  const [prior] = useState(() => returns.get(memory))
+  const [current, setSession] = useState<AssistantSession>()
+  const resume = !!prior?.id && prior.owner === owner && !current
+  const restored = useQuery(client, 'assistantSession', { id: prior?.id || '' }, resume)
+  const session = current ?? restored.data ?? empty
+  useListPosition(memory, !resume || !!restored.data || !!restored.error)
   const [question, edit] = useState('')
   const editor = useRef<HTMLLabelElement>(null)
   const composer = useRef<HTMLDivElement>(null)
@@ -140,10 +152,15 @@ export default function Conversation({ client, account, proposal, submitted, off
   }
   return <Panel title="问答与草稿预览" extra={<div className={s.actions}>
     {(manual || create) && !drafting && <Button type="primary" disabled={busy} onClick={() => { moveFocus.current = 'template'; toggleDraft(true) }}>使用离线模板</Button>}
-    {(manual || create) && <PageLink to="engine" label="打开手工工作台" />}
+    {(manual || create) && <PageLink to="engine" label="查看已有执行图" onVisit={() => {
+      if (session.id) returns.set(memory, { owner, id: session.id })
+      else returns.delete(memory)
+    }} />}
     {manage && <Button onClick={settings}>检查模型设置</Button>}
   </div>}>
     <div className={s.stack}>
+      {restored.error && <Alert type="warning" title="无法恢复原会话，请核对权限或重新读取会话。" />}
+      {(drafting || session.turns.some(t => t.suggestion)) && <div className={s.muted}>查看执行图只打开目录，不保存建议。返回后会重新读取本会话。</div>}
       {offline && !drafting && <div className={s.note}>{manual || create ?
         '未配置外部模型，可直接使用离线模板预览执行图。' : '未配置外部模型，请联系管理员配置。离线模板需要执行图读取或创建权限。'}</div>}
       <div className={s.row}>
@@ -152,7 +169,7 @@ export default function Conversation({ client, account, proposal, submitted, off
         </Button>
         {session.id && <>
           <span className={s.muted}>本人最近 20 轮 · 修订 {session.revision}</span>
-          <Button disabled={busy} onClick={() => { setSession(empty); remember(undefined); report(''); clear() }}>新建会话</Button>
+          <Button disabled={busy} onClick={() => { returns.delete(memory); setSession(empty); remember(undefined); report(''); clear() }}>新建会话</Button>
         </>}
       </div>
       <div role="log" className={s.stack} aria-label="会话记录">

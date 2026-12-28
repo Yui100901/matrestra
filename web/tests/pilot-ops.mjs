@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { acknowledge, api, assign, bootstrap, button, choose, enable, field, member, noOverflow, secret, settledDialog } from './live.mjs'
 import { directOps, manualOps } from './ops-saves.mjs'
 import { launch, withHost } from './runtime.mjs'
+import { sameServerRelease } from './pilot-ops-release.mjs'
 import { appendFromList, createFromList } from './pilot-ops-groups.mjs'
 
 const fromList = process.argv[2] === '--node-list'
@@ -256,6 +257,10 @@ try {
     revision: 1, root: '/srv/releases', probe: '/opt/probe' }]
   await withHost('dist-' + tag, (url, code) => pilot(browser, hosts, url, code), run => run('setup-code'), tag, { deployHosts })
   if (!fromList) await manualOps(browser, hosts[0], tag, enrollment)
+  if (tag === 'complete' && fromList) {
+    await sameServerRelease(browser, hosts[0])
+    assert.equal(hosts[0].exec('cat', '/srv/releases/sample/current/index.html'), 'Matrestra release on one server')
+  }
 } finally {
   try { await browser.close() }
   finally { if (containers.length) docker(['stop', '--time=1', ...containers]) }

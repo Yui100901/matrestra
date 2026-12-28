@@ -7,8 +7,8 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strconv"
 	"strings"
-	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -57,6 +57,7 @@ func recordInspection(v *api.SSHInspections, snapshot api.SSHInspectionSnapshot)
 	if v.Baseline != nil {
 		snapshot.BaselineID = v.Baseline.ID
 		snapshot.Baseline = v.Baseline.Sample
+		snapshot.BaselineFields = v.Baseline.BaselineFields
 	}
 	v.History = append([]api.SSHInspectionSnapshot{snapshot}, v.History[:min(len(v.History), inspectionLimit-1)]...)
 }
@@ -68,22 +69,34 @@ func (s *Service) scheduleInspection(ctx context.Context, tx *sql.Tx, task attem
 		return false, err
 	}
 	muted := maintenanceActive(v.Maintenance, at)
-	if task.job == nil || v.IntervalHours == 0 || v.NextAt > at {
+	cadence := inspectionCadence(v.IntervalHours, v.IntervalMinutes)
+	if task.job == nil || cadence == 0 || v.NextAt > at {
 		return muted, nil
 	}
-	recordInspection(&v, api.SSHInspectionSnapshot{ID: rand.Text(), CreatedAt: at, Scheduled: true, Collection: *s.summary(c), Sample: sample})
-	v.NextAt = at + int64(v.IntervalHours)*time.Hour.Milliseconds()
+	id := scheduledReport(&v, at, cadence)
+	recordInspection(&v, api.SSHInspectionSnapshot{ID: id, CreatedAt: at, Scheduled: true, Collection: *s.summary(c), Sample: sample})
 	return muted, saveInspections(ctx, tx, space, node, v)
 }
 
+// All members of one batch use the same due time as the report key. Slow
+// hosts skip missed intervals without gradually shifting future batches.
+func scheduledReport(v *api.SSHInspections, at, cadence int64) string {
+	if v.ScheduleID == "" {
+		v.ScheduleID = rand.Text()
+	}
+	due := v.NextAt + (at-v.NextAt)/cadence*cadence
+	v.NextAt = due + cadence
+	return v.ScheduleID + "-" + strconv.FormatInt(due, 36)
+}
+
 func validateInspection(in api.SSHInspectionRequest, now int64) bool {
-	if len(in.Targets) == 0 || len(in.Targets) > 32 {
+	if len(in.Targets) == 0 || len(in.Targets) > 32 || !baselineFields(in) {
 		return false
 	}
 	switch in.Action {
 	case "record", "baseline", "clear_baseline", "end":
 	case "schedule":
-		if in.IntervalHours < 0 || in.IntervalHours > 24*365 {
+		if in.IntervalHours < 0 || in.IntervalHours > 24*365 || in.IntervalMinutes < 0 || in.IntervalMinutes > 10080 || in.IntervalHours > 0 && in.IntervalMinutes > 0 {
 			return false
 		}
 	case "maintenance":
@@ -95,6 +108,9 @@ func validateInspection(in api.SSHInspectionRequest, now int64) bool {
 	}
 	seen := map[string]bool{}
 	for _, t := range in.Targets {
+		if len(t.Services) > 128 || len(t.Services) > 0 && in.Action != "maintenance" {
+			return false
+		}
 		if t.Target.NodeID == "" || seen[t.Target.NodeID] || in.Action == "baseline" && t.SnapshotID == "" || in.Action == "record" && t.AttemptedAt == 0 {
 			return false
 		}
@@ -113,9 +129,17 @@ func (s *Service) Inspection(ctx context.Context, in api.SSHInspectionRequest) (
 		if !validateInspection(in, now) {
 			return access.ErrInvalid
 		}
+		var reference *api.SSHInspectionSnapshot
+		if in.ReferenceID != "" {
+			// The reference itself is in the same all-or-nothing target set.
+			// Authorize it first, then reuse the exact report selected below.
+			in.Targets = slices.Clone(in.Targets)
+			idx := slices.IndexFunc(in.Targets, func(v api.SSHInspectionTarget) bool { return v.Target.NodeID == in.ReferenceID })
+			in.Targets[0], in.Targets[idx] = in.Targets[idx], in.Targets[0]
+		}
 		for _, t := range in.Targets {
 			node := t.Target.NodeID
-			n, b, err := s.load(ctx, tx, a, node, "ssh.collect")
+			n, b, err := s.metricAccess(ctx, tx, a, node)
 			if err != nil {
 				return err
 			}
@@ -124,14 +148,7 @@ func (s *Service) Inspection(ctx context.Context, in api.SSHInspectionRequest) (
 					return err
 				}
 			}
-			if b.SSHRef != t.Target || b.State != "trusted" || b.Trusted != b.Observed || b.Trusted.Fingerprint == "" {
-				return access.ErrConflict
-			}
-			versions, err := s.Vault.ConnectionVersions(ctx, tx, a.Space, b.CredentialID)
-			if err != nil {
-				return err
-			}
-			if versions[b.CredentialID] != b.Version {
+			if b.SSHRef != t.Target {
 				return access.ErrConflict
 			}
 			v, err := readInspections(ctx, tx, a.Space, node)
@@ -157,13 +174,24 @@ func (s *Service) Inspection(ctx context.Context, in api.SSHInspectionRequest) (
 				recordInspection(&v, api.SSHInspectionSnapshot{ID: id, CreatedAt: now, Collection: *c, Sample: d.Sample})
 			case "baseline":
 				idx := slices.IndexFunc(v.History, func(item api.SSHInspectionSnapshot) bool { return item.ID == t.SnapshotID })
-				if idx < 0 || v.History[idx].Sample == nil {
+				if idx < 0 || v.History[idx].Sample == nil && reference == nil {
 					return access.ErrConflict
 				}
 				snap := v.History[idx]
+				if reference != nil {
+					if reference.ID != snap.ID {
+						return access.ErrConflict
+					}
+					snap = *reference
+				}
 				snap.Baseline = nil
 				snap.BaselineID = ""
+				snap.BaselineFields = in.Fields
+				snap.Sample = factsOnly(snap.Sample, in.Fields)
 				v.Baseline = &snap
+				if node == in.ReferenceID {
+					reference = &snap
+				}
 			case "clear_baseline":
 				if v.Baseline == nil {
 					return access.ErrConflict
@@ -173,28 +201,39 @@ func (s *Service) Inspection(ctx context.Context, in api.SSHInspectionRequest) (
 				if m := v.Maintenance; m != nil && m.EndedAt == 0 && m.EndsAt > now {
 					return access.ErrConflict
 				}
-				v.Maintenance = &api.SSHMaintenance{ID: id, StartsAt: in.StartsAt, EndsAt: in.EndsAt, Reason: in.Reason}
+				if v.Maintenance != nil {
+					v.Windows = append([]api.SSHMaintenance{*v.Maintenance}, v.Windows[:min(len(v.Windows), inspectionLimit-1)]...)
+				}
+				v.Maintenance = &api.SSHMaintenance{ID: id, StartsAt: in.StartsAt, EndsAt: in.EndsAt, Reason: in.Reason, ServiceCount: len(t.Services)}
 			case "end":
 				if m := v.Maintenance; m == nil || m.EndedAt != 0 || m.EndsAt <= now {
 					return access.ErrConflict
 				}
 				v.Maintenance.EndedAt = now
 			case "schedule":
+				v.ScheduleID = ""
 				v.IntervalHours = in.IntervalHours
+				v.IntervalMinutes = in.IntervalMinutes
 				v.NextAt = 0
-				if in.IntervalHours > 0 {
+				if in.IntervalHours > 0 || in.IntervalMinutes > 0 {
 					policy, err := metricSettings(ctx, tx, a.Space, t.Target)
 					if err != nil {
 						return err
 					}
-					if !policy.Config.Enabled || policy.Next == 0 {
+					if !policy.Config.Enabled || policy.Next == 0 || int64(policy.Config.IntervalSeconds)*1000 > inspectionCadence(in.IntervalHours, in.IntervalMinutes) {
 						return access.ErrConflict
 					}
+					v.ScheduleID = id
 					v.NextAt = now
 				}
 			}
 			if err := saveInspections(ctx, tx, a.Space, node, v); err != nil {
 				return err
+			}
+			if in.Action == "maintenance" || in.Action == "end" {
+				if err := s.updateSilence(ctx, tx, a, t, *v.Maintenance); err != nil {
+					return err
+				}
 			}
 			if err := s.Audit(ctx, tx, a, "ssh.inspection."+in.Action, node); err != nil {
 				return err

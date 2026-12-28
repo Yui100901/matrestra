@@ -62,6 +62,8 @@ export default function Home(props: Context) {
   const status = features.filter(v => v.Overview && visible.has(v.id) && (!v.showOverview || v.showOverview(props.account)))
   const previous = picks(recent)
   const { space, member } = props.account
+  const Portal = links.some(v => v.id === 'delivery') && props.account.scoped.includes('delivery.artifacts')
+    ? features.find(v => v.id === 'delivery')?.ServicePortal : undefined
   return <div className={s.stack} {...restore}>
     <PageHeader title="工作台" description={space.name + ' · ' + member.displayName + ' · ' + member.handle} />
     {!!previous.length && <section aria-label="最近访问" className={s.recent}>
@@ -74,6 +76,7 @@ export default function Home(props: Context) {
         <Suspense key={id} fallback={<LoadState state="loading" />}><Overview {...props} /></Suspense>)}
       {visible.has('modules') && <Modules {...props} />}
     </section>}
+    {Portal && <Suspense fallback={null}><Portal {...props} /></Suspense>}
     <Panel title="当前空间">
       <div className={s.help}>可访问 {visible.size} 个功能。按 Ctrl / ⌘ K 打开全局搜索，用方向键选择资源或功能，按 Enter 打开。</div>
       <div className={s.tools}>

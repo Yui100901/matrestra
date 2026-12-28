@@ -6,6 +6,20 @@ import (
 	"github.com/Yui100901/matrestra/api"
 )
 
+func TestScheduledReportsStayAligned(t *testing.T) {
+	a := api.SSHInspections{ScheduleID: "batch", NextAt: 2000}
+	b := a
+	first := scheduledReport(&a, 2010, 1000)
+	if first != scheduledReport(&b, 2930, 1000) || a.NextAt != 3000 || b.NextAt != a.NextAt {
+		t.Fatal("first batch drifted", a, b)
+	}
+	second := scheduledReport(&a, 3480, 1000)
+	missed := scheduledReport(&b, 4520, 1000)
+	if first == second || missed == second || missed != scheduledReport(&a, 4670, 1000) || a.NextAt != 5000 || b.NextAt != a.NextAt {
+		t.Fatal("late sample in wrong interval", a, b)
+	}
+}
+
 func TestInspectionWindowsAndSnapshots(t *testing.T) {
 	m := &api.SSHMaintenance{StartsAt: 10, EndsAt: 20}
 	if maintenanceActive(m, 9) || !maintenanceActive(m, 10) || maintenanceActive(m, 20) {

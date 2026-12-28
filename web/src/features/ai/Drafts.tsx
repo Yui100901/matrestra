@@ -2,6 +2,7 @@ import { Alert, Button, Select, Tag } from 'antd'
 import type { AssistantDraft, AssistantPlan } from '../../api/generated'
 import type { Client } from '../../api/client'
 import { useRead } from '../../patterns/useRead'
+import DraftFlow from './DraftFlow'
 import s from '../../patterns/Fields.module.css'
 
 const methods = { template: '离线模板', model: '模型建议', combined: '模板与模型组合' }
@@ -54,6 +55,7 @@ export function DraftReport({ data, reviewing = false }: { data: AssistantDraft;
       title={!data.valid ? '草稿仍有缺项，不能提交保存' : reviewing ? '提案生成时已通过编译与要求检查' : '编译与要求检查通过，尚未保存'}
       description={[...data.problems, ...data.issues.map(i => [i.node, i.field, i.reason].filter(Boolean).join(' · '))]
         .map((message, index) => <div key={index}>{message}</div>)} />
+    <DraftFlow data={data} />
     {Object.entries(rules).map(([key, label]) => {
       const entries = data.requirements.filter(r => r.rule === key)
       return entries.length > 0 && <div className={s.actions} key={key}>
@@ -75,6 +77,7 @@ export function DraftReport({ data, reviewing = false }: { data: AssistantDraft;
     </div>
     <details>
       <summary>查看 {draft.nodes.length} 个步骤和 {draft.edges.length} 条连线</summary>
+      <div className={s.muted}>技术明细 · JSON</div>
       <pre className={s.wrap}>{JSON.stringify(draft, null, 2)}</pre>
     </details>
   </div>

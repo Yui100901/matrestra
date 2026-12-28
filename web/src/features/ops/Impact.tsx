@@ -1,12 +1,13 @@
 import type { OpsPreview, OpsSchedule } from '../../api/generated'
 import { Exclusions } from './GroupSource'
 import { actions } from './Definition'
+import { timingLabel, zoned } from './Timing'
 import s from '../../patterns/Fields.module.css'
 
 const commands: Record<string, string> = {
   uptime: '查询运行时间与负载', disk: '查询根文件系统空间', kernel: '查询内核名称与版本',
 }
-const schedule = (v: OpsSchedule) => v.cron + ' · ' + v.zone + ' · ' + (v.missed === 'once' ? '合并补跑一次' : '记录并跳过')
+const schedule = (v: OpsSchedule) => timingLabel(v.cron) + ' · ' + v.zone + ' · ' + (v.missed === 'once' ? '合并补跑一次' : '记录并跳过')
 const runState: Record<string, string> = { running: '执行中', paused: '已暂停', failed: '已失败', review: '待核对', blocked: '已阻断' }
 const outdated = (review: OpsPreview) => !!review.planRevision && review.planRevision !== review.definition.revision
 
@@ -53,10 +54,10 @@ export default function Impact({ review, actor }: { review: OpsPreview; actor: s
         <strong>当前方案　{current.name} · 修订 {current.revision}</strong>
         <div className={s.code}>{actions[current.kind]}　{current.command || current.path}</div>
         <div className={s.code}>当前目标　{current.nodes.join('、')}</div>
-        {current.cron ? <>
-          <div>{schedule(current)} · 下次计划时间（本地）{new Date(replacement.nextAt).toLocaleString()}</div>
+        {current.cron && replacement.nextAt ? <>
+          <div>{schedule(current)} · 下次计划时间 {zoned(replacement.nextAt, current.zone)}</div>
           <div>仅解除本次运行的重叠保护。到时仍会核对其他未结束运行、权限、目标和凭据。</div>
-        </> : <div>当前为手动方案，结束旧运行不会启用定时计划。</div>}
+        </> : <div>{current.cron ? '单次计划已结束' : '当前为手动方案'}，结束旧运行不会启用定时计划。</div>}
       </div>
       <div className={s.code}>处置工单　{review.evidence}</div>
       <strong>以下 {review.targets.length} 台不再派发旧操作</strong>

@@ -18,10 +18,13 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("opsHostReview"), httpx.Post(s.HostReview))
 	r.Post(api.Path("opsHostApply"), httpx.Post(s.HostApply))
 	r.Post(api.Path("opsWeek"), httpx.Post(s.Week))
+	r.Post(api.Path("opsSchedulePreview"), httpx.Post(s.SchedulePreview))
 	r.Post(api.Path("opsExpand"), httpx.Post(s.Expand))
 	r.Post(api.Path("opsPreview"), httpx.Post(s.Preview))
 	r.Post(api.Path("opsReview"), httpx.Post(s.Review))
 	r.Post(api.Path("opsApply"), httpx.Post(s.Apply))
 	r.Post(api.Path("opsDetail"), httpx.Post(s.Detail))
 	r.Post(api.Path("opsPlanRuns"), httpx.Post(s.PlanRuns))
+	r.Post(api.Path("opsVersions"), httpx.Post(s.Versions))
+	r.Post(api.Path("opsVersion"), httpx.Post(s.Version))
 }

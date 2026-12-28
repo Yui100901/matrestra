@@ -12,6 +12,7 @@ import (
 )
 
 type serviceProfile struct {
+	Tags         []string                    `json:"tags"`
 	Repositories []api.ServiceRepository     `json:"repositories"`
 	ServiceType  string                      `json:"serviceType"`
 	Description  string                      `json:"description"`
@@ -37,6 +38,7 @@ func projectServices(ctx context.Context, tx *sql.Tx, space, project string) ([]
 			return nil, err
 		}
 		v.ServiceType, v.Description, v.Addresses, v.Products = p.ServiceType, p.Description, p.Addresses, p.Products
+		v.Tags = p.Tags
 		v.Repositories = p.Repositories
 		out = append(out, v)
 	}
@@ -128,7 +130,7 @@ func (s *Service) ApplyProjectService(ctx context.Context, input api.ProjectServ
 		}
 		raw, err := json.Marshal(serviceProfile{
 			ServiceType: in.ServiceType, Description: in.Description, Addresses: in.Addresses,
-			Products: in.Products, Repositories: in.Repositories,
+			Products: in.Products, Repositories: in.Repositories, Tags: in.Tags,
 		})
 		if err != nil {
 			return err
@@ -139,6 +141,11 @@ func (s *Service) ApplyProjectService(ctx context.Context, input api.ProjectServ
  name=excluded.name,revision=excluded.revision,profile=excluded.profile,removed=excluded.removed WHERE revision=?`,
 			a.Space, in.ProjectID, in.Service, in.Name, in.Revision, string(raw), in.Remove, previous)); err != nil {
 			return err
+		}
+		if in.Remove {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM delivery_service_favorites WHERE space_id=? AND project_id=? AND service=?", a.Space, in.ProjectID, in.Service); err != nil {
+				return err
+			}
 		}
 		return s.Audit(ctx, tx, a, event, in.ProjectID+"."+in.Service)
 	})

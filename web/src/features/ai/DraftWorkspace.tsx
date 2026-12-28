@@ -68,7 +68,9 @@ export default function DraftWorkspace(props: Props) {
   }
   function proposal(turn: AssistantTurn, working: boolean) {
     const plan = turn.suggestion?.plan
-    if (!proposer || !turn.suggestion?.valid || !plan?.graphId) return null
+    if (!turn.suggestion?.valid) return null
+    if (!plan?.graphId) return <div className={s.muted}>当前为独立预览。若要替换草稿，请选择已有执行图并按最新修订重新生成、核对。</div>
+    if (!proposer) return <div className={s.muted}>当前仅可核对建议。发起保存需具备提案和目标图编辑权限。</div>
     const existing = list.data?.items.find(p => p.turnId === turn.id)
     if (existing) return <div className={s.actions}>
       <span className={s.code}>操作编号 {existing.id}</span>
@@ -76,7 +78,9 @@ export default function DraftWorkspace(props: Props) {
     </div>
     const enabled = tools.data?.policies.some(p => p.enabled && p.tool === tool && p.graphId === plan.graphId &&
       p.memberId === account.member.id && p.memberRevision === account.member.revision)
-    if (!enabled || !turn.suggestion.grants.some(g => g.permission === 'engine.edit' && g.state === 'granted')) return null
+    if (!enabled || !turn.suggestion.grants.some(g => g.permission === 'engine.edit' && g.state === 'granted')) {
+      return <div className={s.muted}>暂不能保存，请核对该图的编辑权限和草稿工具授权。</div>
+    }
     return <div className={s.note}>
       <div className={s.code}>{plan.graphId} · 图修订 {plan.graphRevision}</div>
       <p>提交后，有权审批此图的成员可查看本轮问题与完整候选图。提案有效 15 分钟，继续在本会话提问会使原提案失效。</p>

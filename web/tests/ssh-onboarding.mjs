@@ -74,7 +74,11 @@ export async function checkSSHOnboarding(browser, capture) {
     assert.equal(await field(page, 'SSH 登录用户').inputValue(), 'fixture')
     const detail = () => call('ssh/detail', { id: node.id })
     const configure = async version => {
-      await choose(page, '连接凭据', credential.id + ' · v' + version)
+      const refs = await call('vault/references')
+      const ref = refs.find(r => r.credentialId === credential.id && r.version === version && r.target === endpoints[0].id)
+      assert.equal(ref.credentialName, '机房连接')
+      const suffix = ref.referenceId.slice(0, 4) + '…' + ref.referenceId.slice(-6)
+      await choose(page, '连接凭据', '机房连接 · v' + version + ' · ' + suffix)
       const posted = page.waitForRequest('**/api/v1/ssh/apply')
       await click(version === 1 ? '保存接入配置' : '核对接入变更')
       if (version !== 1) await acknowledge(page, '/ssh/review')

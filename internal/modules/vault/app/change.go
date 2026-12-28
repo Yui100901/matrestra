@@ -82,7 +82,7 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 	if v.Credential.Revision != c.Revision {
 		return cmd, access.ErrConflict
 	}
-	v.Consumers, err = references(ctx, tx, a.Space, c.ID, "", 0)
+	v.Consumers, err = references(ctx, tx, a.Space, c.ID, "", 0, false)
 	if err != nil {
 		return cmd, err
 	}

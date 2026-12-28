@@ -8,6 +8,7 @@ import { calendar } from './calendar'
 
 export const ops: Entry[] = [
   { id: 'ops', label: '分批运维', icon: <PartitionOutlined />, permission: ['ops.read'],
+    ServerConfigFiles: lazy(() => import('../ops/ServerConfigFiles')),
     HostCommands: lazy(() => import('../ops/HostCommands')), Page: lazy(() => import('../ops/Ops')) },
 ]
 export const features: Entry[] = [...base, ...services, ...logs, ...ops, calendar]

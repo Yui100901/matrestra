@@ -297,7 +297,15 @@ func TestAuditDirectoryAndCategories(t *testing.T) {
 	if v, err := h.s.SearchAudit(ctx, q); err != nil || len(v.Items) != 0 {
 		t.Fatal(v, err)
 	}
+	q.Query = "worker1"
+	if v, err := h.s.SearchAudit(ctx, q); err != nil || len(v.Items) != 0 {
+		t.Fatal("login name without directory grant", v, err)
+	}
 	binding := h.bind(t, auditor, h.create(t, "成员目录", "iam.members"), domain.Whole)
+	q.Query = "WORKER1"
+	if v, err := h.s.SearchAudit(ctx, q); err != nil || len(v.Items) != 1 || v.Items[0].Subject != one.ID || v.Items[0].SubjectName != "值班员" || !slices.Equal(v.Items[0].Matched, []string{"subject"}) {
+		t.Fatal("visible login must distinguish identical display names", v, err)
+	}
 	for _, word := range []string{"值班员", "群组", "群控", "batches."} {
 		q.Query = word
 		v, err := h.s.SearchAudit(ctx, q)
@@ -314,12 +322,36 @@ func TestAuditDirectoryAndCategories(t *testing.T) {
 			}
 		}
 	}
+	// A login identifies the same membership after a display name change.
+	// Match the current directory only, even for events written before it.
+	if err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE memberships SET display_name='worker1 领班' WHERE id=?", one.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	q.Field = "subject"
+	for _, word := range []string{"worker1", "领班", one.ID} {
+		q.Query = word
+		v, err := h.s.SearchAudit(ctx, q)
+		if err != nil || len(v.Items) != 1 || v.Items[0].Subject != one.ID || v.Items[0].SubjectName != "worker1 领班" || len(v.Items[0].Matched) != 0 {
+			t.Fatal("current handle, name and ID must resolve once", word, v, err)
+		}
+	}
+	q.Query = "值班员"
+	if v, err := h.s.SearchAudit(ctx, q); err != nil || len(v.Items) != 1 || v.Items[0].Subject != two.ID {
+		t.Fatal("old display name", v, err)
+	}
 	if err := h.s.Withdraw(h.admin, withdraw(binding)); err != nil {
 		t.Fatal(err)
 	}
 	q.Query = "值班员"
 	if v, err := h.s.SearchAudit(ctx, q); err != nil || len(v.Items) != 0 {
 		t.Fatal(v, err)
+	}
+	q.Query = "worker1"
+	if v, err := h.s.SearchAudit(ctx, q); err != nil || len(v.Items) != 0 {
+		t.Fatal("login name after revocation", v, err)
 	}
 	q = api.AuditQuery{Category: "devices"}
 	page, err := h.s.SearchAudit(ctx, q)

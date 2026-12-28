@@ -179,7 +179,9 @@
       "002_probe.sql",
       "003_collection.sql",
       "004_metrics.sql",
-      "005_inspection.sql"
+      "005_inspection.sql",
+      "006_maintenance_links.sql",
+      "007_metric_history.sql"
     ],
     "page": {
       "title": "SSH 接入",
@@ -201,7 +203,8 @@
       "010_services.sql",
       "011_product_definitions.sql",
       "012_service_details.sql",
-      "013_protection.sql"
+      "013_protection.sql",
+      "014_service_favorites.sql"
     ],
     "page": {
       "title": "项目交付",
@@ -336,7 +339,8 @@
       "001_ops.sql",
       "002_host.sql",
       "003_policies.sql",
-      "004_saved_targets.sql"
+      "004_saved_targets.sql",
+      "005_plan_versions.sql"
     ],
     "page": {
       "title": "分批运维",
