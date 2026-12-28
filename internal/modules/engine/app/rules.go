@@ -347,6 +347,11 @@ func (s *Service) RuleApply(ctx context.Context, in api.RuleApply) (api.GraphRul
 	var out api.GraphRule
 	err := s.Run(ctx, "engine.rule", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		c := in.Change
+		if in.Fanout {
+			if err := s.guardFanoutRule(ctx, tx, a, c); err != nil {
+				return err
+			}
+		}
 		d, err := s.inspectRule(ctx, tx, a, c)
 		if err != nil {
 			return err

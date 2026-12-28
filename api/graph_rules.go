@@ -49,6 +49,7 @@ type RuleReview struct {
 	Proof  Proof      `json:"proof,omitempty"`
 }
 type RuleApply struct {
+	Fanout    bool       `json:"fanout,omitempty"`
 	Change    RuleChange `json:"change"`
 	Token     string     `json:"token,omitempty"`
 	RequestID string     `json:"requestId,omitempty"`

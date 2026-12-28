@@ -267,6 +267,9 @@ var Endpoints = []Endpoint{
 
 	{"graphStart", "POST", "/api/v1/engine/start", GraphRun{}, StartGraph{}},
 	{"graphArtifactInputs", "POST", "/api/v1/engine/artifact-inputs", ArtifactInputs{}, ArtifactRef{}},
+	{"graphFanoutPreview", "POST", "/api/v1/engine/fanout/preview", FanoutPreview{}, FanoutSpec{}},
+	{"graphFanoutCreate", "POST", "/api/v1/engine/fanout/create", FanoutCreated{}, FanoutCreate{}},
+	{"graphFanoutLinks", "POST", "/api/v1/engine/fanout/links", []FanoutLink{}, ProjectRef{}},
 	{"graphHistory", "POST", "/api/v1/engine/history", []GraphRun{}, GraphRef{}},
 	{"graphHistoryPage", "POST", "/api/v1/engine/history/page", GraphHistoryPage{}, GraphHistoryFilter{}},
 	{"graphServiceLinks", "POST", "/api/v1/engine/service-links", []GraphServiceLink{}, GraphServiceQuery{}},

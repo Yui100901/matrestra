@@ -45,6 +45,7 @@ func mountDelivery(ctx context.Context, r chi.Router, rt access.Runtime, init st
 		return err
 	}
 	init.ports.engine.CheckEnvironmentSources = s.CheckEnvironmentSources
+	init.ports.engine.CheckFanout = s.CheckFanout
 	if err := s.RecoverStreams(ctx); err != nil {
 		return err
 	}

@@ -2834,6 +2834,7 @@ export interface RuleReview {
   proof?: Proof;
 }
 export interface RuleApply {
+  fanout?: boolean;
   change: RuleChange;
   token?: string;
   requestId?: string;
@@ -3838,6 +3839,41 @@ export interface ArtifactInputs {
   artifact: Artifact;
   items: Array<ArtifactInput>;
   origin?: string;
+}
+export interface FanoutPreview {
+  digest: string;
+  build: GraphDraft;
+  deploy: Array<GraphDraft>;
+}
+export interface FanoutRoute {
+  name: string;
+  product: BuildProduct;
+  targets: Array<string>;
+  batch: number;
+}
+export interface FanoutSpec {
+  projectId: string;
+  name: string;
+  profile: string;
+  repository: boolean;
+  lockId?: string;
+  routes: Array<FanoutRoute>;
+}
+export interface FanoutCreated {
+  build: string;
+  deploy: Array<string>;
+}
+export interface FanoutCreate {
+  spec: FanoutSpec;
+  digest: string;
+  requestId: string;
+}
+export interface FanoutLink {
+  build: GraphRef;
+  deploy: GraphRef;
+  product: BuildProduct;
+  state: string;
+  rule?: RuleSpec | null;
 }
 export interface GraphHistoryPage {
   items: Array<GraphRun>;
@@ -6548,6 +6584,9 @@ export interface Requests {
   projectCheck: ProjectUse;
   graphStart: StartGraph;
   graphArtifactInputs: ArtifactRef;
+  graphFanoutPreview: FanoutSpec;
+  graphFanoutCreate: FanoutCreate;
+  graphFanoutLinks: ProjectRef;
   graphHistory: GraphRef;
   graphHistoryPage: GraphHistoryFilter;
   graphServiceLinks: GraphServiceQuery;
@@ -7009,6 +7048,9 @@ export interface Responses {
   projectCheck: Done;
   graphStart: GraphRun;
   graphArtifactInputs: ArtifactInputs;
+  graphFanoutPreview: FanoutPreview;
+  graphFanoutCreate: FanoutCreated;
+  graphFanoutLinks: Array<FanoutLink>;
   graphHistory: Array<GraphRun>;
   graphHistoryPage: GraphHistoryPage;
   graphServiceLinks: Array<GraphServiceLink>;
@@ -7470,6 +7512,9 @@ export const endpoints = {
   projectCheck: { method: "POST", path: "/api/v1/projects/check" }, // Done
   graphStart: { method: "POST", path: "/api/v1/engine/start" }, // GraphRun
   graphArtifactInputs: { method: "POST", path: "/api/v1/engine/artifact-inputs" }, // ArtifactInputs
+  graphFanoutPreview: { method: "POST", path: "/api/v1/engine/fanout/preview" }, // FanoutPreview
+  graphFanoutCreate: { method: "POST", path: "/api/v1/engine/fanout/create" }, // FanoutCreated
+  graphFanoutLinks: { method: "POST", path: "/api/v1/engine/fanout/links" }, // Array<FanoutLink>
   graphHistory: { method: "POST", path: "/api/v1/engine/history" }, // Array<GraphRun>
   graphHistoryPage: { method: "POST", path: "/api/v1/engine/history/page" }, // GraphHistoryPage
   graphServiceLinks: { method: "POST", path: "/api/v1/engine/service-links" }, // Array<GraphServiceLink>
