@@ -27,7 +27,7 @@ import (
 func graphResourcesConsole(t *testing.T, tag string) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Minute)
 	defer cancel()
-	h := newTransfers(t, "test", "delivery.configure", "delivery.build", "engine.read", "engine.create", "engine.edit", "engine.publish", "engine.run",
+	h := newTransfers(t, "test", "delivery.configure", "delivery.build", "engine.read", "engine.create", "engine.edit", "engine.publish", "engine.run", "engine.rules",
 		"projects.manage", "projects.automate", "catalog.read", "nodes.read", "ssh.use", "ssh.read", "vault.use")
 	if err := h.s.InstallRoot(ctx, operatorProof().Password, true); err != nil {
 		t.Fatal(err)
@@ -54,11 +54,13 @@ func graphResourcesConsole(t *testing.T, tag string) {
 	g.CheckProject = h.service.CheckGraphProject
 	g.CheckArtifact = h.svc.CheckGraphArtifact
 	g.ArtifactSource = h.svc.ArtifactSource
+	g.CheckFanout = h.svc.CheckFanout
 	if err := g.Install(graphs.Provider{Spec: domain.Shell(), Handler: buildStep{h.svc}}, graphs.Provider{Spec: domain.Deploy(), Handler: deployStep{h.svc}}); err != nil {
 		t.Fatal(err)
 	}
 	h.svc.Graph = g
 	h.svc.Use = h.service.RequireUse
+	h.svc.Builders = []domain.Builder{{Space: h.space, User: "ci", Fingerprint: h.target.Fingerprint}}
 	h.bus.Now = time.Now
 	h.set.ProjectID = id
 	artifact := h.seedArtifact(t, h.space, 0)
@@ -86,11 +88,14 @@ func graphResourcesConsole(t *testing.T, tag string) {
 		t.Fatalf("graph resources %s: %v\n%s", tag, err, data)
 	}
 	if err := h.db.View(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		var runs int
+		var runs, enabled int
 		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM engine_runs WHERE space_id=?", h.space).Scan(&runs); err != nil {
 			return err
 		}
-		if runs != 0 || h.sends != 0 || h.switches != 0 {
+		if err := tx.QueryRowContext(ctx, "SELECT count(*) FROM engine_rules WHERE space_id=? AND enabled=1", h.space).Scan(&enabled); err != nil {
+			return err
+		}
+		if runs != 0 || enabled != 0 || h.sends != 0 || h.switches != 0 {
 			t.Error("editing ran a deployment")
 		}
 		return nil

@@ -31,6 +31,8 @@ import { actions as dockerActions, dockerEntry, dockerPreset, settings, type Doc
 import DockerPresetDialog, { DockerPresetFields, useComposeReader } from '../engine/DockerPresetFields'
 import { batches, candidates, firstRelease, preferredProduct, runtimeChoices } from './ProjectChainsBatches'
 import ProjectChainsTargets from './ProjectChainsTargets'
+import ProjectFanout from './ProjectFanout'
+import FanoutLinks from './FanoutLinks'
 import { has } from '../inventory/labels'
 import { ProjectScope, pin, targetLabel } from '../engine/ProjectScope'
 import type { ChainScope } from '../engine/ProjectScope'
@@ -60,6 +62,7 @@ const presets = {
   DEPLOY_IMAGE: { title: '部署镜像', desc: '已有镜像、私库或产物 → 隔离测试容器', icon: <DeploymentUnitOutlined /> },
   COMPOSE: { title: 'Docker Compose', desc: '从清单创建可编辑的测试步骤，或按依赖发布整个服务栈', icon: <DeploymentUnitOutlined /> },
   BUILD_DISTRIBUTE: { title: '构建并部署', desc: '构建 → 传递产物 → 同机或跨机部署', icon: <DeploymentUnitOutlined /> },
+  SPLIT_DEPLOY: { title: '构建一次，按产物分别分发', desc: '1 条构建链 → 2 至 6 条独立部署链', icon: <BranchesOutlined /> },
   HISTORY_DEPLOY: { title: '部署已有产物', desc: '选择历史产物 → 部署到指定服务', icon: <HistoryOutlined /> },
 }
 type Recipe = keyof typeof presets
@@ -80,10 +83,11 @@ function NewChain({ rebuild, client, scope, project, account, steps, services, t
   const initialProfile = profileId ? profiles.find(v => v.id === profileId) : profiles.length === 1 ? profiles[0] : undefined
   const initialTarget = targetId ? targets.find(v => v.id === targetId) : targets.length === 1 ? targets[0] : undefined
   const [recipe, choose] = useState<Recipe>(initialRecipe)
+  const fanout = recipe === 'SPLIT_DEPLOY'
   const [name, rename] = useState<string>()
   const [buildSource, selectSource] = useState<'repository' | 'workspace' | 'empty'>(hasRepository ? 'repository' : 'empty')
   const repo = buildSource === 'repository'
-  const workspace = buildSource === 'workspace' && canReadArtifacts
+  const workspace = buildSource === 'workspace' && canReadArtifacts && !fanout
   const [workspaceArtifact, setWorkspaceArtifact] = useState<string>()
   const [lock, setLock] = useState<string>()
   const [history, setHistory] = useState<string | undefined>(params.get('artifact') ?? undefined)
@@ -120,7 +124,7 @@ function NewChain({ rebuild, client, scope, project, account, steps, services, t
   const choices = managed ? (scope.stackTargets ?? []).filter(h => !image || h.stage === 'test') : scope.docker
   const docker = choices.find(h => host == null ? h.targetId === params.get('docker') : hostPin(h) === host)
   const first = recipe === 'FIRST_RELEASE'
-  const build = first || recipe === 'BUILD_ONLY' || recipe === 'BUILD_DISTRIBUTE' || recipe === 'BUILD_IMAGE'
+  const build = first || fanout || recipe === 'BUILD_ONLY' || recipe === 'BUILD_DISTRIBUTE' || recipe === 'BUILD_IMAGE'
   const deploy = first || recipe === 'HISTORY_DEPLOY' || recipe === 'BUILD_DISTRIBUTE'
   const profileItem = profiles.find(v => pin(v) === profile)
   const products = productOptions(profileItem?.products?.filter(p => !image || p.kind === (dockerfile ? 'directory' : 'file')))
@@ -132,6 +136,7 @@ function NewChain({ rebuild, client, scope, project, account, steps, services, t
   const images = steps.some(s => s.type === 'containers.build' && s.version === 1)
   const launch = steps.some(s => s.type === 'containers.deploy' && s.version === 1)
   const available = { ...supported(steps), SIMPLE: true, FIRST_RELEASE: supported(steps).BUILD_DISTRIBUTE,
+    SPLIT_DEPLOY: supported(steps).BUILD_DISTRIBUTE && scope.canBuild && (scope.canDeploy || scope.canExecute),
     BUILD_IMAGE: supported(steps).BUILD_ONLY && images, HISTORY_IMAGE: images, DEPLOY_IMAGE: launch, COMPOSE: launch }
   const selection: Selection = {
     recipe: recipe === 'HISTORY_DEPLOY' ? recipe : deploy ? 'BUILD_DISTRIBUTE' : 'BUILD_ONLY',
@@ -193,7 +198,7 @@ function NewChain({ rebuild, client, scope, project, account, steps, services, t
           </button>)}
       </div>
       <div className={s.fields}>
-        <label className={s.field}>执行链名称<Input aria-label="执行链名称" maxLength={100} value={label} disabled={busy} onChange={e => rename(e.target.value)} /></label>
+        <label className={s.field}>{fanout ? '构建链名称' : '执行链名称'}<Input aria-label={fanout ? '构建链名称' : '执行链名称'} maxLength={100} value={label} disabled={busy} onChange={e => rename(e.target.value)} /></label>
         {image && steps.some(s => s.type === 'containers.dockerfile' && s.version === 1) && <div className={s.field}>镜像构建方式
           <Select aria-label="镜像构建方式" value={directoryRecipe ? 'directory' : 'file'} disabled={busy}
             options={[{ value: 'file', label: '可执行文件 · 固定 scratch 配方' }, { value: 'directory', label: '目录产物 · Dockerfile' }]}
@@ -208,10 +213,10 @@ function NewChain({ rebuild, client, scope, project, account, steps, services, t
             change={buildArgs => setPaths({ ...paths, buildArgs })} />
         </>}
         {build && <div className={s.field}>构建配置<Select aria-label="执行链构建配置" value={profileItem ? profile : undefined}
-          allowClear placeholder="可在画布中补充" disabled={busy} showSearch={{ optionFilterProp: 'label' }}
+          allowClear placeholder={fanout ? '选择多产物构建配置' : '可在画布中补充'} disabled={busy} showSearch={{ optionFilterProp: 'label' }}
           options={profiles.map(v => ({ value: pin(v), label: v.name + ' · ' + scope.machineName(v.machine) + ' · 修订 ' + v.revision }))}
           onChange={v => { buildWith(v || ''); output(undefined); expose([]) }} /></div>}
-        {build && <div className={s.field}>构建产物<Select aria-label="执行链构建产物" value={selected || undefined} disabled={!products.length || busy}
+        {build && !fanout && <div className={s.field}>构建产物<Select aria-label="执行链构建产物" value={selected || undefined} disabled={!products.length || busy}
           placeholder={dockerfile ? '选择目录产物' : image ? '选择可执行文件' : deploy ? '部署时必选' : '可选'} options={products} allowClear onChange={v => output(v || '')} /></div>}
         {(image || standalone) && <div className={s.field}>Docker 服务器
           <Select aria-label="镜像构建服务器" allowClear showSearch={{ optionFilterProp: 'label' }} value={docker ? hostPin(docker) : undefined}
@@ -248,7 +253,7 @@ function NewChain({ rebuild, client, scope, project, account, steps, services, t
         {build && profileItem && <div>{match ? selected === match ? '已匹配构建输出，可另选。' : '已调整选择，请核对本次输出。' :
           '当前构建配置未提供关联产物，请检查构建输出和服务设置。'}</div>}
       </div>}
-      {(build || deploy) && <div className={s.actions}>
+      {!fanout && (build || deploy) && <div className={s.actions}>
         {build && <Checkbox checked={runtimeBuild} onChange={e => chooseBuild(e.target.checked)} disabled={busy}>运行时选择构建配置</Checkbox>}
         {deploy && <Checkbox checked={runtimeDeploy} onChange={e => chooseTarget(e.target.checked)} disabled={busy || bundle && !!moreProducts.length}>运行时选择部署服务</Checkbox>}
         {(runtimeBuild && build || runtimeDeploy && deploy) && <span className={s.muted}>
@@ -292,9 +297,9 @@ function NewChain({ rebuild, client, scope, project, account, steps, services, t
       {build && <div className={s.actions}>
         {scope.renderProfile?.(profileItem, v => { buildWith(v); output(undefined); expose([]) })}
         <span>构建工作区</span>
-        <Radio.Group aria-label="构建工作区" value={buildSource} disabled={busy} onChange={e => selectSource(e.target.value)}>
+        <Radio.Group aria-label="构建工作区" value={fanout && !repo ? 'empty' : buildSource} disabled={busy} onChange={e => selectSource(e.target.value)}>
           <Radio value="repository">仓库提交</Radio>
-          {canReadArtifacts && <Radio value="workspace">历史工作目录</Radio>}
+          {canReadArtifacts && !fanout && <Radio value="workspace">历史工作目录</Radio>}
           <Radio value="empty">空目录</Radio>
         </Radio.Group>
         {scope.addRepository ? <Button size="small" disabled={busy} onClick={() => {
@@ -313,6 +318,10 @@ function NewChain({ rebuild, client, scope, project, account, steps, services, t
         <VariableContext client={client} machine={profileItem.machine} />
       </>}
       {deploy && destination && <VariableContext client={client} machine={destination.machine} deploy />}
+      {fanout ? <ProjectFanout client={client} scope={scope} services={services} name={label} profile={profileItem} requestId={requestId}
+        repository={repo} lockId={lock} defaultBatch={defaultParallel} saved={saved} busy={busy} error={error} run={run}
+        groups={has(account, 'nodes.read') && (has(account, 'nodes.groups') || has(account, 'nodes.approve'))}
+        cancel={() => discard(cancel)} /> : <>
       <div className={s.field}>自动化触发来源（可选）
         <Select aria-label="自动化触发来源" mode="multiple" showSearch={{ optionFilterProp: 'label' }} value={sources} onChange={allow} disabled={busy}
           options={named(channels).filter(v => v.value !== 'MANUAL')} placeholder="默认仅允许手动运行" />
@@ -350,6 +359,7 @@ function NewChain({ rebuild, client, scope, project, account, steps, services, t
           onClick={() => save(true)}>创建并预检发布</Button>
         <Button disabled={busy} onClick={() => dirty ? discard(cancel) : cancel()}>取消</Button>
       </div>
+      </>}
     </div>
   </Panel>
 }
@@ -531,6 +541,8 @@ export default function ProjectChains(props: Props) {
           {create && !newForm && <Button type="primary" icon={<PlusOutlined />} onClick={() => start(true)}>新建执行链</Button>}
           <Button onClick={() => { void list.reload(); if (serviceTarget) { links.reload(); targets.reload() } }}>刷新</Button>
         </div>}>
+          {!serviceTarget && canReadArtifacts && all && <FanoutLinks client={client} projectId={project.id} graphs={all}
+            open={open} rules={id => show({ id, tab: 'rules' })} revision={modal?.tab ?? ''} />}
           {!!visible?.length && <div className={s.stack}>
             <div className={s.fields}>
               <Input aria-label="查找项目执行链" placeholder="名称、执行链编号或最近运行编号" allowClear value={filter.search}

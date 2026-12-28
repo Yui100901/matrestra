@@ -16,6 +16,50 @@ import { registeredLock, registeredTarget } from '../src/features/delivery/chain
 import { entryResource } from '../src/features/engine/resourceBinding.ts'
 import { restoreRequest, sameDraft } from '../src/features/engine/versionRestore.ts'
 import { currentChoice, sourceInputs, sourceRequest } from '../src/features/engine/artifactLaunch.ts'
+import { distribution, eligibleTargets, samePreview } from '../src/features/delivery/fanoutDraft.ts'
+
+test('fanout fixes the actual product, project, instance revision, environment, stage and batch', () => {
+  const app = { name: 'app', path: 'app', kind: 'file' }, web = { name: 'site', path: 'dist', kind: 'directory' }
+  const profile = { projectId: 'p', id: 'profile', revision: 4, products: [app, web] }
+  const a = { projectId: 'p', service: 'api', stage: 'test', id: 'a', revision: 1, machine: { environment: 'east' } }
+  const b = { ...a, id: 'b', service: 'web' }, c = { ...a, id: 'c' }
+  const scope = { id: 'p', canBuild: true, canDeploy: true, canExecute: true, canReadArtifacts: true, targets: [a, b, c,
+    { ...a, id: 'foreign', projectId: 'q' }, { ...a, id: 'prod', stage: 'production', probe: true },
+    { ...a, id: 'unsafe', stage: 'production' }, { ...a, id: 'west', machine: { environment: 'west' } }] }
+  const services = [{ projectId: 'p', service: 'api', products: ['app'] }, { projectId: 'p', service: 'web', products: ['site'] }]
+  const routes = [{ product: app, first: 'a@1', more: ['c@1'], batch: 4 }, { product: web, first: 'b@1', more: [], batch: 1 }]
+  const prepare = (changes, rows = routes, build = profile) => distribution({ ...scope, ...changes }, services, 'build', build, rows, true, 'lock')
+  assert.deepEqual(eligibleTargets(scope, services, routes, 0).map(v => v.id), ['a', 'c', 'prod', 'west'])
+  assert.deepEqual(eligibleTargets({ ...scope, canExecute: false }, services, routes, 0).map(v => v.id), ['a', 'c', 'west'])
+  assert.deepEqual(eligibleTargets(scope, services, routes, 1).map(v => v.id), ['b'])
+  const { spec } = prepare()
+  assert.equal(spec.profile, 'profile@4')
+  assert.equal(spec.lockId, 'lock')
+  assert.equal(spec.routes[0].batch, 2)
+  assert.deepEqual(spec.routes[0].targets, ['a@1', 'c@1'])
+  assert.deepEqual(spec.routes[1].product, web)
+  for (const patch of [{ canBuild: false }, { canReadArtifacts: false }, { id: 'other' }, { targets: [{ ...a, revision: 2 }, b, c] }])
+    assert.equal(prepare(patch).spec, undefined)
+  for (const more of [['c@2'], ['west@1'], ['b@1'], ['prod@1'], ['foreign@1'], ['a@1']])
+    assert.equal(prepare({}, [{ ...routes[0], more }, routes[1]]).spec, undefined)
+  assert.equal(prepare({}, routes, { ...profile, products: [app, { ...web, path: 'other' }] }).spec, undefined)
+  assert.equal(prepare({}, routes.slice(1)).spec, undefined)
+  const preview = { digest: 'a'.repeat(64),
+    build: { nodes: [{ type: 'engine.start', sources: ['MANUAL'], parameters: [{ kind: 'repository', default: 'lock' }] },
+      { type: 'delivery.shell', id: 'build', inputs: [{ name: 'profile', value: 'profile@4' }] },
+      { type: 'engine.end', inputs: [app, web].map(p => ({ from: 'build', port: 'product_' + p.name + '_id' })) }] },
+    deploy: spec.routes.map(r => ({ nodes: [
+      { type: 'engine.start', id: 'start', sources: ['MANUAL', 'UPSTREAM'], parameters: [{ name: 'artifact', product: r.product }] },
+      ...r.targets.map(value => ({ type: 'delivery.deploy', inputs: [{ name: 'target', value }, { name: 'artifact', from: 'start', port: 'artifact' }] })),
+    ] })),
+  }
+  assert.equal(samePreview(spec, preview), true)
+  assert.equal(samePreview({ ...spec, lockId: 'different' }, preview), false)
+  assert.equal(samePreview({ ...spec, profile: 'profile@5' }, preview), false)
+  assert.equal(samePreview({ ...spec, routes: spec.routes.toReversed() }, preview), false)
+  preview.deploy[1].nodes[1].inputs[0].value = 'a@1'
+  assert.equal(samePreview(spec, preview), false)
+})
 
 test('catalog launch pins one manual product field without silently changing release, project or sibling inputs', () => {
   const product = { name: 'bundle', kind: 'directory', path: 'dist' }
