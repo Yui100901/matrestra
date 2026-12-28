@@ -24,7 +24,8 @@ import type { Context } from '../account/Workspace'
 import { channels, delay, named, title } from '../engine/model'
 import DockerArguments from '../engine/DockerArgumentFields'
 import { argumentProblem } from '../engine/dockerArguments'
-import { defaultDockerfile, hostLabel, hostPin, imageFromArtifact, validBuildPaths, withImage } from '../engine/dockerSteps'
+import DockerfileRebuild from './DockerfileRebuild'
+import { type DockerfileSettings, defaultDockerfile, hostLabel, hostPin, imageFromArtifact, validBuildPaths, withImage } from '../engine/dockerSteps'
 import { actions as dockerActions, dockerEntry, dockerPreset, settings, type DockerAction } from '../engine/dockerPresets'
 import DockerPresetDialog, { DockerPresetFields, useComposeReader } from '../engine/DockerPresetFields'
 import { batches, candidates, firstRelease, preferredProduct, runtimeChoices } from './ProjectChainsBatches'
@@ -60,12 +61,13 @@ const presets = {
 type Recipe = keyof typeof presets
 type Props = Context & { project: Project; canReadArtifacts: boolean }
 type NewProps = Props & {
+  rebuild?: DockerfileSettings
   scope: ChainScope; steps: StepSpec[]; targetId: string; profileId: string; hasRepository: boolean
   services: ProjectService[]; defaultParallel: number
   saved: (id: string, preflight: boolean) => void; cancel: () => void
 }
 
-function NewChain({ client, scope, project, account, steps, services, targetId, profileId, hasRepository, defaultParallel, saved, cancel }: NewProps) {
+function NewChain({ rebuild, client, scope, project, account, steps, services, targetId, profileId, hasRepository, defaultParallel, saved, cancel }: NewProps) {
   const { profiles, targets, canReadArtifacts } = scope
   const { params } = useNavigation()
   const initialRecipe = params.get('recipe') === 'DEPLOY_IMAGE' ? 'DEPLOY_IMAGE' : params.get('recipe') === 'FIRST_RELEASE' ? 'FIRST_RELEASE' :
@@ -90,11 +92,11 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
   const [runtimeBuild, chooseBuild] = useState(false)
   const [runtimeDeploy, chooseTarget] = useState(false)
   const [product, output] = useState<string>()
-  const [directoryRecipe, chooseDockerfile] = useState(false)
+  const [directoryRecipe, chooseDockerfile] = useState(!!rebuild)
   const [primary, define] = useState<BuildProduct>()
   const [moreProducts, addProducts] = useState<ExtraProduct[]>([])
   const [exports, expose] = useState<string[]>([])
-  const [paths, setPaths] = useState(defaultDockerfile)
+  const [paths, setPaths] = useState(rebuild ?? defaultDockerfile)
   const [host, chooseHost] = useState<string>()
   const [after, follow] = useState<DockerAction>()
   const [registration, register] = useState<string>()
@@ -415,7 +417,12 @@ export default function ProjectChains(props: Props) {
     (!canReadArtifacts || params.get('recipe') !== 'DEPLOY_IMAGE' || params.getAll('imageVersion').length !== 1 ||
       !/^[A-Z2-7]{26}$/.test(params.get('imageVersion') ?? '') || params.getAll('project').length !== 1 ||
       params.get('project') !== project.id || [...params.keys()].some(k => !['project', 'tab', 'panel', 'recipe', 'imageVersion'].includes(k)))
-  const invalid = invalidFirst || invalidImage || params.has('attempt') && (!pinned || !params.has('version') || params.getAll('attempt').length !== 1 ||
+  const rebuild = params.get('buildRecord') ?? ''
+  const invalidRebuild = params.has('buildRecord') && (!params.has('artifact') || !params.get('docker') ||
+    params.getAll('buildRecord').length !== 1 || !/^[A-Za-z0-9_.:-]{1,128}$/.test(rebuild) ||
+    params.getAll('project').length !== 1 || params.get('project') !== project.id ||
+    [...params.keys()].some(k => !['project', 'tab', 'panel', 'recipe', 'docker', 'artifact', 'buildRecord'].includes(k)))
+  const invalid = invalidRebuild || invalidFirst || invalidImage || params.has('attempt') && (!pinned || !params.has('version') || params.getAll('attempt').length !== 1 ||
     !/^[A-Z2-7]{26}$/.test(params.get('attempt')!)) ||
     params.has('serviceTarget') && (!canReadArtifacts || !!keys.length || params.getAll('serviceTarget').length !== 1 ||
     params.has('recipe') || !/^[A-Z2-7]{26}$/.test(serviceTarget)) ||
@@ -453,6 +460,7 @@ export default function ProjectChains(props: Props) {
       q.delete('profileId')
       q.delete('recipe')
       q.delete('docker')
+      q.delete('buildRecord')
       q.delete('artifact')
       q.delete('imageVersion')
       q.delete('step')
@@ -467,6 +475,9 @@ export default function ProjectChains(props: Props) {
   if (!read) return <Alert type="info" title="需要执行图查看权限才能进入项目执行链。" />
   if (error || record && record.projectId !== project.id) return <Alert type="warning" title={error || '此执行链不属于当前项目或已失去权限。'}
     action={<Button onClick={() => { query.reload(); void catalog.reload(); open('') }}>返回并刷新</Button>} />
+  const form = (rebuild?: DockerfileSettings) => <NewChain {...props} scope={scope} steps={catalog.data!} rebuild={rebuild}
+    defaultParallel={runtime.data?.effective.parallel ?? 1} hasRepository={!!repos.data?.set.items.length}
+    services={targets.data?.services ?? []} targetId={targetId || serviceTarget} profileId={profileId} saved={open} cancel={() => open('')} />
   const ready = catalog.data && (runtime.data || runtime.error) && (builds.data || builds.error) && (!canReadArtifacts || targets.data || targets.error)
   return <ProjectScope.Provider value={scope}>
     <div className={s.stack}>
@@ -526,9 +537,12 @@ export default function ProjectChains(props: Props) {
               </div>
             </div>)}
         </Panel>}
-        {newForm && (ready && catalog.data && (repos.data || repos.error) ?
-          <NewChain {...props} scope={scope} steps={catalog.data} defaultParallel={runtime.data?.effective.parallel ?? 1} hasRepository={!!repos.data?.set.items.length}
-            services={targets.data?.services ?? []} targetId={targetId || serviceTarget} profileId={profileId} saved={open} cancel={() => open('')} /> : <LoadState state="loading" />)}
+        {newForm && (ready && catalog.data && (repos.data || repos.error) && !(rebuild && scope.dockerLoading) ?
+          !rebuild ? form() : !catalog.data.some(s => s.type === 'containers.dockerfile' && s.version === 1) ?
+            <Alert type="warning" title="当前安装未启用 Dockerfile 构建。" action={<Button onClick={() => open('')}>返回执行链</Button>} /> :
+            <DockerfileRebuild key={params.toString()} client={client} projectId={project.id} record={rebuild} artifact={params.get('artifact')!}
+              host={scope.docker.find(h => h.targetId === params.get('docker'))} cancel={() => open('')}>{form}</DockerfileRebuild> :
+            <LoadState state="loading" />)}
         {modal?.tab === 'compare' && <EditorModal title="草稿与发布版本" width={850} onCancel={() => show(undefined)}
           footer={<div className={s.actions}><Button onClick={() => show(undefined)}>关闭比较</Button>
             {record && <Button type="primary" onClick={() => open(record.id)}>打开当前草稿</Button>}</div>}>

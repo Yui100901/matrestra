@@ -77,6 +77,21 @@ func TestGraphImageBuildArguments(t *testing.T) {
 	if err != nil || len(entries.Items) != 1 || entries.Items[0].Dockerfile == nil || len(entries.Items[0].Dockerfile.Arguments) != 1 || entries.Items[0].Dockerfile.Arguments[0] != "APP_CHANNEL" {
 		t.Fatal("missing build argument names", err)
 	}
+	item := entries.Items[0]
+	lookup, err := h.service.List(h.actor, api.ContainerQuery{ProjectID: project, ID: item.ID})
+	if err != nil || !lookup.CanImage || len(lookup.Items) != 1 || lookup.Items[0].Dockerfile == nil ||
+		lookup.Items[0].RunID != run.ID || lookup.Items[0].ArtifactID == "" {
+		t.Fatal("could not retrieve exact Dockerfile rebuild receipt", err)
+	}
+	matched := false
+	for _, attempt := range detail.Attempts {
+		if attempt.Operation == item.ID && attempt.Node == node.ID {
+			matched = true
+		}
+	}
+	if !matched {
+		t.Fatal("could not identify original immutable graph step from the operation")
+	}
 	data, err := json.Marshal([]any{entries, detail, preview})
 	if err != nil || bytes.Contains(data, []byte("canary-release")) || bytes.Contains(data, []byte("latest-release")) {
 		t.Fatal("leaked build argument")
