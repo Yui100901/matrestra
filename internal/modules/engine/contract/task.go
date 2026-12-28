@@ -24,5 +24,6 @@ type Task struct {
 	RetryExit75        bool
 	Uses               []OutputUse
 	Ports              []api.GraphPort
+	Environment        []api.GraphEnvironmentSource
 	Parameters, Inputs []api.GraphValue
 }

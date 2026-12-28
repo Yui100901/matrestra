@@ -17,6 +17,7 @@ import (
 )
 
 type Service struct {
+	CheckEnvironmentSources func(context.Context, *sql.Tx, access.Subject, string, []api.GraphEnvironmentSource) error
 	access.Runtime
 	CheckProject   func(context.Context, *sql.Tx, access.Subject, string, bool) error
 	CheckPinned    func(context.Context, *sql.Tx, access.Subject, contract.Pinned) error

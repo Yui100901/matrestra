@@ -83,7 +83,7 @@ func (s *Service) prepareBuild(ctx context.Context, tx *sql.Tx, t contract.Task)
 	if b.Target.Binding != p.Binding {
 		return b, access.ErrConflict
 	}
-	b.Environment, err = s.environment(ctx, tx, t.Actor, p.Definition.Machine, pinnedVariables(t.Ports)...)
+	b.Environment, err = s.environment(ctx, tx, t.Actor, p.Definition.Machine, graphVariables(t.Ports, t.Environment)...)
 	if err != nil {
 		return b, err
 	}
@@ -280,6 +280,7 @@ func (s *Service) RunBuild(ctx context.Context, t contract.Task) (api.BuildResul
 			}
 			request.WorkspaceRoot = b.WorkspaceRoot
 			request.Variables = b.Environment.values
+			request.PrivateEnvironment = b.Environment.private
 			request.Secret = secret
 			var err error
 			session := sshexec.Session{Client: client, Recheck: func() error { return s.Bus.DB.Write(ctx, guard) }}

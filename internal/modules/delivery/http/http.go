@@ -71,6 +71,7 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("repoApply"), httpx.Post(s.Apply))
 	r.Post(api.Path("repoLock"), checkout(s.Lock))
 	r.Post(api.Path("repoBrowse"), httpx.Post(s.BrowseRepository))
+	r.Post(api.Path("deliveryEnvironmentPreview"), httpx.Post(s.EnvironmentPreview))
 	r.Post(api.Path("repoHistory"), httpx.Post(s.RepositoryHistory))
 	r.Post(api.Path("deliveryHostCheck"), httpx.Post(s.HostCheck))
 }

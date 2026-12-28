@@ -20,7 +20,7 @@ func snapshot(j work.Job, x *execution, plan api.GraphPlan, d domain.Dispatch) (
 	for _, n := range plan.Draft.Nodes {
 		if n.ID == x.Entry && n.Type == "engine.start" {
 			return contract.Task{Job: j, Actor: x.ActorRecord, Run: x.GraphRun, Step: d.Node.ID, Iteration: d.Iteration,
-				RetryExit75: d.Node.RetryExit75, Uses: outputUses(plan.Draft, d.Node.ID), Ports: n.Parameters, Parameters: slices.Clone(entry.Outputs), Inputs: slices.Clone(d.Inputs)}, nil
+				RetryExit75: d.Node.RetryExit75, Uses: outputUses(plan.Draft, d.Node.ID), Ports: n.Parameters, Environment: slices.Clone(n.Environment), Parameters: slices.Clone(entry.Outputs), Inputs: slices.Clone(d.Inputs)}, nil
 		}
 	}
 	return contract.Task{}, work.ErrLease
@@ -55,7 +55,15 @@ func (s *Service) GuardTask(ctx context.Context, tx *sql.Tx, t contract.Task) er
 	if err := s.Background(ctx, tx, x.ActorRecord, "engine.run", contract.Scope(x.GraphID)); err != nil {
 		return err
 	}
-	return s.guardRule(ctx, tx, x, plan)
+	for _, n := range plan.Draft.Nodes {
+		if n.ID == x.Entry {
+			if !slices.Equal(n.Environment, t.Environment) {
+				return work.ErrLease
+			}
+			return s.guardRule(ctx, tx, x, plan)
+		}
+	}
+	return work.ErrLease
 }
 
 // Install is only called by the host during assembly, before handlers or

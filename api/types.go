@@ -151,6 +151,7 @@ var Endpoints = []Endpoint{
 
 	{"repoBrowse", "POST", "/api/v1/delivery/repositories/browse", RepoBrowser{}, RepoBrowse{}},
 	{"gitConnect", "POST", "/api/v1/delivery/repositories/connect", RepoBrowser{}, GitConnect{}},
+	{"deliveryEnvironmentPreview", "POST", "/api/v1/delivery/environment/preview", GraphEnvironmentPreview{}, GraphEnvironmentQuery{}},
 	{"repoHistory", "POST", "/api/v1/delivery/repositories/history", RepoHistoryPage{}, RepoHistoryQuery{}},
 	{"deliveryHostCheck", "POST", "/api/v1/delivery/host-check", DeliveryHostCheck{}, ProjectUse{}},
 	{"repositories", "POST", "/api/v1/delivery/repositories", RepoPage{}, ProjectRef{}},
