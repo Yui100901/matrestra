@@ -27,7 +27,7 @@ function Services({client, detail}:Props) {
     onClick={()=>edit({projectId,service:'',name:'',revision:0})}>登记服务</Button>}>
     <div className={s.stack}>
       {saved && <Alert type="success" title="服务已保存" closable={{onClose:()=>report(false)}}/>}
-      {!data.services.length && <span className={s.muted}>可先登记服务及访问地址，部署实例和日志来源稍后在项目的「服务」中绑定。</span>}
+      {!data.services.length && <span className={s.muted}>先登记服务及访问地址，稍后在项目的「服务」中选择服务器并配置实例。</span>}
       {data.services.map(service=><div key={service.service} className={s.row}>
         <div className={s.grow}>
           <div className={s.actions}><strong>{service.name}</strong><Tag>{service.service}</Tag></div>
