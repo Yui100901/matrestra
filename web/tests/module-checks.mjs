@@ -155,7 +155,7 @@ try {
         await noOverflow(admin)
       }
       const channel = await diagnostic(admin, '短连接', 'https')
-      await channel.getByText(full ? /缺少设备 TLS 监听/ : /设备 TLS 监听已启动/).waitFor()
+      await channel.getByText(full ? /设备入口未就绪。.*检查 HTTPS\/WSS 监听和证书/ : /设备 TLS 监听已启动/).waitFor()
       await noOverflow(admin)
       const details = channel.getByRole('region', { name: '模块详情' })
       await details.getByText(/已安装 · 修订/).waitFor()
