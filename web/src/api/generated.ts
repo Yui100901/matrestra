@@ -3413,13 +3413,17 @@ export interface GraphHistoryFilter {
   parent?: string;
 }
 export interface GraphServiceLink {
+  targetId?: string;
+  name?: string;
+  version?: number;
   graphId: string;
   draft: boolean;
   published: boolean;
 }
 export interface GraphServiceQuery {
   projectId: string;
-  targetId: string;
+  targetId?: string;
+  targetIds?: Array<string>;
 }
 export interface GraphTaskQuery {
   state: string;

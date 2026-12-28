@@ -106,6 +106,11 @@ func checkProjectDeployment(t *testing.T, stage string, allow, multi, fail bool)
 		if link.RunID != run.ID || link.GraphID != saved.ID || link.Version != graph.Version {
 			t.Fatal("wrong published version", link)
 		}
+		_, reader, _ := h.operator(t, "readgraphs", "projects.read", "engine.read")
+		links, err := g.ServiceLinks(reader, api.GraphServiceQuery{ProjectID: h.target.ProjectID, TargetIDs: []string{targets[1].ID, targets[0].ID}})
+		if err != nil || len(links) != 2 || links[0].TargetID != targets[1].ID || links[1].TargetID != targets[0].ID || links[0].Name != saved.Name || links[0].Version != graph.Version || !links[0].Published || links[0].Draft {
+			t.Fatal("published graph for scoped reader", links, err)
+		}
 		_, viewer, _ := h.operator(t, "viewdeploy", "projects.read", "delivery.read", "delivery.artifacts")
 		page, err = h.svc.Overview(viewer, query)
 		if err != nil || len(page.Deployments) != 1 || page.Deployments[0].Run != nil {
