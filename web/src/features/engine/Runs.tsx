@@ -2,6 +2,7 @@ import CopyableID from '../../patterns/CopyableID'
 import { useContext, useEffect, useState } from 'react'
 import { pin, ProjectScope, targetLabel } from './ProjectScope'
 import { deliveryInput, fromEntry, projectPlan, resolvedDelivery, resourceSelections } from './projectPlan'
+import { StackReview } from './ComposeDetails'
 import { hostLabel, imagePlan } from './dockerSteps'
 import ProjectRunSteps, { ProjectRunLinks } from './ProjectRunSteps'
 import { retrySource } from './retry'
@@ -106,7 +107,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
   async function progress(id: string) {
     show(undefined)
     const result = await client.call('graphProgress', { id })
-    if (result.run.graphId !== base.id || !base.versions.some(v => v.version === result.run.version) ||
+    if (result.run.id !== id || result.run.graphId !== base.id || !base.versions.some(v => v.version === result.run.version) ||
       pinned && params.has('version') && result.run.version !== Number(params.get('version'))) { mismatch(true); return }
     mismatch(false)
     show(result)
@@ -299,6 +300,7 @@ export default function Runs({ context: { client }, base, close, tab }: {
         images.map(({ node, host, title, issue }) => <div key={node.id} className={s.note}>
           <strong>{title} · {node.label || node.id}</strong>
           <div>{host ? hostLabel(host) : '运行时指定服务器'}</div>
+          {node.type === 'containers.compose' && <StackReview client={client} node={node} projectId={project.id} />}
           {node.inputs?.filter(i => !['project', 'target', 'platform'].includes(i.name)).map(i =>
             <div key={i.name} className={s.code}>{i.name} · {i.from ? i.from + '.' + i.port : i.value}</div>)}
           {issue && <Alert type="error" title={issue} />}

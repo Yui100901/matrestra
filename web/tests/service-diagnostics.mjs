@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import { launch, withHost } from './runtime.mjs'
-import { api, assign, bootstrap, button, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
+import { api, assign, bootstrap, button, choose, enable, field, member, noOverflow, settledDialog, text, verifyCopy } from './live.mjs'
 
 const browser = await launch()
 let status = 200
@@ -17,8 +17,8 @@ await once(fixture, 'listening')
 try {
   await withHost('dist-complete', async (url, code) => {
     const admin = await browser.newPage()
-    const page = await browser.newPage({ viewport: { width: 390, height: 850 } })
-    const reader = await browser.newPage()
+    const page = await browser.newPage({ viewport: { width: 1366, height: 900 } })
+    const reader = await browser.newPage({ viewport: { width: 1366, height: 900 } })
     const errors = []
     page.on('pageerror', e => errors.push(e.name))
     await bootstrap(admin, url, code)
@@ -39,6 +39,12 @@ try {
       serviceType: 'WEB', revision: 0, products: [], addresses })
     const link = url + '/console/projects?project=' + project.id + '&tab=delivery&panel=services'
     await page.goto(link)
+    await verifyCopy(page, '复制访问地址 · 带参数的入口', addresses[1].url)
+    await button(page, '全部访问地址').click()
+    const shortcuts = await settledDialog(page)
+    await verifyCopy(page, '复制访问地址 · 健康检查', addresses[0].url, shortcuts)
+    await page.keyboard.press('Escape')
+    await shortcuts.waitFor({ state: 'hidden' })
     await button(page, '地址探测').click()
     const dialog = await settledDialog(page)
     await button(dialog, '登记并探测').waitFor()
@@ -74,12 +80,29 @@ try {
     await button(dialog, '登记并探测').waitFor()
     assert.equal(await button(dialog, '立即探测').count(), 0)
     assert.equal((await api(page, url, 'services')).items.length, 1)
+    const lookups = []
+    reader.on('request', r => {
+      if (r.url().endsWith('/services/matches')) lookups.push(r.postDataJSON())
+    })
+    const previous = requests.length
     await reader.goto(link)
+    await reader.getByText(/异常 · HTTP 503/).waitFor()
+    assert.deepEqual(lookups, [{ targets: [addresses[0].url, addresses[2].url] }])
+    assert.equal(requests.length, previous)
+    await noOverflow(reader)
     await button(reader, '地址探测').click()
     const view = await settledDialog(reader)
     await text(view, 'HTTP 503').waitFor()
     assert.equal(await button(view, '立即探测').count(), 0)
     assert.equal(await button(view, '启用周期探测').count(), 0)
+    await reader.goto(url + '/console/home')
+    const portal = reader.getByRole('article', { name: '监控演示 · 网站' })
+    await portal.getByText(/异常 · HTTP 503/).waitFor()
+    await verifyCopy(reader, '复制访问地址 · 健康检查', addresses[0].url, portal)
+    await portal.getByRole('link', { name: '监控演示', exact: true }).click()
+    await button(reader, '显示全部服务').waitFor()
+    assert.equal(new URL(reader.url()).searchParams.get('focusService'), 'web')
+    assert.equal(requests.length, previous)
     assert.ok(requests.length >= 2 && requests.every(v => v === '/health'))
     assert.deepEqual(errors, [])
     console.log('Scoped project address selection, manual probe, recent changes, start/stop scheduling and read-only visibility passed')

@@ -9,7 +9,7 @@ import { defaultDockerfile, dockerInputs, imageFromArtifact, imagePlan, validBui
 import { batches, candidates, firstRelease, preferredProduct, runtimeChoices } from '../src/features/delivery/ProjectChainsBatches.ts'
 import { matchingRuns, runEvidence, stepReason } from '../src/features/engine/runEvidence.ts'
 import { matchesRetry, retryFailure } from '../src/features/engine/retry.ts'
-import { deliveryPanel } from '../src/features/projects/projectSections.ts'
+import { deliveryPanel, projectScope } from '../src/features/projects/projectSections.ts'
 import { chainList, initialFilter } from '../src/features/delivery/ProjectChainList.ts'
 
 test('single-machine retries require the failed batch and its exact target, artifact and receipt', () => {
@@ -40,6 +40,20 @@ test('single-machine retries require the failed batch and its exact target, arti
   assert.deepEqual(evidence.retryOf, retryOf)
   assert.equal(evidence.attempts[0].retryRunId, 'child')
   assert.ok(!JSON.stringify(evidence).includes('sensitive'))
+})
+
+
+test('project links preserve only stable context for the same project', () => {
+  const input = new URLSearchParams('project=app&from=scenes&environment=prod&focusService=api_v2&service=edit&run=run&attempt=job')
+  assert.deepEqual(projectScope(input, 'app'), { from: 'scenes', environment: 'prod', focusService: 'api_v2' })
+  assert.deepEqual(projectScope(input, 'other'), {})
+  input.append('focusService', 'other')
+  input.append('environment', 'test')
+  input.set('from', 'https://example.invalid/')
+  assert.deepEqual(projectScope(input, 'app'), {})
+  input.append('project', 'app')
+  input.set('environment', 'prod')
+  assert.deepEqual(projectScope(input, 'app'), {})
 })
 
 test('project chains search revisions and latest activities without mutating source order', () => {

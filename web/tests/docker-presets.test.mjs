@@ -222,3 +222,84 @@ test('on-demand inventory rejects stale engines and emits only matching immutabl
     { projectId: 'other' }, { revision: 4 }, { policyRevision: 2 }, { credentialVersion: 3 }, { disabledImages: true }])
     assert.equal(imagesFor(host, { ...inventory, host: { ...host, ...change } }), undefined)
 })
+
+const stackYAML = [
+  'name: shop',
+  'services:',
+  '  api:',
+  '    image: ' + imageToken,
+  '    ports: ["8000:80", "0.0.0.0:10053:53/udp"]',
+  '    depends_on:',
+  '      db: { condition: service_healthy }',
+  '    environment:',
+  '      THE_KEY: $' + '{DB_KEY}',
+  '  db:',
+  '    image: ' + image,
+  '    read_only: true',
+  '    volumes: ["records:/data"]',
+  '    environment: ["FROM_SET", "COPY=$' + '{PROJECT}"]',
+  'volumes:',
+  '  records: {}',
+].join('\n')
+const stackHost = { ...host, targetId: 'project-service-id' }
+const stackCatalog = [...catalog, { type: 'containers.compose', version: 1 }]
+const stack = (extra, selected = stackHost, content = stackYAML) => preset({
+  action: 'compose', managed: true, manifest: { content, source: '' }, ...extra,
+}, { host: selected, catalog: stackCatalog })
+
+test('managed Compose pins service order, explicit host ports, volume access and variable names only', () => {
+  const state = stack()
+  assert.match(state.error, /固定发布清单/)
+  const [db, service] = state.definition.services
+  assert.equal(state.definition.projectId, project)
+  assert.equal(db.name, 'db')
+  assert.equal(db.readOnly, true)
+  assert.deepEqual(db.volumes, ['records:/data:rw'])
+  assert.deepEqual(db.environment, [{ name: 'FROM_SET', variable: 'FROM_SET' }, { name: 'COPY', variable: 'PROJECT' }])
+  assert.equal(service.name, 'api')
+  assert.deepEqual(service.environment, [{ name: 'THE_KEY', variable: 'DB_KEY' }])
+  assert.deepEqual(service.ports, ['127.0.0.1:8000:80/tcp', '0.0.0.0:10053:53/udp'])
+  assert.deepEqual(service.depends, [{ name: 'db', healthy: true }])
+  const frozen = { id: manifest, key: state.key }
+  const d = stack({ frozen, digest: manifest }).draft
+  const [, release, end] = ordered(d)
+  assert.equal(release.type, 'containers.compose')
+  assert.equal(input(release, 'image1').value, image)
+  assert.equal(input(release, 'image2').value, manifest)
+  assert.equal(input(release, 'definition').value, manifest)
+  assert.equal(input(end, 'release').from, release.id)
+  assert.doesNotMatch(JSON.stringify(d), /THE_KEY|records|DB_KEY|8000:80/)
+  assert.ok(stack({ frozen }, { ...stackHost, revision: 4 }).error)
+  assert.ok(stack({ frozen }, stackHost, stackYAML.replace('shop', 'other')).error)
+  assert.ok(stack({ frozen }, host).error)
+  assert.ok(stack({ frozen }, { ...stackHost, disabledControl: true }).error)
+  assert.ok(imagePlan(d.nodes, { id: project, docker: [stackHost] })[0].issue)
+  assert.equal(imagePlan(d.nodes, { id: project, docker: [], stackTargets: [stackHost] })[0].issue, '')
+})
+
+test('managed Compose prevents mutable input, host binds, overbroad networking and plaintext variables', () => {
+  for (const [old, change] of [
+    ['name: shop', ''], ['records:/data', '/tmp:/data'], ['records:/data', 'records:/proc'],
+    ['records: {}', 'records: { external: true }'], ['records: {}', 'unused: {}'],
+    ['8000:80', '0.0.0.0:65536:80'], ['8000:80', '10.0.0.1:80:80'],
+    ['8000:80', '10053:8000/udp'], ['    ports:', '    network_mode: none\n    ports:'],
+    ['read_only: true', 'network_mode: host'], ['read_only: true', 'privileged: true'],
+    ['$' + '{DB_KEY}', 'sample-private-value'], ['COPY=$' + '{PROJECT}', 'COPY=sample-private-value'],
+    ['COPY=$' + '{PROJECT}', 'FROM_SET'], ['service_healthy', 'unknown'],
+  ]) {
+    const value = stack({}, stackHost, stackYAML.replace(old, change))
+    assert.ok(value.error && !value.definition && !value.draft, change)
+    assert.doesNotMatch(value.error, /sample-private-value/)
+  }
+})
+
+test('production stacks require selected local images while test stacks can consume a single pull', () => {
+  const prod = { ...stackHost, stage: 'production' }
+  const frozen = { id: manifest, key: stack({}, prod).key }
+  assert.ok(stack({ frozen }, prod).draft)
+  assert.ok(stack({ frozen, source: 'pull' }, prod).error)
+  assert.ok(stack({ frozen }, prod, stackYAML.replace(image, remote)).error)
+  const pulled = ordered(stack({ frozen: { id: manifest, key: stack().key }, source: 'pull' }).draft)
+  assert.equal(pulled[1].type, 'containers.pull')
+  assert.equal(input(pulled[2], 'image2').from, pulled[1].id)
+})

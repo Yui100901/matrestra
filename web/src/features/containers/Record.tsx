@@ -28,6 +28,7 @@ export const outcomes: Record<string, string> = {
   transfer_present: '目标已包含同一镜像，无需重复写入。',
   image_changed: '镜像或标签已改变，请重新预览。',
   process_changed: '容器在预览后改变或已不可用，未发出更改指令。请重新读取清单。',
+  compose_refused: '服务栈未发布。请核对目标状态、健康检查、端口占用及命名卷归属。',
   restored_original: '新容器未通过核验，已恢复原容器及其运行状态。候选容器保留在本机。',
   stale_or_denied: '权限、目标、有效期或策略已变化，请重新预览。',
   invalid_package: '应用包完整性或来源核验失败，请检查备份。',
@@ -51,6 +52,7 @@ const runtimeImpact: Record<string, string> = {
   remove_volume:'将永久删除所选卷和其中的全部文件。仅允许没有容器引用、没有管理标签的本地卷，删除后无法撤销。',
   archive: '将镜像归档写入所选服务器的运维文件根目录。不会覆盖已有文件，也不会启动容器。',
   create: '将按所列配置在当前服务器新建容器，使用镜像入口及桥接网络。写入现有卷会影响其中的数据。',
+  compose: '按依赖检查并切换整个服务栈，保留命名卷。查回只核对既有结果。',
   deploy: '使用镜像默认配置创建隔离测试容器并等待健康检查。根文件系统只读，无网络、端口映射和额外挂载。',
   tag: '为选定的镜像添加新标签，保留原有标签。',
   remove: '将删除所选镜像及其唯一标签。若容器仍在引用或镜像已变化，操作将停止。删除后无法撤销。',
@@ -130,16 +132,28 @@ function Facts({ item: v }: { item: ContainerOperation }) {
     {v.beforeState && <div>操作前 {status[v.beforeState] ?? v.beforeState}{v.afterState && ' → 核验结果 ' + (status[v.afterState] ?? v.afterState)}</div>}
     {(transfer || !!runtimeImpact[v.kind]) && v.state === 'preview' && <Alert type="warning" title={impact(v)} />}
     {v.kind === 'capture' && v.state === 'success' && <Alert type="info" title="应用包已加密保存，源容器保持停止。" />}
-    {v.health && <Alert type={v.health === 'healthy' ? 'success' : 'warning'} title={'容器健康状态 · ' + v.health} />}
+    {v.compose && <div className={s.stack}>
+      <strong>服务栈 · {v.name}</strong>
+      <Code label="固定清单" value={v.compose.manifestId} />
+      {v.compose.previous && <Code label="上次生效记录" value={v.compose.previous} />}
+      {v.state === 'review' && <Alert type="warning" title="目标机切换结果未确认，请先查回并核对各服务状态。查回不会重新部署。" />}
+      {v.compose.services.map(item => <div className={s.note} key={item.service}>
+        <strong>{item.service} · {item.name}{item.health === 'healthy' ? ' · 健康' : item.health === 'running' ? ' · 运行中' : ' · 本次未确认生效'}</strong>
+        <Code label="镜像摘要" value={item.image} />
+        {item.containerId && <Code label="容器" value={item.containerId} />}
+      </div>)}
+    </div>}
+    {!v.compose && v.health && <Alert type={v.health === 'healthy' ? 'success' : 'warning'} title={'容器健康状态 · ' + v.health} />}
     {v.outcome && v.outcome !== 'verified' && <Alert type={v.state === 'abandoned' || v.state === 'success' ? 'info' : 'warning'}
-      title={v.state === 'abandoned' ? '处置说明 · ' + v.outcome : outcomes[v.outcome] ?? v.outcome} />}
+      title={v.state === 'abandoned' ? '处置说明 · ' + v.outcome : v.compose && v.outcome === 'restored_original' ?
+        '发布失败，已恢复原版本容器并核对运行状态。持久卷数据未回退。' : outcomes[v.outcome] ?? v.outcome} />}
     <div>
       <Code label="容器" value={v.containerId} />
       <Code label="镜像摘要" value={v.image} />
       <Code label="清单摘要" value={v.manifest} />
       <Code label="配置摘要" value={v.configuration} />
       <Code label={v.kind==='recover' ? '原重建记录' : transfer ? '应用包' : '镜像包'} value={v.packageId} />
-      <Code label={v.kind === 'build' || v.kind === 'dockerfile' ? '原件摘要' : '包摘要'} value={v.kind === 'deploy' ? '' : v.digest} />
+      <Code label={v.kind === 'build' || v.kind === 'dockerfile' ? '原件摘要' : '包摘要'} value={v.kind === 'deploy' || v.compose ? '' : v.digest} />
       {v.bytes > 0 && <div className={s.muted}>{v.dockerfile ? '上下文大小' : '包大小'}　{v.bytes.toLocaleString()} 字节</div>}
       <Code label="执行图运行" value={v.runId} />
       <Code label={['tag', 'untag'].includes(v.kind) ? '本地标签' : '仓库标签'} value={v.registryTag} />

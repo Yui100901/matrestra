@@ -171,8 +171,15 @@ func (s *Service) ApplyTarget(ctx context.Context, in api.TargetApply) (api.Depl
 	return out, nil
 }
 func (s *Service) Targets(ctx context.Context, in api.ProjectRef) (api.TargetPage, error) {
+	return s.TargetList(ctx, api.DeployTargetsQuery{ID: in.ID})
+}
+
+func (s *Service) TargetList(ctx context.Context, in api.DeployTargetsQuery) (api.TargetPage, error) {
 	out := api.TargetPage{Targets: []api.DeployTarget{}}
 	err := s.LocalRead(ctx, "delivery.targets", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if len(in.Environment) > 128 {
+			return access.ErrInvalid
+		}
 		if _, err := s.authorize(ctx, tx, a, in.ID, "delivery.artifacts"); err != nil {
 			return err
 		}
@@ -204,7 +211,13 @@ func (s *Service) Targets(ctx context.Context, in api.ProjectRef) (api.TargetPag
 				out.Targets = append(out.Targets, v.Target)
 			}
 		}
-		return rows.Err()
+		if err := rows.Err(); err != nil {
+			return err
+		}
+		if in.Releases {
+			out.Releases, err = s.serviceReleases(ctx, tx, a, in, out.Targets)
+		}
+		return err
 	})
 	if err != nil {
 		return api.TargetPage{}, err

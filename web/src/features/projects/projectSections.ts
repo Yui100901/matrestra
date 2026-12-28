@@ -33,3 +33,18 @@ export function mainSection(name: string) {
   if (['resources', 'environments', 'migrations', 'protection'].includes(name)) return 'overview'
   return name
 }
+
+// Only carry stable context within this exact project. Execution, edit and
+// approval parameters must never follow a switch of section or environment.
+export function projectScope(params: URLSearchParams, project?: string) {
+  const scope: Record<string, string> = {}
+  if (!project || params.getAll('project').length !== 1 || params.get('project') !== project) return scope
+  const single = (key: string) => params.getAll(key).length === 1 ? params.get(key) : null
+  const from = single('from')
+  const service = single('focusService')
+  const environment = single('environment')
+  if (environment) scope.environment = environment
+  if (from === 'scenes' || from === 'delivery') scope.from = from
+  if (service && /^[a-z][a-z0-9_]{0,39}$/.test(service)) scope.focusService = service
+  return scope
+}

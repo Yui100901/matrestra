@@ -1,10 +1,10 @@
 import { ProjectLink } from './ProjectLink'
+import { projectScope } from '../projects/projectSections'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 
 export function useDeliveryScope(project: string) {
   const { params } = useNavigation()
-  const env = params.get('project') === project && params.getAll('environment').length === 1 && params.get('environment')
-  return { project, ...(env && { environment: env }) }
+  return { project, ...projectScope(params, project) }
 }
 
 const panels = { repos: '项目仓库' }

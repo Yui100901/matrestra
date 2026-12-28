@@ -64,7 +64,8 @@ func (s *Service) HistoryPage(ctx context.Context, in api.GraphHistoryFilter) (a
 	return out, nil
 }
 
-func targetsService(draft api.GraphDraft, target string) bool {
+func servicePins(draft api.GraphDraft) map[string]bool {
+	pins := map[string]bool{}
 	for _, n := range draft.Nodes {
 		if n.Type != "delivery.deploy" {
 			continue
@@ -87,21 +88,34 @@ func targetsService(draft api.GraphDraft, target string) bool {
 					}
 				}
 			}
-			if pin != nil && strings.HasPrefix(*pin, target+"@") {
-				return true
+			if pin != nil {
+				if id, _, ok := strings.Cut(*pin, "@"); ok {
+					pins[id] = true
+				}
 			}
 		}
 	}
-	return false
+	return pins
 }
 
 // Return links for the authorized draft and currently published version.
 // A matching deployment pin is not evidence that a run actually deployed it.
 func (s *Service) ServiceLinks(ctx context.Context, in api.GraphServiceQuery) ([]api.GraphServiceLink, error) {
 	out := []api.GraphServiceLink{}
-	err := s.Run(ctx, "engine.service.links", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if in.ProjectID == "" || in.TargetID == "" || len(in.TargetID) > 128 || strings.Contains(in.TargetID, "@") {
+	err := s.LocalRead(ctx, "engine.service.links", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		batch := in.TargetID == ""
+		if in.ProjectID == "" || batch && len(in.TargetIDs) == 0 || !batch && len(in.TargetIDs) > 0 || len(in.TargetIDs) > 128 {
 			return access.ErrInvalid
+		}
+		if !batch {
+			in.TargetIDs = []string{in.TargetID}
+		}
+		seen := map[string]bool{}
+		for _, id := range in.TargetIDs {
+			if id == "" || seen[id] || len(id) > 128 || strings.Contains(id, "@") {
+				return access.ErrInvalid
+			}
+			seen[id] = true
 		}
 		if s.CheckProject == nil {
 			return access.ErrDenied
@@ -113,7 +127,11 @@ func (s *Service) ServiceLinks(ctx context.Context, in api.GraphServiceQuery) ([
 		if err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT g.id,g.draft,v.plan FROM engine_graphs g
+		edit, err := s.ScopeFilter(ctx, tx, "engine.edit")
+		if err != nil && !errors.Is(err, access.ErrDenied) {
+			return err
+		}
+		rows, err := tx.QueryContext(ctx, `SELECT g.id,g.draft,v.plan,g.name,g.latest,coalesce(v.name,'') FROM engine_graphs g
     LEFT JOIN engine_versions v ON g.space_id=v.space_id AND g.id=v.graph_id AND g.latest=v.version
     WHERE g.space_id=? AND g.project_id=? ORDER BY g.id`, a.Space, in.ProjectID)
 		if err != nil {
@@ -124,23 +142,38 @@ func (s *Service) ServiceLinks(ctx context.Context, in api.GraphServiceQuery) ([
 			var draft api.GraphDraft
 			var plan api.GraphPlan
 			var current, published []byte
-			var link api.GraphServiceLink
-			if err = rows.Scan(&link.GraphID, &current, &published); err != nil {
+			var graph, name, released string
+			var version int64
+			if err = rows.Scan(&graph, &current, &published, &name, &version, &released); err != nil {
 				return err
 			}
-			if !allow(contract.Scope(link.GraphID)) {
+			if !allow(contract.Scope(graph)) {
 				continue
 			}
-			if err = json.Unmarshal(current, &draft); err != nil {
-				return err
+			// The single-target graph directory includes readable draft
+			// references. Surface draft suggestions on cards only to editors.
+			if !batch || edit != nil && edit(contract.Scope(graph)) {
+				if err = json.Unmarshal(current, &draft); err != nil {
+					return err
+				}
 			}
 			if len(published) > 0 {
 				if err = json.Unmarshal(published, &plan); err != nil {
 					return err
 				}
 			}
-			link.Draft, link.Published = targetsService(draft, in.TargetID), targetsService(plan.Draft, in.TargetID)
-			if link.Draft || link.Published {
+			working, active := servicePins(draft), servicePins(plan.Draft)
+			for _, id := range in.TargetIDs {
+				link := api.GraphServiceLink{GraphID: graph, Draft: working[id], Published: active[id]}
+				if !link.Draft && !link.Published {
+					continue
+				}
+				if batch {
+					link.TargetID, link.Name = id, name
+					if link.Published {
+						link.Version, link.Name = version, released
+					}
+				}
 				out = append(out, link)
 			}
 		}

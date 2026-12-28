@@ -18,4 +18,5 @@ func TestReleaseConsole(t *testing.T) {
 	}
 	t.Run("definition saves", func(t *testing.T) { deliverySavesConsole(t, tag) })
 	t.Run("single deployment retry", func(t *testing.T) { singleDeployRetryConsole(t, tag) })
+	t.Run("service release", func(t *testing.T) { serviceReleaseConsole(t, tag) })
 }

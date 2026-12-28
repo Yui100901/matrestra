@@ -155,7 +155,8 @@
       "003_registries.sql",
       "004_servers.sql",
       "005_retention.sql",
-      "006_asset_references.sql"
+      "006_asset_references.sql",
+      "007_compose.sql"
     ],
     "page": {
       "title": "容器与应用迁移",
