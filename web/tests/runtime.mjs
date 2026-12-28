@@ -99,7 +99,7 @@ export function certificate(root) {
   return readFileSync(join(root, 'server.pem'))
 }
 
-export async function withHost(build, test, init = () => undefined, tags = '', { devices = false, monitorLoopback = false, gitSources, agent, deployHosts, opsCommands } = {}) {
+export async function withHost(build, test, init = () => undefined, tags = '', { devices = false, monitorLoopback = false, gitClient = false, gitSources, agent, deployHosts, opsCommands } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'matrestra-web-'))
   // Each suite gets a fresh, private directory. Reuse the immutable host for
   // that tag only within this build. Data, keys and cookies stay per fixture.
@@ -114,9 +114,9 @@ export async function withHost(build, test, init = () => undefined, tags = '', {
     if (agent.models) env.MATRESTRA_AI_MODELS = JSON.stringify(agent.models)
     if (agent.ca) env.SSL_CERT_FILE = agent.ca
   }
-  if (gitSources) {
+  if (gitClient || gitSources) {
     env.PATH = process.env.PATH
-    env.MATRESTRA_GIT_SOURCES = JSON.stringify(gitSources)
+    if (gitSources) env.MATRESTRA_GIT_SOURCES = JSON.stringify(gitSources)
     if (process.platform === 'win32') Object.assign(env, { TEMP: root, TMP: root, SystemRoot: process.env.SystemRoot })
   }
   if (deployHosts) env.MATRESTRA_DEPLOY_HOSTS = JSON.stringify(deployHosts)
