@@ -4472,6 +4472,7 @@ export interface NodePlacement {
   sceneRole: string;
 }
 export interface NodeGroup {
+  description?: string | null;
   servers?: boolean;
   id: string;
   revision: number;

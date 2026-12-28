@@ -93,9 +93,13 @@ func (s *Service) SaveServer(ctx context.Context, in api.SaveServer) (api.Node, 
 	return s.save(ctx, in.SaveNode, &in.Profile)
 }
 
+func validDescription(text string) bool {
+	return utf8.RuneCountInString(text) <= 500 &&
+		strings.IndexFunc(text, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' }) < 0
+}
+
 func writeServerProfile(ctx context.Context, tx *sql.Tx, space, id string, p api.ServerProfile) error {
-	if p.Revision < 0 || len(p.Tags) > 32 || utf8.RuneCountInString(p.Description) > 500 ||
-		strings.IndexFunc(p.Description, func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' }) >= 0 {
+	if p.Revision < 0 || len(p.Tags) > 32 || !validDescription(p.Description) {
 		return access.ErrInvalid
 	}
 	seen := map[string]bool{}

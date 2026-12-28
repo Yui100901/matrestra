@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -50,7 +51,8 @@ func TestInventoryGroupsFreezeAndRecheck(t *testing.T) {
 	a, b := addNode(t, s, owner, ty, "灯"), addNode(t, s, owner, ty, "电源")
 	first := api.NodePlacement{ID: a.ID, Revision: 1, SceneRole: "space_admin"}
 	second := api.NodePlacement{ID: b.ID, Revision: 1, SceneRole: "备机"}
-	g := saveGroup(t, s, owner, api.NodeGroup{Name: "会议室", Members: []api.NodePlacement{first}})
+	description := "白班维护"
+	g := saveGroup(t, s, owner, api.NodeGroup{Name: "会议室", Description: &description, Members: []api.NodePlacement{first}})
 	if g.ID == "" || g.Revision != 1 {
 		t.Fatal(g)
 	}
@@ -64,8 +66,11 @@ func TestInventoryGroupsFreezeAndRecheck(t *testing.T) {
 	if _, err := s.Review(owner, api.NodeReview{Change: retire}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("deleted member", err)
 	}
-	snap, err := s.Freeze(owner, g)
-	if err != nil || !snap.Mine || !slices.Equal(snap.HighRisk, []string{a.ID}) {
+	legacy := g
+	legacy.Description = nil
+	snap, err := s.Freeze(owner, legacy)
+	if err != nil || !snap.Mine || !slices.Equal(snap.HighRisk, []string{a.ID}) ||
+		snap.Group.Description == nil || *snap.Group.Description != description {
 		t.Fatal(snap, err)
 	}
 	if effect, err := s.Preview(owner, retire); err != nil || len(effect.Groups) != 1 || effect.Groups[0].ID != g.ID ||
@@ -201,6 +206,47 @@ func TestInventoryNormalTargetsStaleOnNodeChange(t *testing.T) {
 	}
 }
 
+func TestInventoryGroupDescription(t *testing.T) {
+	h := featureFixture(t, catalog.Bundle, nodes.Bundle)
+	s := nodeService(h)
+	_, actor, _ := h.operator(t, "editor", "nodes.read", "nodes.manage", "nodes.groups")
+	note := "  夜间只读\n联系值班组  "
+	g, err := s.GroupSave(actor, api.SaveNodeGroup{Group: api.NodeGroup{Name: "外网接入", Servers: true,
+		Description: &note, Members: []api.NodePlacement{}}})
+	if err != nil || g.Description == nil || *g.Description != strings.TrimSpace(note) {
+		t.Fatal("description not saved", err)
+	}
+	g.Description = nil
+	g.Name = "外网服务"
+	g, err = s.GroupSave(actor, api.SaveNodeGroup{Group: g})
+	if err != nil || g.Description == nil || *g.Description != strings.TrimSpace(note) {
+		t.Fatal("old client discarded description", err)
+	}
+	same := strings.TrimSpace(note)
+	g.Description = &same
+	if _, err = s.GroupPreview(actor, g); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("equivalent text counted as a revision", err)
+	}
+	for _, invalid := range []string{"a\x00b", strings.Repeat("字", 501)} {
+		g.Description = &invalid
+		if _, err = s.GroupPreview(actor, g); !errors.Is(err, access.ErrInvalid) {
+			t.Fatal("invalid description accepted", err)
+		}
+	}
+	empty := ""
+	g.Description = &empty
+	if preview, err := s.GroupPreview(actor, g); err != nil || preview.RequiresConfirmation {
+		t.Fatal("description-only edit changed membership", err)
+	}
+	if _, err = s.GroupSave(actor, api.SaveNodeGroup{Group: g}); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := s.Groups(actor)
+	if err != nil || len(rows) != 1 || rows[0].Description != nil || rows[0].Revision != 3 {
+		t.Fatal("description did not clear", err)
+	}
+}
+
 func TestInventoryGroupChangesAndLegacyTickets(t *testing.T) {
 	h := featureFixture(t, catalog.Bundle, nodes.Bundle)
 	s := nodeService(h)
@@ -229,6 +275,12 @@ func TestInventoryGroupChangesAndLegacyTickets(t *testing.T) {
 	}
 	if _, err = s.GroupSave(actor, api.SaveNodeGroup{Group: group, Token: ticket.Token}); !errors.Is(err, access.ErrConflict) {
 		t.Fatal("removed creation key", err)
+	}
+	other := group
+	note := "非原始提交"
+	other.Description = &note
+	if _, err = s.GroupSave(actor, api.SaveNodeGroup{Group: other, Token: ticket.Token, RequestID: nodeCreationKey}); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("changed description after confirmation", err)
 	}
 	group, err = s.GroupSave(actor, api.SaveNodeGroup{Group: group, Token: ticket.Token, RequestID: nodeCreationKey})
 	if err != nil {

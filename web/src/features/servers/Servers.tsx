@@ -238,6 +238,7 @@ export default function Servers(context: Context) {
           </div>}
           {group && <div className={css.info}>
             <strong>{group.name} · {group.members.length} 台服务器</strong>
+            {group.description && <div>{group.description}</div>}
             {groups.some(g => g.id !== group.id && g.name === group.name) && <div>分组编号 {group.id}</div>}
           </div>}
           {ungrouped && <div className={s.muted}>未分组只按当前可见的服务器分组判断。</div>}
