@@ -14,6 +14,25 @@ const (
 	SpaceArchived = "archived"
 )
 
+// StoppedSpaces is internal to the administrator safety check. Do not expose
+// these IDs to callers with a grant to only one space.
+func (b *Bus) StoppedSpaces(ctx context.Context, tx *sql.Tx) (map[string]bool, error) {
+	rows, err := tx.QueryContext(ctx, "SELECT space_id FROM platform_space_states WHERE state!='active'")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	spaces := map[string]bool{}
+	for rows.Next() {
+		var space string
+		if err := rows.Scan(&space); err != nil {
+			return nil, err
+		}
+		spaces[space] = true
+	}
+	return spaces, rows.Err()
+}
+
 // SpaceState is read inside the same transaction as the operation it fences.
 // Existing installations and the instance clock have no state row.
 func (b *Bus) SpaceState(ctx context.Context, tx *sql.Tx, space string) (string, int64, error) {

@@ -30,7 +30,21 @@ func (a identity) subject() access.Subject {
 }
 
 func (s *Service) Run(ctx context.Context, action, permission string, do access.Command) error {
-	return s.run(ctx, action, permission, func(ctx context.Context, tx *sql.Tx, a identity) error { return do(ctx, tx, a.subject()) })
+	return s.transact(ctx, action, permission, func(ctx context.Context, tx *sql.Tx, a identity) error {
+		if !spaceSettlement(action) {
+			if err := s.bus.RequireSpace(ctx, tx, a.space.ID); err != nil {
+				return err
+			}
+		}
+		return do(ctx, tx, a.subject())
+	}, s.bus.DB.Write)
+}
+
+// LocalRead has no writer connection and cannot grant a subsequent dispatch.
+func (s *Service) LocalRead(ctx context.Context, action, permission string, do access.Command) error {
+	return s.view(ctx, action, permission, func(ctx context.Context, tx *sql.Tx, a identity) error {
+		return do(ctx, tx, a.subject())
+	})
 }
 
 // The owning service resolves concrete object scope. Only ordinary resource
@@ -62,6 +76,9 @@ func (s *Service) Recheck(ctx context.Context, tx *sql.Tx, record access.Subject
 // Background has no browser session. The actor comes from the job's durable
 // record, never from an HTTP request or a saved permission result.
 func (s *Service) Background(ctx context.Context, tx *sql.Tx, record access.Subject, point string, target api.Scope) error {
+	if err := s.bus.RequireSpace(ctx, tx, record.Space); err != nil {
+		return err
+	}
 	allow, err := s.recorded(ctx, tx, record, "", point)
 	if err != nil {
 		return err
@@ -75,6 +92,9 @@ func (s *Service) Background(ctx context.Context, tx *sql.Tx, record access.Subj
 // BackgroundSpace accepts only space permissions for a live, recorded member.
 // An empty object filter here never grants an object permission.
 func (s *Service) BackgroundSpace(ctx context.Context, tx *sql.Tx, record access.Subject, permission string) error {
+	if err := s.bus.RequireSpace(ctx, tx, record.Space); err != nil {
+		return err
+	}
 	p := s.catalog.byID[permission]
 	if p.Policy != "ordinary" || p.Scope != "space" {
 		return ErrDenied
@@ -197,6 +217,11 @@ func (s *Service) Acknowledge(ctx context.Context, action, permission string, in
 func (s *Service) issueConfirmation(ctx context.Context, kind confirmationKind, code, action, permission string, inspect access.Inspect) (api.Ticket, error) {
 	var out api.Ticket
 	err := s.run(ctx, kind.audit("issue"), permission, func(ctx context.Context, tx *sql.Tx, a identity) error {
+		if action != "space.transition" && !spaceSettlement(action) {
+			if err := s.bus.RequireSpace(ctx, tx, a.space.ID); err != nil {
+				return err
+			}
+		}
 		if kind == identityProof {
 			ok, err := s.claimFactor(ctx, tx, a, code, false)
 			if err != nil || !ok {

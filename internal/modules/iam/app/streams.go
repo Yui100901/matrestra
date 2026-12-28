@@ -25,6 +25,13 @@ func (s *Service) StreamStamp(ctx context.Context, tx *sql.Tx, checks ...access.
 	if a.mustChange || len(checks) == 0 {
 		return "", ErrDenied
 	}
+	state, changed, err := s.bus.SpaceState(ctx, tx, a.space.ID)
+	if err != nil {
+		return "", err
+	}
+	if state != "active" {
+		return "", ErrDenied
+	}
 	scope, err := s.grantState(ctx, tx, a, checks, nil)
 	if err != nil {
 		return "", err
@@ -32,7 +39,7 @@ func (s *Service) StreamStamp(ctx context.Context, tx *sql.Tx, checks ...access.
 	// Unrelated membership edits change the space revision. A peer losing
 	// access must not interrupt a still-authorized reader.
 	mac := hmac.New(sha256.New, s.impactKey)
-	err = json.NewEncoder(mac).Encode([]any{"streams-v1", a.session, a.epoch, a.subject(), scope})
+	err = json.NewEncoder(mac).Encode([]any{"streams-v1", a.session, a.epoch, a.subject(), changed, scope})
 	return string(mac.Sum(nil)), err
 }
 
@@ -52,6 +59,9 @@ func (s *Service) GrantStamp(ctx context.Context, tx *sql.Tx, record access.Subj
 func (s *Service) ObjectStamp(ctx context.Context, tx *sql.Tx, space, member, kind string, checks ...access.ObjectCheck) (string, error) {
 	if tx == nil || (kind != "person" && kind != "application") {
 		return "", ErrDenied
+	}
+	if err := s.bus.RequireSpace(ctx, tx, space); err != nil {
+		return "", err
 	}
 	a, err := liveMember(ctx, tx, space, member)
 	if err != nil {
@@ -121,6 +131,9 @@ func (s *Service) grantReadsFor(ctx context.Context, tx *sql.Tx) *grantReads {
 func (s *Service) GrantLookup(ctx context.Context, tx *sql.Tx, record access.Subject) (access.GrantLookup, error) {
 	if tx == nil || record.Person == "" || record.MemberRevision < 1 {
 		return nil, ErrDenied
+	}
+	if err := s.bus.RequireSpace(ctx, tx, record.Space); err != nil {
+		return nil, err
 	}
 	a, err := liveMember(ctx, tx, record.Space, record.Member)
 	if err != nil {
