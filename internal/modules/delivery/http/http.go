@@ -13,6 +13,8 @@ func Mount(r chi.Router, s *app.Service) {
 	r.Post(api.Path("protectionSave"), httpx.Post(s.ProtectionSave))
 	r.Post(api.Path("protectionStart"), httpx.Post(s.ProtectionStart))
 	r.Post(api.Path("protectionPin"), httpx.Post(s.ProtectionPin))
+	r.Post(api.Path("deliveryRuntime"), httpx.Post(s.ExecutionSettings))
+	r.Post(api.Path("deliveryRuntimeApply"), httpx.Post(s.SaveExecutionSettings))
 	r.Post(api.Path("deliverySettings"), httpx.Post(s.Settings))
 	r.Post(api.Path("serviceVersionCheck"), httpx.Post(s.ServiceVersionCheck))
 	r.Post(api.Path("deliverySettingsApply"), httpx.Post(s.ApplySettings))

@@ -44,19 +44,23 @@ func Build(input io.Reader, output io.Writer) error {
 	if r.Timeout < 1 || r.Timeout > 1800 || len(r.Secret) != 0 && len(r.Products) != 0 {
 		return target.ErrUnsafe
 	}
-	fail := func(err error) error {
+	reject := func(failure string) error {
 		// Drain rejected uploads before replying so a broken pipe cannot mask a
 		// definite pre-execution failure as a missing receipt.
 		if _, e := io.Copy(io.Discard, in); e != nil {
 			return e
 		}
-		return json.NewEncoder(output).Encode(wire.Reply{Status: "failed", Exit: -1, Failure: sourceFailure(err)})
+		return json.NewEncoder(output).Encode(wire.Reply{Status: "failed", Exit: -1, Failure: failure})
 	}
-	base, err := os.MkdirTemp("/tmp", "matrestra-build-")
+	fail := func(err error) error { return reject(sourceFailure(err)) }
+	base, cleanup, err := buildWorkspace(r)
 	if err != nil {
-		return fail(err)
+		if full(err) {
+			return fail(err)
+		}
+		return reject("workspace_unavailable")
 	}
-	defer os.RemoveAll(base)
+	defer cleanup()
 	d, err := target.Root(base)
 	if err != nil {
 		return fail(err)
