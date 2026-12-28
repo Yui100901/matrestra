@@ -4,7 +4,6 @@ import type { Client } from '../../api/client'
 import type { Project, ProjectService, ServiceAddress, ServiceDetail, ServiceImpact, ServicePolicy } from '../../api/generated'
 import { newRequestId } from '../../api/requestId'
 import Sensitive from '../../patterns/Sensitive'
-import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
 import { useAction } from '../../patterns/useAction'
 import { PageLink } from '../../patterns/Navigation'
@@ -84,9 +83,9 @@ function ProbePolicy({ client, project, service, item, linked, canCreate, close,
     void run(async () => {
       const saved = await client.call('serviceApply', { policy, requestId })
       report('已登记服务监控。')
-      const list = await client.call('serviceList', undefined)
+      const list = await client.call('serviceMatches', { target: item.url })
       const row = list.items.find(v => v.id === saved.id && v.revision === saved.revision)
-      const target = row?.locations.find(a => a.source === source && a.target === item.url)
+      const target = row?.locations.find(a => a.source === source)
       if (row?.canProbe && target) {
         await client.call('serviceProbe', { id: row.id, revision: row.revision, addressId: target.id })
       } else if (!row) {
@@ -154,9 +153,9 @@ export default function AddressProbe(props: Props) {
   const [monitor, choose] = useState('')
   const [epoch, bump] = useState(0)
   const item = service.addresses?.[index]
-  const list = useRead(client, 'serviceList', !!item, String(epoch))
-  const matches = list.data?.items.flatMap(row => row.locations.filter(a =>
-    (a.source === 'http' || a.source === 'https') && a.target === item?.url).map(a => ({ row, address: a }))) ?? []
+  const matchable = !!item && item.url.length <= 1024 && !/[?#\\]/.test(item.url)
+  const list = useQuery(client, 'serviceMatches', { target: item?.url ?? '' }, matchable, String(epoch))
+  const matches = list.data?.items.flatMap(row => row.locations.map(address => ({ row, address }))) ?? []
   const selected = matches.find(v => v.row.id === monitor) ?? matches[0]
   const detail = useQuery(client, 'serviceDetail', { id: selected?.row.id ?? '', revision: selected?.row.revision ?? 0 }, !!selected, String(epoch))
   const address = detail.data?.policy.addresses.find(a => a.id === selected?.address.id && a.target === item?.url)
@@ -172,7 +171,7 @@ export default function AddressProbe(props: Props) {
       {matches.length > 1 && <label className={s.field}>监控策略<Select aria-label="监控策略" value={selected?.row.id}
         options={matches.map(({ row }) => ({ value: row.id, label: row.name + ' · ' + shortID(row.id) }))} onChange={choose} /></label>}
       {list.error || detail.error ? <LoadState state="error" retry={reload} /> :
-        !list.data || selected && !detail.data ? <LoadState state="loading" /> :
+        (matchable && !list.data) || (selected && !detail.data) ? <LoadState state="loading" /> :
         selected && !linked ? <Alert type="warning" title="监控地址或策略已变更" action={<Button onClick={reload}>重新读取</Button>} /> :
         item && <ProbePolicy key={[item.url, selected?.row.id, epoch].join('/')} {...props} item={item} linked={linked} reload={reload} />}
     </div>

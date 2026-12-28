@@ -112,8 +112,10 @@ type ServiceEvent struct {
 	Cause      string `json:"cause"`
 	Muted      bool   `json:"muted"`
 }
+type ServiceAddressFilter struct {
+	Target string `json:"target"`
+}
 type ServiceAddressSummary struct {
-	Target string              `json:"target,omitempty"`
 	ID     string              `json:"id"`
 	Label  string              `json:"label"`
 	Source string              `json:"source"`
