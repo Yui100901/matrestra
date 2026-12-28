@@ -54,6 +54,9 @@ func (s *Service) client(ctx context.Context, tx *sql.Tx, id string) (principal,
 	if err != nil {
 		return p, exposed(err)
 	}
+	if err := s.Bus.RequireSpace(ctx, tx, p.space); err != nil {
+		return principal{}, access.ErrDenied
+	}
 	p.app, err = application(ctx, tx, p.space, id)
 	return p, err
 }
