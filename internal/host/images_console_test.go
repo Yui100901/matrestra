@@ -23,6 +23,15 @@ import (
 // The normal API, storage, authorization and worker are live. Only the
 // external Docker connection is substituted.
 func TestContainerImageConsole(t *testing.T) {
+	testImageConsole(t, false)
+}
+
+func TestImageArchiveBundleDesktop(t *testing.T) {
+	testImageConsole(t, true)
+}
+
+func testImageConsole(t *testing.T, bundle bool) {
+	t.Helper()
 	tag := os.Getenv("MATRESTRA_TEST_CONTAINER_WEB")
 	if tag == "" {
 		t.Skip("requires a built console and Chrome")
@@ -39,7 +48,12 @@ func TestContainerImageConsole(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := filepath.Join(t.TempDir(), "fixture.tar")
+	name, script := "fixture.tar", "tests/container-images.mjs"
+	if bundle {
+		file = archiveFixture(t)
+		name, script = "fixture.tar.gz", "tests/container-bundles.mjs"
+	}
+	src := filepath.Join(t.TempDir(), name)
 	if err = os.WriteFile(src, file, 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +64,11 @@ func TestContainerImageConsole(t *testing.T) {
 	containershttp.Mount(api, h.service)
 	deliveryhttp.Mount(api, h.svc)
 	dir := filepath.Join("..", "..", "web")
-	root, err := mountConsole(r, filepath.Join(dir, "dist-"+tag))
+	assets := os.Getenv("MATRESTRA_TEST_CONTAINER_ASSETS")
+	if assets == "" {
+		assets = filepath.Join(dir, "dist-"+tag)
+	}
+	root, err := mountConsole(r, assets)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +89,7 @@ func TestContainerImageConsole(t *testing.T) {
 			}
 		}
 	}()
-	cmd := exec.CommandContext(ctx, "node", "tests/container-images.mjs")
+	cmd := exec.CommandContext(ctx, "node", script)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "TEST_CONTAINER_URL="+srv.URL, "TEST_CONTAINER_LOGIN="+operatorProof().Password, "TEST_IMAGE_FILE="+src)
 	data, err := cmd.CombinedOutput()

@@ -16,6 +16,7 @@ import { DockerAccess } from './DockerAccess'
 import ImageAction, { type ImagePlan } from './ImageAction'
 import DockerFleet from './DockerFleet'
 import { ArchiveDistribution } from './ImageTools'
+import { BundleDownload } from './ArchiveBundle'
 import ImageInventory from './ImageInventory'
 import ImageTransfers from './ImageTransfers'
 import RecordView from './Record'
@@ -33,7 +34,9 @@ function Records({ page, offset, move, open, client, reload }: {
   open: (id: string) => void; client: Client; reload: () => void
 }) {
   const rows = page.items.filter(item => imageKinds.has(item.kind))
-  return <Panel title="镜像操作记录" extra={<Button onClick={reload}>刷新记录</Button>}>
+  return <Panel title="镜像操作记录" extra={<div className={s.actions}>
+    <BundleDownload client={client} items={rows} /><Button onClick={reload}>刷新记录</Button>
+  </div>}>
     <div className={s.stack}>
       {!rows.length && <span className={s.muted}>{offset || page.more ? '这一批项目记录中没有镜像操作。' : '此项目还没有镜像操作。'}</span>}
       <div>{rows.map(item => <div className={s.row} key={item.id}>

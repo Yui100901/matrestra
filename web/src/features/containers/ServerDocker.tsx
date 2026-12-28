@@ -8,6 +8,7 @@ import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { LoadState, Panel } from '../../ui'
 import { Code, kind, Summary } from './Common'
 import { ImageTools } from './ImageTools'
+import { BundleDownload } from './ArchiveBundle'
 import ImageAction, { type ImagePlan } from './ImageAction'
 import RuntimeList from './RuntimeList'
 import DockerReport, {Retention} from './Resources'
@@ -158,6 +159,7 @@ function Connected({client, connection:v, saved}:Scope & {saved:()=>void}) {
     {v.ready && <Resources client={client} connection={v} open={id => {confirm(true);select(id)}} />}
     {!!v.config.revision && <Panel title="服务器操作记录" extra={<Button onClick={records.reload}>刷新记录</Button>}>
       {records.error && <Alert type="error" title={records.error} />}
+      {v.canArchive && records.data && <BundleDownload client={client} items={records.data.items} />}
       {records.data?.items.map(op => <div className={s.row} key={op.id}><Summary item={op} /><Button onClick={() => select(op.id)}>查看详情</Button></div>)}
       {records.data && !records.data.items.length && <span className={s.muted}>暂无独立服务器操作记录。</span>}
       {(!!offset || records.data?.more) && <div className={s.actions}>
