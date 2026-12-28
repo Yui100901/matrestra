@@ -43,6 +43,17 @@ function Picker({ client, project, onBound }: Props) {
   const [target, choose] = useState('')
   const [review, confirm] = useState<Review>()
   const [notice, notify] = useState('')
+  const [created, waitForEnvironment] = useState<{ name: string; revision: number; before: string[] }>()
+  // Use the same response to select and render the new environment. Reporting
+  // success before a second fetch made the ready server control disappear.
+  useEffect(() => {
+    if (!created || !detail.data) return
+    const added = detail.data.project.revision === created.revision && detail.data.environments.find(e =>
+      e.name === created.name && !created.before.includes(e.id))
+    selectEnvironment(added ? added.id : '')
+    notify(added ? '已创建环境「' + created.name + '」。' : '项目已变化，请重新选择服务器所属环境。')
+    waitForEnvironment(undefined)
+  }, [created, detail.data])
   const { busy, run, error, clear } = useAction()
   useDraft(!!name || busy)
 
@@ -67,8 +78,8 @@ function Picker({ client, project, onBound }: Props) {
     void reloadAccess()
   }
   const failure = detail.error || access.error || account.error || nodes.error
-  if (failure) return <Alert type="error" title={failure} action={<Button onClick={refresh}>重新读取</Button>} />
-  if (!detail.data || !account.data || !access.data || canRead && !nodes.data) return <LoadState state="loading" />
+  if (failure) return <Alert type="error" title={created ? '环境已保存，刷新列表失败。请重新读取，无需再次创建。' : failure} action={<Button onClick={refresh}>重新读取</Button>} />
+  if (created || !detail.data || !account.data || !access.data || canRead && !nodes.data) return <LoadState state="loading" />
   const { project: current, environments, references } = detail.data
   const permissions = access.data.objects.find(o => o.module === 'projects' && o.id === id)?.actions ?? []
   const canManage = permissions.includes('projects.manage')
@@ -92,14 +103,9 @@ function Picker({ client, project, onBound }: Props) {
     void run(async () => {
       const value = name.trim()
       const saved = await client.call('projectApply', { change: { action: 'environment', projectId: id, revision: current.revision, name: value }, token: '' })
-      notify('已创建环境「' + value + '」。')
       edit('')
       create(false)
-      const latest = await client.call('projectDetail', { id })
-      const added = latest.project.revision === saved.revision && latest.environments.find(e =>
-        e.name === value && !environments.some(previous => previous.id === e.id))
-      selectEnvironment(added ? added.id : '')
-      if (!added) notify('项目已变化，请重新选择服务器所属环境。')
+      waitForEnvironment({ name: value, revision: saved.revision, before: environments.map(v => v.id) })
       detail.reload()
     })
   }

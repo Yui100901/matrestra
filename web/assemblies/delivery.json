@@ -138,7 +138,8 @@
       "014_service_favorites.sql",
       "015_execution_settings.sql",
       "016_external_jobs.sql",
-      "017_git_identity.sql"
+      "017_git_identity.sql",
+      "018_artifact_retention.sql"
     ],
     "page": {
       "title": "项目交付",

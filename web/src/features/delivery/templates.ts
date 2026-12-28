@@ -7,7 +7,7 @@ export const recipes = {
   HISTORY_DEPLOY: '仅部署历史产物',
 } as const
 export type Recipe = keyof typeof recipes
-export type Selection = { recipe: Recipe, profile: string, repository: boolean, target: string, product: string }
+export type Selection = { recipe: Recipe, profile: string, repository: boolean, workspace?: boolean, target: string, product: string }
 
 export function supported(steps: StepSpec[]) {
   const has = (type: string) => steps.some(s => s.type === type && s.version === 1)
@@ -17,7 +17,7 @@ export function supported(steps: StepSpec[]) {
 
 // Produce an editable, dormant fragment. Neither this function nor append
 // can assign permissions, publish a graph or turn on an entry.
-export function fragment({ recipe, profile, repository, target, product }: Selection): GraphDraft {
+export function fragment({ recipe, profile, repository, workspace, target, product }: Selection): GraphDraft {
   const build = recipe !== 'HISTORY_DEPLOY'
   const deploy = recipe !== 'BUILD_ONLY'
   const fields: GraphPort[] = []
@@ -26,7 +26,10 @@ export function fragment({ recipe, profile, repository, target, product }: Selec
   const inputs: GraphInput[] = []
   if (build) {
     const bindings: GraphInput[] = profile ? [{ name: 'profile', value: profile }] : []
-    if (repository) {
+    if (workspace) {
+      fields.push({ name: 'workspace', label: '历史工作目录', kind: 'artifact', required: true })
+      bindings.push({ name: 'workspace', from: 'start', port: 'workspace' })
+    } else if (repository) {
       fields.push({ name: 'repository', label: '仓库锁定版本', kind: 'repository', required: true })
       bindings.push({ name: 'repository', from: 'start', port: 'repository' })
     }

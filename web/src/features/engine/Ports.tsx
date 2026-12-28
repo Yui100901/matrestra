@@ -107,7 +107,7 @@ export function Bindings({ client, n, ports, nodes, catalog, update }: {
       const binding = inputs.find(v => v.name === p.name)
       const set = (v?: GraphInput) => update([...inputs.filter(x => x.name !== p.name), ...(v ? [v] : [])])
       const image = n.type === 'containers.build'
-      const directory = n.type === 'containers.dockerfile'
+      const directory = n.type === 'containers.dockerfile' || n.type === 'delivery.shell' && p.name === 'workspace'
       const groups = image || directory ? result.data?.map(v => ({ ...v, products: v.products.filter(p => p.kind === (directory ? 'directory' : 'file')) })) : result.data
       const references = outputChoices(nodes.filter(v => v.id !== n.id), catalog, p, binding, groups)
       const isProduct = p.kind === 'artifact'

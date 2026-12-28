@@ -20,7 +20,11 @@ type Props = {
 
 export default function ProjectTemplates(props: Props) {
   const [mode, show] = useState<'extract' | 'append' | 'save'>()
+  const [docker, openDocker] = useState(false)
   return <div className={s.actions}>
+    {props.project.renderDockerPreset && props.project.docker.length > 0 &&
+      <Button size="small" disabled={props.busy || !props.draft.edges.length} onClick={() => openDocker(true)}>Docker 预设</Button>}
+    {docker && props.project.renderDockerPreset?.(props.draft, props.selected, props.busy, props.edit, () => openDocker(false))}
     <Button size="small" disabled={props.busy || !props.project.graphs.length} icon={<AppstoreAddOutlined />} onClick={() => show('append')}>复用项目链</Button>
     {props.create && <>
       <Button size="small" disabled={props.busy || !props.draft.nodes.length} onClick={() => show('save')}>另存为预设</Button>

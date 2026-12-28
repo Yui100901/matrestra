@@ -15,11 +15,20 @@ import Versions, { manualCopy } from './Versions'
 import s from '../../patterns/Fields.module.css'
 
 const time = (at: number) => new Date(at).toLocaleString()
+const reasons: Record<string, string> = {
+  missed: '已超出触发窗口，按漏跑策略跳过。',
+  overlap: '上一次执行仍在运行、暂停或等待核对，本次未重复派发。',
+  blocked: '派发前校验未通过，请核对方案、授权与服务器接入。',
+  catchup: '已合并漏跑时段，只补跑一次。',
+}
 
 export function Ticks({ ticks, statuses }: { ticks: OpsTick[]; statuses: Record<string, string> }) {
   if (!ticks.length) return <NextStep kind="empty" message="定时计划触发后，会在此记录执行时间和漏跑处理结果。" />
   return ticks.map(v => <div key={v.planId + v.due} className={s.row} data-list-row={v.planId + v.due}>
-    <div className={s.grow}>{v.name} · {statuses[v.status]}<div className={s.muted}>应执行 {time(v.due)} · 记录 {time(v.at)}</div></div>
+    <div className={s.grow}>{v.name} · {statuses[v.status]}{!!v.revision && ' · 修订 ' + v.revision}
+      <div className={s.muted}>应执行 {time(v.due)} · 记录 {time(v.at)}</div>
+      {reasons[v.status] && <div>{reasons[v.status]}</div>}
+    </div>
     {v.runId && <PageLink to="ops" params={{ run: v.runId }} label="查看运行" />}
   </div>)
 }
@@ -50,11 +59,14 @@ export default function Plan({ client, page, plan, nodes, kinds, edit, canReadLo
   const history = useQuery(client, 'opsPlanRuns', { plan: { id: d.id, revision: d.revision },
     ...(cursors.at(-1) ?? { before: 0, id: '' }) })
   const last = history.data?.items.at(-1)
-  const ticks = page.ticks.filter(t => t.planId === d.id)
+  const [due, setDue] = useState<number[]>([])
+  const ticks = useQuery(client, 'opsPlanTicks', { plan: { id: d.id, revision: d.revision }, before: due.at(-1) ?? 0 })
+  const oldest = ticks.data?.items.at(-1)
   const latest = recentRuns(page).get(d.id)
   useListPosition(memory, !!(history.data || history.error), { keyword: '', ...memory.filters, cursors })
   function reload() {
     history.reload()
+    ticks.reload()
     void refresh()
   }
   return <>
@@ -89,6 +101,14 @@ export default function Plan({ client, page, plan, nodes, kinds, edit, canReadLo
         </div>}
       </>}
     </Panel>
-    {(!!d.cron || !!ticks.length) && <Panel title="近期计划记录"><Ticks ticks={ticks} statuses={statuses} /></Panel>}
+    {(!!d.cron || !!due.length || !!ticks.data?.items.length || !!ticks.error) && <Panel title="计划触发历史">
+      {ticks.error ? <NextStep kind="error" message={ticks.error} retry={reload} /> :
+        ticks.data ? <Ticks ticks={ticks.data.items} statuses={statuses} /> : <span>正在读取触发历史…</span>}
+      {(!!due.length || ticks.data?.more) && <div className={s.actions}>
+        <Button disabled={!due.length} onClick={() => setDue(due.slice(0, -1))}>上一页触发记录</Button>
+        第 {due.length + 1} 页
+        <Button disabled={!ticks.data?.more || !oldest} onClick={() => oldest && setDue([...due, oldest.due])}>下一页触发记录</Button>
+      </div>}
+    </Panel>}
   </>
 }

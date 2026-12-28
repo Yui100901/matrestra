@@ -57,6 +57,7 @@ export function resourceSelections(nodes: GraphNode[], entry: GraphNode, inputs:
     const key = kind + '/' + id
     const item: ResourceSelection = selected.get(key) ?? { kind, id, labels: [], executable: false, platforms: [] }
     if (!item.labels.includes(label)) item.labels.push(label)
+    if (kind === 'artifact' && node?.type === 'delivery.shell') item.directory = true
     if (node?.type === 'containers.build' || node?.type === 'containers.dockerfile') {
       if (node.type === 'containers.dockerfile') item.directory = true
       else item.executable = true
@@ -69,6 +70,10 @@ export function resourceSelections(nodes: GraphNode[], entry: GraphNode, inputs:
   for (const node of nodes) {
     const kind = node.type === 'delivery.shell' ? 'repository' : 'artifact'
     if (!['delivery.shell', 'delivery.deploy', 'containers.build', 'containers.dockerfile'].includes(node.type)) continue
+    if (node.type === 'delivery.shell') {
+      const source = origin(node, 'workspace')
+      if (source) add('artifact', source.from === entry.id && source.port ? value(source.port) : source.value, node.label || node.id, node)
+    }
     const binding = origin(node, kind)
     if (binding) add(kind, binding.from === entry.id && binding.port ? value(binding.port) : binding.value, node.label || node.id, node)
   }
@@ -88,6 +93,7 @@ export function projectPlan(nodes: GraphNode[], resources: Resources) {
     const production = target?.stage === 'production'
     let issue = ''
     if (!input?.from && !profile && !target) issue = (build ? '构建配置' : '部署服务') + '不可见或修订已改变。请在画布中重新选择并发布。'
+    else if (build && origin(node, 'workspace') && origin(node, 'repository')) issue = '仓库和历史工作目录只能选一种，请先调整构建节点。'
     else if (profile && !resources.canBuild) issue = '缺少项目构建权限。'
     else if (target && !(production ? resources.canExecute : resources.canDeploy)) issue = production ? '缺少生产执行权限。' : '缺少测试部署权限。'
     else if (product && producer && !producer.products?.some(p => p.name === product)) issue = '上游产物已变更，请重新选择。'

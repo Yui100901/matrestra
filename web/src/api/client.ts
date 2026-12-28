@@ -19,6 +19,8 @@ const descriptions: Record<string, string> = {
   retry_later: '请求过于频繁，请稍后重试',
   configuration_impact_unavailable: '无法核对受影响的配置，本次变更未生效。请稍后重新预检。',
   refresh_impact: '预检已过期或影响发生变化，请重新预览',
+  backup_invalid: '备份校验未通过，请检查备份完整性、关联文件和本机密钥',
+  backup_modules: '模块或迁移记录不匹配，请用对应安装包进行离线备份或校验',
 }
 
 export class Failure extends Error {
@@ -63,8 +65,8 @@ export class Client {
       method: endpoint.method, credentials: 'same-origin', cache: 'no-store', redirect: 'error',
       signal, headers, body,
     })
-    if ((key === 'imageArchiveDownload' || key === 'imageBundleDownload') && response.ok) {
-      const gzip = key === 'imageBundleDownload' && (input as Requests['imageBundleDownload']).gzip
+    if ((key === 'imageArchiveDownload' || key === 'imageBundleDownload' || key === 'instanceBackupDownload') && response.ok) {
+      const gzip = key === 'instanceBackupDownload' || key === 'imageBundleDownload' && (input as Requests['imageBundleDownload']).gzip
       if (response.headers.get('Content-Type') !== (gzip ? 'application/gzip' : 'application/x-tar')) throw new Error('archive type')
       const archive = await response.blob()
       signal.throwIfAborted()

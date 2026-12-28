@@ -637,6 +637,9 @@
 
 | 文件或函数 | 记号 | 用途及工单 |
 | --- | --- | --- |
+| web/src/features/delivery/ArtifactCleanup.tsx | Sensitive artifactCleanupReview | 本次勾选的构建原件和不可撤销影响，确认一次后提交 |
+| internal/modules/delivery/app/artifact_cleanup.go#ReviewCleanup | Acknowledge | 仅对有清理权限且已过策略、无活动引用的原件生成确认票据 |
+| internal/modules/delivery/app/artifact_cleanup.go#Cleanup | ConsumeImpact | 写入前逐项复核权限、原件、关联、固定状态和保留条件，整批提交后才回收文件 |
 | internal/modules/delivery/app/git_networks.go#PreviewGitNetworks | Acknowledge | #504 预览本空间允许访问的 Git 内网范围与受影响仓库，不重输登录密码 |
 | internal/modules/delivery/app/git_networks.go#ApplyGitNetworks | ConsumeImpact | #504 核对授权、网段与来源修订后保存 |
 | internal/modules/delivery/app/git_setup.go#ObserveGit | Acknowledge | #504 仅读取 SSH 主机指纹与连接地址，确认前不授信、不发送仓库凭据 |
@@ -667,6 +670,12 @@
 | web/src/features/delivery/AddressProbe.tsx | Sensitive serviceReview | #507 核对关联监控的地址和可探测范围 |
 | web/src/features/delivery/ProjectServices.tsx | targetReview | #507 解绑实例前核对受影响的目标和项目 |
 | web/src/features/devices/MqttSettings.tsx | Password new-password | #513 配置接入密钥，不要求重输登录密码 |
+
+| 文件或函数 | 记号 | 用途及工单 |
+| --- | --- | --- |
+| web/src/features/account/InstanceBackups.tsx | Sensitive instanceBackupReview | 实例备份。安装超级管理员创建全实例副本或下载指定归档前重验身份。清单和隔离校验只读。 |
+| internal/host/instance_backups.go#review | Confirm | 实例备份。核实当前空间会话的安装根身份和模块权限，签发绑定创建操作或下载编号的一次性凭据。 |
+| internal/host/instance_backups.go#run | Consume | 实例备份。开始文件操作前事务内复查身份和凭据、记录审计，发出结果前再次检查会话。 |
 
 ## 更新与复验
 

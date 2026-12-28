@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Input, Progress, Select } from 'antd'
-import type { OpsDetail, OpsResult } from '../../api/generated'
+import type { OpsDetail, OpsResult, Server } from '../../api/generated'
 import { type Client, reason } from '../../api/client'
+import OutcomeGroups from './OutcomeGroups'
 import s from '../../patterns/Fields.module.css'
 import terminal from './Terminal.module.css'
 
@@ -36,9 +37,12 @@ export function useBatchReceipt(client: Client, id?: string) {
   return { data: current?.data, error: current?.error, reload: () => request(n => n + 1) }
 }
 
-type Props = { data: OpsDetail; render: (v: OpsResult, i: number, history: boolean) => ReactNode }
+type Props = {
+  client: Client; servers: Server[]; disabled: boolean; begin?: (ids: string[]) => void
+  data: OpsDetail; render: (v: OpsResult, i: number, history: boolean) => ReactNode
+}
 
-export default function BatchResults({ data, render }: Props) {
+export default function BatchResults({ data, render, ...options }: Props) {
   const [filter, choose] = useState('all')
   const [keyword, search] = useState('')
   const active = (v: OpsResult) => ['pending', 'inflight', 'running'].includes(v.status)
@@ -57,6 +61,7 @@ export default function BatchResults({ data, render }: Props) {
     </div>
     <Progress percent={Math.floor(done.length * 100 / Math.max(1, data.results.length))} showInfo={false}
       status={data.summary.status === 'running' ? 'active' : done.length !== successes ? 'exception' : 'normal'} />
+    <OutcomeGroups key={data.summary.revision} data={data} {...options} filter={id => { choose('all'); search(id) }} />
     {data.results.length > 1 && <div className={s.fields}>
       <Input allowClear aria-label="搜索执行结果" placeholder="主机名、编号或输出内容" value={keyword} onChange={e => search(e.target.value)} />
       <Select aria-label="筛选执行结果" value={filter} onChange={choose} options={[

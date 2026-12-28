@@ -35,6 +35,7 @@ export function ArtifactSummary({ artifact }: { artifact: Artifact }) {
   return <div className={s.note}>
     <strong>{productLabel(artifact.product)} · {artifact.platform}{artifact.executable && ' · 可执行'}</strong>
     <div>{artifact.bytes.toLocaleString()} 字节 · {new Date(artifact.createdAt).toLocaleString()}</div>
+    {artifact.workspaceArtifact && <div>工作目录来源 <CopyableID value={artifact.workspaceArtifact} label="复制工作目录原件编号" /></div>}
     <div>产物 <CopyableID value={artifact.id} label="复制产物编号" /></div>
     <div>摘要 <CopyableID value={artifact.digest} label="复制产物摘要" /></div>
     {(artifact.pins ?? []).map(p => <div key={p.alias} className={s.code}>{p.alias} · {p.ref} · {p.commit}</div>)}
@@ -59,7 +60,7 @@ export async function verifySelections(client: Client, projectId: string, items:
     else if (kind === 'repository' && !lock) issue = '仓库版本已变化或不属于当前操作人，请重新锁定提交。'
     if (issue) blocked = true
     rows.push(<div className={s.note} key={kind + '/' + id}>
-      <strong>{kind === 'artifact' ? '历史产物' : '锁定提交'} · {labels.join('、')}</strong>
+      <strong>{directory ? platforms.length ? '历史目录产物' : '历史工作目录' : kind === 'artifact' ? '历史产物' : '锁定提交'} · {labels.join('、')}</strong>
       {artifact && <ArtifactSummary artifact={artifact} />}
       {lock?.pins.map(p => <div key={p.alias} className={s.code}>{p.alias} · {p.ref} · {p.commit}</div>)}
       {issue && <Alert type="error" title={issue} />}

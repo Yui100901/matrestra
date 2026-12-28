@@ -288,3 +288,27 @@ test('batch plans keep the build before every wave, join before continuing and n
   const history = batches(fragment({ recipe: 'HISTORY_DEPLOY', target: 'old@3' }), hosts, 3)
   assert.ok(history.nodes.filter(n => n.type === 'delivery.deploy').every(n => n.inputs.find(i => i.name === 'artifact').from === 'start'))
 })
+
+test('a build can restore exactly one historical directory or accept an upstream directory', () => {
+  const profile = 'archive@9'
+  const draft = fragment({ recipe: 'BUILD_ONLY', profile, workspace: true, repository: true })
+  const [entry, build] = draft.nodes
+  assert.deepEqual(entry.parameters.map(p => [p.name, p.kind, p.required]), [['workspace', 'artifact', true]])
+  assert.deepEqual(build.inputs.find(i => i.name === 'workspace'), { name: 'workspace', from: entry.id, port: 'workspace' })
+  assert.ok(!build.inputs.some(i => i.name === 'repository'))
+  entry.parameters[0].default = 'previous'
+  const [saved] = resourceSelections(draft.nodes, entry, [])
+  assert.equal(saved.directory, true)
+  assert.equal(saved.id, 'previous')
+  const [override] = resourceSelections(draft.nodes, entry, [{ name: 'workspace', value: 'different' }])
+  assert.equal(override.id, 'different')
+  assert.equal(override.directory, true)
+  entry.parameters = []
+  build.inputs[1] = { name: 'workspace', from: 'earlier', port: 'product_build_id' }
+  assert.deepEqual(resourceSelections(draft.nodes, entry, []), [])
+  build.inputs[1] = { name: 'workspace', value: 'pinned' }
+  assert.equal(resourceSelections(draft.nodes, entry, [])[0].directory, true)
+  const release = firstRelease({ profile, target: 'service@3', workspace: true }, [], 1)
+  const starts = release.nodes.filter(n => n.type === 'engine.start')
+  assert.deepEqual(starts.map(n => n.parameters[0].name), ['workspace', 'workspace', 'artifact'])
+})
