@@ -43,6 +43,7 @@ try {
       const peerPane = text(session, '异地机房').locator('..')
       await button(peerPane, '停止本机').click()
       await session.getByText(/1 台可单独续发/).waitFor()
+      await session.getByText(/就绪仅指本会话，其他任务仍可能在运行/).waitFor()
       assert.equal(await field(session, '广播命令').count(), 0)
       await button(session, '异地机房 · ' + second.slice(0, 6)).click()
       await field(session, '单台命令输入').fill('kernel')

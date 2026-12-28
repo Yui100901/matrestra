@@ -184,6 +184,44 @@ func TestOpsCommandSessionHidesReceiptsAfterRevocation(t *testing.T) {
 	}
 }
 
+func TestOpsCommandSessionAuditsRevocationBeforeDispatch(t *testing.T) {
+	r := operations(t)
+	me, err := r.s.Me(r.actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := applyOps(t, r.svc, r.actor, sessionChange("new", "880b3eee-f501-4b0b-b38e-11b52a089ad7", "a")).RunID
+	// Keep access to status only. The worker must check the grant again,
+	// before writing a dispatch record or contacting the host.
+	if err = r.s.Withdraw(r.admin, withdraw(r.binding)); err != nil {
+		t.Fatal(err)
+	}
+	r.bind(t, me.Member, r.create(t, "queued-reader", "ops.read"), nodes.Scope(api.Node{ID: "a", Kind: "server"}))
+	v := r.cycle(t, id)
+	if v.Summary.Status != "blocked" || !v.OutputHidden || len(r.calls) != 0 || len(v.History) != 0 {
+		t.Fatal("unexpected dispatch after revocation", v.Summary, r.calls)
+	}
+	records, err := r.bus.History(t.Context(), me.Space.ID, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocked := 0
+	for _, entry := range records {
+		switch entry.Action {
+		case "ops.dispatch":
+			t.Fatal("revoked command was dispatched")
+		case "ops.blocked":
+			if entry.Target != id || entry.Subject != v.Summary.Member || entry.Outcome != "failed" {
+				t.Fatal("wrong audit attribution", entry)
+			}
+			blocked++
+		}
+	}
+	if blocked != 1 {
+		t.Fatalf("want exactly one final blocked audit, got %d", blocked)
+	}
+}
+
 func TestOpsCommandSessionRejectsRiskAndLostStopReceipt(t *testing.T) {
 	r := operations(t)
 	ch := sessionChange("new", "880b3eee-f501-4b0b-b38e-11b52a089ad4", "a", "b")

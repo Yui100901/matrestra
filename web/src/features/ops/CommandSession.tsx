@@ -99,6 +99,7 @@ export default function CommandSession({ client, detail, servers, disabled, prev
     </div> : !!busy.size && <div className={s.muted}>
       {available.length ? available.length + ' 台可单独续发，选择就绪服务器后输入命令。' : '所有服务器均有未结束的命令。'}
       全部目标就绪后可再次广播。
+      {available.length > 0 && '就绪仅指本会话，其他任务仍可能在运行。'}
     </div>}
     {!!other.length && <div className={s.actions}>
       {other.map(run => <PageLink key={run} to="ops" params={{ run }} label={'查看执行中的轮次 · ' + run.slice(0, 6)} />)}
