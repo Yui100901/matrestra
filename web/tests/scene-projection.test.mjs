@@ -18,6 +18,9 @@ test('rechecks roles and actions without discarding mappings on a new template v
   assert.match(check([{ ...role, key: 'desk' }]), /角色已失效/)
   assert.match(check([{ ...role, count: 2 }]), /没有可用/)
   assert.equal(check([{ ...role, count: 2 }], flow), undefined)
+  const desk = { ...role, key: 'desk' }
+  assert.equal(check([role, desk], { ...flow, effects: [effect, { ...effect, role: 'desk' }] }), undefined)
+  assert.match(check([role, desk], { ...flow, effects: [effect, { ...effect, end: 'another' }] }), /重复动作/)
   assert.match(check([], flow), /移除该动作/)
   assert.equal(check([], { ...flow, effects: [] }), undefined)
   assert.match(check([role], { ...flow, effects: [{ role: 'lamp', action: '' }] }), /选择动作角色/)

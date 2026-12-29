@@ -35,10 +35,13 @@ export function roleIssue(t: SceneTemplate, o: SceneOperation) {
   const eligible = actionRoles(roles, !direct)
   if (direct && !eligible.length) return '当前模板没有可用的单台动作，请改绑支持单台动作的模板。'
   if ((direct && !o.effects?.length) || o.effects?.some(e => !e.role || !e.action)) return '请先选择动作角色与设备动作。'
+  const used = new Set<string>()
   for (const effect of o.effects ?? []) {
     const role = eligible.find(r => r.key === effect.role)
     if (!role) return direct ? '原设备角色已失效，请重新选择设备角色和动作。' : '原设备角色已失效，请重新选择或移除该动作。'
     if (!role.fields.includes('action.' + effect.action)) return '当前角色不再允许原设备动作，请重新选择设备动作。'
+    if (used.has(effect.role)) return '同一设备角色只能配置一个动作，请改选其他角色或移除重复动作。'
+    used.add(effect.role)
   }
   const trigger = o.trigger
   if (o.source === 'RESOURCE_EVENT' && (!trigger || !roles.some(r => r.count === 1 && r.key === trigger.role && r.fields.includes(trigger.field)))) {

@@ -5,6 +5,7 @@ import { button, noOverflow, text } from './live.mjs'
 import { withTablet } from './control-process.mjs'
 import { checkDeviceModules } from './sensor-fixture.mjs'
 import { lightingRoom } from './room-fixture.mjs'
+import { checkRoles } from './scene-effect-roles.mjs'
 
 async function receive(lamp, brightness) {
   const {command} = await lamp.call('action',{mode:'pull'})
@@ -22,7 +23,8 @@ async function receive(lamp, brightness) {
 async function exercise(browser,tag,url,code,runtime) {
   const [address] = await addresses(1)
   const port = Number(address.split(':').at(-1))
-  const {visitor:page,owner,admin,config,front,side,history,revoke,person} = await lightingRoom(browser,url,code,runtime,port)
+  const room = await lightingRoom(browser,url,code,runtime,port)
+  const {visitor:page,owner,admin,config,front,side,history,revoke,person} = room
   await checkDeviceModules(admin,url,tag,'actions','batches','projects','engine','scenes','clients')
   const errors = []
   page.on('pageerror',err => errors.push(err.name))
@@ -127,6 +129,7 @@ async function exercise(browser,tag,url,code,runtime) {
     await noOverflow(page)
     assert.deepEqual(errors,[])
   })
+  if (tag === 'rooms') await checkRoles(room, url)
   await Promise.all([page.close(),owner.close(),admin.close()])
   console.log(tag,'tablet PKCE, delayed and offline results, dim v2, rejected replay and revocation passed')
 }

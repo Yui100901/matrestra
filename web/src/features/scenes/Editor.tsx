@@ -67,13 +67,16 @@ function incomplete({ catalog }: Data, { action, instance, operation, template }
       if (count !== role.count) return `请为角色 ${role.key} 绑定 ${role.count} 台设备，当前已选 ${count} 台。`
     }
   }
-  if (operation && (!operation.name.trim() || !operation.ref.key.trim())) return '请填写操作名称和标识。'
-  if (operation && target) {
-    const current = templateFor(catalog.templates, target)
-    const issue = current && (projectionIssue(current, operation) || roleIssue(current, operation))
-    if (issue) return issue
+  if (action !== 'publish') return
+  if (!operation || !target || target.disabled || target.revision !== operation.bindingRevision) {
+    return '实例不可用或绑定已变化，请取消编辑并刷新场景。'
   }
-  if (action === 'publish' && operation?.kind === 'flow') {
+  const current = templateFor(catalog.templates, target)
+  if (!current) return '当前实例的绑定模板不可见，请取消编辑并刷新场景。'
+  if (!operation.name.trim() || !operation.ref.key.trim()) return '请填写操作名称和标识。'
+  const issue = projectionIssue(current, operation) || roleIssue(current, operation)
+  if (issue) return issue
+  if (operation.kind === 'flow') {
     if (!operation.graphId || operation.graphVersion < 1) return '请选择固定流程和流程版本。'
     if (!operation.entry) return '请选择与调用来源匹配的固定入口。'
   }
@@ -101,8 +104,8 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
   const lastPreview = useRef<string | null>(null)
   // Only the exact draft the user previewed can advance to review and apply.
   const types = useRoleTypes(data.client, original.template, canReadTypes, !!draft.template?.roles?.length)
-  const impact = preview?.change === draft && !types.message ? preview.result : undefined
   const hint = types.message ? undefined : incomplete(data, draft, target)
+  const impact = preview?.change === draft && !types.message && !hint ? preview.result : undefined
   const availability = useFlow(data, account, draft.operation)
   const blocked = !!types.message || !!hint || !!availability.issue
   const { busy, run, error, clear } = useAction()
