@@ -7,6 +7,11 @@ import Timing, { type useTimingPreview } from './Timing'
 
 export const actions: Record<string, string> = { command: '固定命令', read: '读取文件', write: '写入文件', restart: '重启主机', offline: '下线主机' }
 export const point: Record<string, string> = { command: 'ops.command', read: 'ops.file_read', write: 'ops.file_write', restart: 'ops.lifecycle', offline: 'ops.lifecycle' }
+export function splitHosts(count: number) {
+  const batches = [1]
+  for (let remaining = count - 1; remaining > 0; remaining -= 8) batches.push(Math.min(8, remaining))
+  return batches
+}
 export const fresh = (kind = 'command'): OpsDefinition => ({
   id: '', revision: 0, name: '', nodes: [], batches: [1], threshold: 1, kind,
   command: kind === 'command' ? 'uptime' : '', path: '', content: '', baseline: '', cron: '', zone: '', missed: '',

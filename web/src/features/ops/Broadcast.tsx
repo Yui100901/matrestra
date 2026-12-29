@@ -1,13 +1,25 @@
 import { useState } from 'react'
 import { Alert, Button, Select, Switch } from 'antd'
 import type { Client } from '../../api/client'
-import type { Node, OpsCandidate, OpsDefinition } from '../../api/generated'
+import type { Node, OpsCandidate, OpsDefinition, OpsPreview } from '../../api/generated'
 import { newRequestId } from '../../api/requestId'
 import { useQuery } from '../../patterns/useQuery'
 import CommandInput from './CommandInput'
 import s from '../../patterns/Fields.module.css'
 
 export type BroadcastRequest = { definition: OpsDefinition; requestId: string; targets: OpsCandidate[]; session?: string }
+
+// Both entry points must confirm the exact set, order and revision the operator saw.
+export function matchesCommand(plan: OpsPreview, request: BroadcastRequest) {
+  const d = request.definition
+  return plan.requiresConfirmation && plan.action === 'run' && plan.definition.kind === 'command' &&
+    plan.definition.command === d.command && (plan.definition.preset || '') === (d.preset || '') &&
+    !plan.definition.cron && !plan.definition.missed && plan.definition.threshold === d.threshold &&
+    plan.definition.batches.length === d.batches.length && plan.definition.batches.every((v, i) => v === d.batches[i]) &&
+    !plan.excluded?.length && plan.targets.length === request.targets.length && plan.targets.length === d.nodes.length &&
+    plan.definition.nodes.length === d.nodes.length && plan.targets.every((v, i) => v.node === d.nodes[i] &&
+      v.node === plan.definition.nodes[i] && v.node === request.targets[i]?.node && v.nodeRevision === request.targets[i]?.nodeRevision)
+}
 
 type Props = {
   client: Client; value: OpsDefinition; servers: Node[]; disabled: boolean

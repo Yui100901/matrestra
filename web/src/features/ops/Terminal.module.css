@@ -45,3 +45,25 @@
   font: 13px/1.65 ui-monospace, monospace;
 }
 .output:empty { display: none; }
+.screens {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(375px, 100%), 1fr));
+  gap: 12px;
+  max-height: 45dvh;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.screens .terminal { border: 2px solid transparent; }
+.screens [data-recipient=true] { border-color: #0b8277; }
+.screens .bar { min-height: 42px; overflow-wrap: anywhere; }
+.screens .bar > strong { min-width: 0; }
+.screen {
+  min-height: 132px;
+  padding: 12px;
+  font: 14px/1.65 ui-monospace, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+.screen > span { color: #b5ceda; }
+.screen .output { max-height: 19dvh; padding: 0; margin-block: 4px 8px; }
+.prompt { color: #8fe1cd; }

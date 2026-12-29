@@ -25,24 +25,19 @@ import { fileProblem, matchesFilePreview } from './fileChanges'
 import Order from './Order'
 import Plan, { Ticks } from './Plan'
 import RunHistory from './RunHistory'
-import Broadcast, { type BroadcastRequest } from './Broadcast'
+import Broadcast, { matchesCommand, type BroadcastRequest } from './Broadcast'
 import CommandSession from './CommandSession'
 import { manualCopy } from './Versions'
 import GroupSource, { FixedList, reasons } from './GroupSource'
 import { GroupRound, matchesSelection } from './GroupSegments'
 import Impact, { warning } from './Impact'
-import Definition, { actions, fresh, point } from './Definition'
+import Definition, { actions, fresh, point, splitHosts } from './Definition'
 import { Occurrences, useTimingPreview } from './Timing'
 import CommandOutput from './CommandOutput'
 import BatchResults, { useBatchReceipt } from './BatchResults'
 import { HostTarget } from './HostReceipt'
 import s from '../../patterns/Fields.module.css'
 
-function splitHosts(count: number) {
-  const batches = [1]
-  for (let remaining = count - 1; remaining > 0; remaining -= 8) batches.push(Math.min(8, remaining))
-  return batches
-}
 const time = (at: number) => at ? new Date(at).toLocaleString() : '手动'
 const statuses: Record<string, string> = { pending: '未开始', inflight: '已派发', running: '执行中', review: '待核对', unknown: '结果未知', blocked: '已阻断', success: '已成功', failed: '已失败', timeout: '已超时', stopped: '已停止', paused: '已暂停', missed: '漏跑已跳过', catchup: '已补跑', overlap: '上次未结束', scheduled: '已调度' }
 const verbs: Record<string, string> = { save: '保存方案', run: '立即执行', retry: '重试明确失败项', resume: '继续未开始项', resolve: '登记核对结果', retire: '结束未派发项' }
@@ -266,8 +261,7 @@ export default function Ops({ account, client }: Context) {
         throw err
       })
       if (!plan) return
-      if (broadcast && (!plan.requiresConfirmation || plan.targets.length !== broadcast.targets.length ||
-        plan.targets.some((v, i) => v.node !== broadcast.targets[i]?.node || v.nodeRevision !== broadcast.targets[i]?.nodeRevision))) {
+      if (broadcast && !matchesCommand(plan, broadcast)) {
         failedCheck('广播名单或服务器修订已变化，请刷新授权命令并重新核对。未提交本次执行。')
         window.scrollTo(0, 0)
         return
