@@ -18,9 +18,10 @@ type Live = { client: Client; run: string; data?: OpsCommandSession; error?: str
 
 // Poll by receipt cursor. Clear buffered lines immediately when switching
 // account, losing the session grant or navigating to another command.
-function useSession(client: Client, run: string, revision: number) {
+export function useSession(client: Client, run: string, revision: number) {
   const [state, update] = useState<Live>()
   useEffect(() => {
+    if (!run) { update(undefined); return }
     let live = true, timer: number | undefined
     let echo: OpsEcho[] = []
     const poll = async () => {
@@ -43,7 +44,7 @@ function useSession(client: Client, run: string, revision: number) {
   return state?.client === client && state.run === run ? state : undefined
 }
 
-function LiveOutput({ lines }: { lines: OpsEcho[] }) {
+export function LiveOutput({ lines }: { lines: OpsEcho[] }) {
   const area = useRef<HTMLPreElement>(null)
   const follow = useRef(true)
   useEffect(() => {
