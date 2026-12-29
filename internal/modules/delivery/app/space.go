@@ -47,6 +47,10 @@ func DrainSpace(ctx context.Context, tx *sql.Tx, space string, now int64) error 
 // Keep the original phase and physical reservation until a host observation
 // resolves the operation, even when the saved phase precedes the first send.
 func BeforeResume(ctx context.Context, tx *sql.Tx) error {
+	now := time.Now().UnixMilli()
+	if err := pauseRestoredSchedules(ctx, tx, now); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM delivery_plans"); err != nil {
 		return err
 	}
@@ -57,7 +61,6 @@ func BeforeResume(ctx context.Context, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	now := time.Now().UnixMilli()
 	for _, space := range spaces {
 		if err := stopDeployments(ctx, tx, space, now, true); err != nil {
 			return err
