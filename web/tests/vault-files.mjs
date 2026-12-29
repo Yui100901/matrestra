@@ -4,7 +4,7 @@ import { api, apply, button, field, noOverflow, secret, settledDialog, text, ver
 
 // Exercise Chromium's file chooser with in-memory test files. Never print a
 // request, file name, key or mismatched secret, even on assertion failure.
-export async function credentialFiles(page, caller, url, password) {
+export async function credentialFiles(page, caller, url, password, readDetailResponses) {
   const key = () => generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' })
   const first = key()
   const next = key().replaceAll('\n', '\r\n')
@@ -189,6 +189,7 @@ export async function credentialFiles(page, caller, url, password) {
     await apply(page, password)
     await text(page, '轮换凭据成功 · ' + name + ' · v2').waitFor()
     await text(page, 'v2').waitFor()
+    await readDetailResponses()
     assert.ok(inspections.length >= 2 && inspections.every(id => id === current.id))
     assert.deepEqual(calls, ['preview', 'authenticator', 'review', 'apply'])
     await redacted()
