@@ -22,6 +22,7 @@ const labels: Record<string,string> = {
   sent: '已发送', received: '已送达', success: '执行成功', succeeded: '执行成功', partial: '部分执行成功',
   failed: '执行失败', blocked: '已阻止', cancelled: '已撤回', unknown: '结果待核实', skipped: '已跳过',
   target: '目标执行失败', timeout: '超过时限', revoked: '授权已失效', offline: '设备离线', branch: '未选择此分支',
+  restored: '快照恢复后待核对',
   denied: '无权下发', disabled: '模块停用', changed: '目标已变化', unsent: '未能送达', parent: '上游操作已停止',
   output: '返回值不符合范围', none: '无需确认', confirmed: '状态已确认', superseded: '已被后续操作替代',
   executed: '已核实执行', not_executed: '已核实未执行', license: '许可失效', transport: '连接中断',

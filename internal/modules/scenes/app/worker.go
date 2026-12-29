@@ -12,10 +12,20 @@ import (
 
 type result struct{ waiting, good, bad, unknown bool }
 
-func (v *result) include(state, reason string) {
+func unresolved(state string) bool {
 	switch state {
 	case "queued", "sent", "received", "running", "pending", "computing", "ready":
+		return true
+	}
+	return false
+}
+
+func (v *result) include(state, reason string) {
+	if unresolved(state) {
 		v.waiting = true
+		return
+	}
+	switch state {
 	case "success", "succeeded":
 		v.good = true
 	case "partial":
