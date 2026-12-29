@@ -28,7 +28,16 @@ test('separates catalog and submitted revisions on a failed pinned flow recheck'
   const r = JSON.parse(raw)
   assert.deepEqual([r.phase, r.status, r.code, r.source], ['recheck', 409, 'conflict', 'API'])
   assert.deepEqual([r.instanceRevision, r.bindingRevision, r.operationVersion, r.graphVersion], [8, 7, 5, 9])
+  assert.deepEqual([r.inputCount, r.outputCount], [1, 0])
   assert.ok(r.hasEntry && r.hasGraph)
+})
+
+test('counts projected fields without exposing their names or values', () => {
+  const op = { ...operation, inputs: null, outputs: [{ key: hidden }, { choices: [hidden] }] }
+  const raw = previewEvidence({ action: 'publish', operation: op }, instance, sent, failure)
+  assert.ok(!raw.includes(hidden))
+  const r = JSON.parse(raw)
+  assert.deepEqual([r.inputCount, r.outputCount], [0, 2])
 })
 
 test('drops invalid server fields and bounds the target list', () => {

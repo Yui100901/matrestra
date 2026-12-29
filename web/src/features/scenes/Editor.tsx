@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Button, ConfigProvider } from 'antd'
 import { Failure } from '../../api/client'
 import { newRequestId } from '../../api/requestId'
-import type { Account, SceneBinding, SceneChange, SceneImpact, SceneOperation } from '../../api/generated'
+import type { Account, SceneBinding, SceneChange, SceneImpact, SceneInstance, SceneOperation } from '../../api/generated'
 import { useDraft } from '../../patterns/useDraft'
 import { useAction } from '../../patterns/useAction'
 import Sensitive from '../../patterns/Sensitive'
@@ -14,6 +14,7 @@ import Operation from './Operation'
 import { parkFlow } from './flowDraft'
 import { useFlow } from './useFlow'
 import { previewEvidence } from './previewEvidence'
+import { projectionIssue } from './projection'
 import { keyOf, schema, sources, templateFor, titles, version, type Data } from './common'
 import s from '../../patterns/Fields.module.css'
 import EditorModal from '../../patterns/EditorModal'
@@ -51,7 +52,7 @@ export function Summary({ change }: { change: SceneChange }) {
   return null
 }
 
-function incomplete({ catalog }: Data, { action, instance, operation, template }: SceneChange) {
+function incomplete({ catalog }: Data, { action, instance, operation, template }: SceneChange, target?: SceneInstance) {
   if (template && !template.name.trim()) return '请填写模板名称。'
   if (template?.roles?.some(r => !r.key.trim() || !r.typeId || !r.fields.length)) {
     return '请为每个设备角色填写标识，选择设备类型和至少一项能力。'
@@ -67,6 +68,11 @@ function incomplete({ catalog }: Data, { action, instance, operation, template }
     }
   }
   if (operation && (!operation.name.trim() || !operation.ref.key.trim())) return '请填写操作名称和标识。'
+  if (operation && target) {
+    const current = templateFor(catalog.templates, target)
+    const issue = current && projectionIssue(current, operation)
+    if (issue) return issue
+  }
   if (operation?.kind === 'action' && (!operation.effects?.length || operation.effects.some(e => !e.role || !e.action))) {
     return '请先选择动作角色与设备动作。'
   }
@@ -98,7 +104,7 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
   // Only the exact draft the user previewed can advance to review and apply.
   const types = useRoleTypes(data.client, original.template, canReadTypes, !!draft.template?.roles?.length)
   const impact = preview?.change === draft && !types.message ? preview.result : undefined
-  const hint = types.message ? undefined : incomplete(data, draft)
+  const hint = types.message ? undefined : incomplete(data, draft, target)
   const availability = useFlow(data, account, draft.operation)
   const blocked = !!types.message || !!hint || !!availability.issue
   const { busy, run, error, clear } = useAction()
