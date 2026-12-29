@@ -1,5 +1,7 @@
 """Negative controls for the in-place upgrade evidence."""
+from contextlib import redirect_stdout
 from copy import deepcopy
+from io import StringIO
 import unittest
 
 import installation_matrix as matrix
@@ -83,7 +85,12 @@ class UpgradeTests(unittest.TestCase):
 
     def test_independent_hosts(self):
         windows, linux = sample("windows"), sample("linux")
-        upgrade.compare(windows, linux)
+        with redirect_stdout(StringIO()) as exported:
+            upgrade.publish(windows, linux)
+        lines = exported.getvalue().splitlines()
+        self.assertEqual(len(lines), len(upgrade.CASES) + 1)
+        self.assertTrue(lines[-1].endswith("200\t200\t403\t403\tfrozen"))
+        self.assertIn(windows["previous"]["complete"]["sha256"], lines[-1])
         with self.assertRaises(ValueError):
             upgrade.compare(linux, windows)
         for tag in matrix.PACKAGES:
