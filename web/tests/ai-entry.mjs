@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { checkDockAccess, checkOfflineDock } from './ai-dock.mjs'
+import { checkDockAccess, checkOfflineDock, checkServerGuide } from './ai-dock.mjs'
 import { withHost } from './runtime.mjs'
 import { recheckInView } from './module-recheck.mjs'
 import { api, assign, button, enable, field, member, noOverflow, text } from './live.mjs'
@@ -252,6 +252,7 @@ export async function checkEntry(browser) {
     await manager.page.setViewportSize({ width: 320, height: 740 })
     await noOverflow(manager.page)
     await manager.page.close()
+    await checkServerGuide(admin, url)
     await admin.close()
     assert.deepEqual(errors, [])
     console.log('Offline first-screen preview, permission-trimmed assistant sections and model self-check return passed')

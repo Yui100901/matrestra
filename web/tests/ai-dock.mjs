@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { api, assign, button, field, member, noOverflow, text } from './live.mjs'
+import { api, assign, button, enable, field, member, noOverflow, text } from './live.mjs'
 
 const pin = page => button(page, '展开 AI 助手')
 const drawer = page => page.getByRole('complementary', { name: '系统 AI 助手' })
@@ -17,6 +17,30 @@ async function open(page) {
     bounds.height === size.height && main.x + main.width <= bounds.x + 1)
   await noOverflow(page)
   return pane
+}
+
+// The same guide runs on installations with the classic group action
+// and on those with a direct terminal. Assert against the actual toolbar.
+export async function checkServerGuide(admin, url) {
+  await enable(admin, url, 'catalog', 'nodes', 'ssh', 'services', 'logs', 'ops')
+  const type = await api(admin, url, 'nodes/types/publish', { definition: {
+    name: '助手入口检查', kind: 'server', schema: { properties: [], actions: [], events: [] },
+  } })
+  await api(admin, url, 'nodes/save', { change: {
+    action: 'create', name: '问答测试机', typeId: type.id, version: 1, endpoints: [],
+  } })
+  await admin.setViewportSize({ width: 1536, height: 936 })
+  await admin.goto(url + '/console/servers')
+  const selection = field(admin, '选择 问答测试机')
+  await selection.check()
+  await button(admin, '群体控制').waitFor()
+  const direct = await button(admin, '模拟终端').isVisible()
+  const pane = await open(admin)
+  await button(pane, '怎样给多台服务器发送命令？').click()
+  await pane.getByText(direct ? /选择「模拟终端」/ : /选择「群体控制」/).waitFor()
+  await button(pane, '收起 AI 助手').click()
+  assert.equal(await selection.isChecked(), true)
+  console.log('Desktop guide matched ' + (direct ? 'direct terminal' : 'group control'))
 }
 
 export async function checkOfflineDock(admin, url) {
