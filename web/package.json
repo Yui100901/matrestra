@@ -40,7 +40,7 @@
     "test:oauth": "node tests/oauth.mjs",
     "test:device-complete": "node tests/telemetry.mjs complete && node tests/actions.mjs complete && node tests/batches.mjs complete && node tests/graph-signals.mjs",
     "test:rooms": "node tests/rooms.mjs",
-    "test:scenes": "node --test tests/scene-replay-check.test.mjs tests/scene-evidence.test.mjs tests/scene-projection.test.mjs && node tests/scene-selection.mjs && node tests/scenes.mjs",
+    "test:scenes": "node --test tests/scene-replay-check.test.mjs tests/scene-evidence.test.mjs tests/scene-projection.test.mjs && node tests/scene-selection.mjs && node tests/scenes.mjs && node tests/scene-arguments.mjs",
     "test:batches": "node tests/batches.mjs",
     "test:actions": "node tests/actions.mjs",
     "test:telemetry": "node tests/telemetry.mjs",
