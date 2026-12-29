@@ -207,8 +207,32 @@ try {
     await text(admin, '权限目录读取失败，请重试后核对已授予权限。').waitFor()
     assert.equal(await text(admin, '此角色尚未授予权限。').count(), 0)
     const retry = button(admin, '重试')
-    await retry.evaluate(b => b.addEventListener('click', () => { window.directoryRetry = true }, { once: true }))
+    // Listen through replacements. Only the user's actual Retry click
+    // should restore access, never a background directory check.
+    await admin.evaluate(() => {
+      function recover(event) {
+        if (event.target.closest('button')?.textContent?.replace(/\s/g, '') !== '重试') return
+        window.directoryRetry = true
+        document.removeEventListener('click', recover, true)
+      }
+      document.addEventListener('click', recover, true)
+    })
+    // A ready notification during the outage replaces the Retry button.
+    // Hold only the second read until its checking state has rendered.
+    const release = Promise.withResolvers()
+    await admin.route(directoryPath, async route => {
+      await release.promise
+      await route.fallback()
+    }, { times: 1 })
+    try {
+      await Promise.all([admin.waitForRequest(directoryPath), recheck(admin)])
+      await retry.waitFor({ state: 'hidden' })
+    } finally {
+      release.resolve()
+    }
+    await text(admin, '权限目录读取失败，请重试后核对已授予权限。').waitFor()
     await retry.click()
+    assert.equal(await admin.evaluate(() => window.directoryRetry), true, 'Retry must end the simulated outage')
     await text(notes, '已授予').waitFor()
     await admin.unroute(directoryPath, unavailable)
     await admin.setViewportSize({ width: 320, height: 880 })
