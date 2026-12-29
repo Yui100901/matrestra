@@ -744,6 +744,16 @@ export interface GraphPort {
   overrides?: Array<string>;
   setting?: SettingRef | null;
 }
+export interface GraphEnvironmentSource {
+  kind: string;
+  setId?: string;
+  revision?: number;
+  lockId?: string;
+  alias?: string;
+  commit?: string;
+  path?: string;
+  reference?: string;
+}
 export interface GraphInput {
   name: string;
   value?: string | null;
@@ -759,6 +769,7 @@ export interface GraphNode {
   y: number;
   sources: Array<string>;
   parameters?: Array<GraphPort>;
+  environment?: Array<GraphEnvironmentSource>;
   inputs?: Array<GraphInput>;
   outputs?: Array<GraphPort>;
   repeat?: number;
@@ -2165,6 +2176,20 @@ export interface GitConnect {
   query?: string;
   refType?: string;
   offset?: number;
+}
+export interface GraphEnvironmentLayer {
+  kind: string;
+  keys: Array<string>;
+}
+export interface GraphEnvironmentPreview {
+  sources: Array<GraphEnvironmentSource>;
+  layers: Array<GraphEnvironmentLayer>;
+}
+export interface GraphEnvironmentQuery {
+  projectId: string;
+  environment?: string;
+  sources: Array<GraphEnvironmentSource>;
+  parameters?: Array<GraphPort>;
 }
 export interface RepoLock {
   id: string;
@@ -6211,6 +6236,7 @@ export interface Requests {
   repoPoll: RepoHookRef;
   repoBrowse: RepoBrowse;
   gitConnect: GitConnect;
+  deliveryEnvironmentPreview: GraphEnvironmentQuery;
   repoHistory: RepoHistoryQuery;
   deliveryHostCheck: ProjectUse;
   repositories: ProjectRef;
@@ -6664,6 +6690,7 @@ export interface Responses {
   repoPoll: RepoReceipt;
   repoBrowse: RepoBrowser;
   gitConnect: RepoBrowser;
+  deliveryEnvironmentPreview: GraphEnvironmentPreview;
   repoHistory: RepoHistoryPage;
   deliveryHostCheck: DeliveryHostCheck;
   repositories: RepoPage;
@@ -7117,6 +7144,7 @@ export const endpoints = {
   repoPoll: { method: "POST", path: "/api/v1/delivery/hooks/poll" }, // RepoReceipt
   repoBrowse: { method: "POST", path: "/api/v1/delivery/repositories/browse" }, // RepoBrowser
   gitConnect: { method: "POST", path: "/api/v1/delivery/repositories/connect" }, // RepoBrowser
+  deliveryEnvironmentPreview: { method: "POST", path: "/api/v1/delivery/environment/preview" }, // GraphEnvironmentPreview
   repoHistory: { method: "POST", path: "/api/v1/delivery/repositories/history" }, // RepoHistoryPage
   deliveryHostCheck: { method: "POST", path: "/api/v1/delivery/host-check" }, // DeliveryHostCheck
   repositories: { method: "POST", path: "/api/v1/delivery/repositories" }, // RepoPage

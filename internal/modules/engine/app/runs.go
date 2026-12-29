@@ -63,6 +63,9 @@ func (s *Service) Start(ctx context.Context, in api.StartGraph) (api.GraphRun, e
 			err = access.ErrConflict
 		}
 		if err == nil {
+			err = s.checkEnvironment(ctx, tx, a, in.ID, plan.Draft, in.Entry, "MANUAL")
+		}
+		if err == nil {
 			var inputs []api.GraphValue
 			inputs, err = s.entryValues(ctx, tx, a, plan, in.Entry, "MANUAL", in.Inputs)
 			if err == nil {
@@ -119,6 +122,9 @@ func (s *Service) launch(ctx context.Context, tx *sql.Tx, a access.Subject, in a
 	}
 	if invocation == "" && in.Version != latest {
 		return empty, access.ErrConflict
+	}
+	if err := s.checkEnvironment(ctx, tx, a, in.ID, p.Plan.Draft, in.Entry, source); err != nil {
+		return empty, err
 	}
 	inputs, err := s.entryValues(ctx, tx, a, p.Plan, in.Entry, source, in.Inputs)
 	if err != nil {
