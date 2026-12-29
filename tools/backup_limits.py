@@ -1,5 +1,5 @@
-"""Exercise offline backup publication under a Linux per-file size limit."""
-from contextlib import closing, contextmanager
+"""Exercise offline backup publication under Linux file and volume limits."""
+from contextlib import closing, contextmanager, nullcontext
 import ctypes
 import errno
 import hashlib
@@ -90,23 +90,24 @@ def identity(root, frozen):
         return row[0]
 
 
-def exercise(executable, root, large_file):
+def exercise(executable, root, large_file, *, destination=None, reserve=None):
     scratch = root / "scratch"
     scratch.mkdir()
     env = dict(PATH="", HOME=str(root), TMPDIR=str(scratch), GOMAXPROCS="2")
-    source, snapshot, restored = root / "source", root / "snapshot", root / "restored"
+    output = destination or root
+    source, snapshot, restored = root / "source", output / "snapshot", output / "restored"
 
-    def cli(*args, limit=None, occupied=False):
+    def cli(*args, limit=None, rejected=False):
         cmd = [str(executable), *args]
         if limit is not None:
             cmd = [sys.executable, "-I", "-B", str(Path(__file__).resolve()), "--capped", str(limit), *cmd]
         result = subprocess.run(cmd, cwd=root, env=env, capture_output=True, timeout=30)
-        if limit is not None or occupied:
+        if rejected:
             require(result.returncode == 1 and result.stderr.strip() == MASKED, "unexpected backup error")
             require(result.stdout == (b"EFBIG\n" if limit is not None else b""), "unexpected failure output")
         else:
             require(result.returncode == 0, "unrestricted operation failed")
-        require(not any(scratch.iterdir()) and not any(root.glob(".matrestra-*")), "temporary files remain")
+        require(not any(scratch.iterdir()) and not any(output.glob(".matrestra-*")), "temporary files remain")
 
     cli("keygen", "test.key")
     key = ["--key-file", "test.key"]
@@ -121,22 +122,28 @@ def exercise(executable, root, large_file):
         (source / PAYLOAD).write_bytes(b"x" * (limit + 65536))
 
     original = digests(source)
-    create = ["backup", "create", snapshot.name, "--data", source.name, *key]
-    verify = ["backup", "verify", snapshot.name, "--data", source.name, *key]
-    restore = ["backup", "restore", snapshot.name, "--data", restored.name, *key]
-    with staged_failure(root, snapshot.name):
-        cli(*create, limit=limit)
+    create = ["backup", "create", str(snapshot), "--data", source.name, *key]
+    verify = ["backup", "verify", str(snapshot), "--data", source.name, *key]
+    restore = ["backup", "restore", str(snapshot), "--data", str(restored), *key]
+
+    def fail_copy(command, target):
+        # Run one restriction at a time. The existing source and the CLI's
+        # temporary working directory stay outside a constrained volume.
+        capacity = reserve(output, limit) if reserve else nullcontext()
+        with capacity, staged_failure(output, target.name):
+            cli(*command, limit=None if reserve else limit, rejected=True)
+
+    fail_copy(create, snapshot)
     require(not snapshot.exists() and digests(source) == original, "failed creation changed input or output")
     cli(*create)
     saved = digests(snapshot)
     oversized = [name for name in saved if (snapshot / name).stat().st_size > limit]
-    require(oversized == [PAYLOAD if large_file else DATABASE], "ambiguous file size limit")
+    require(oversized == [PAYLOAD if large_file else DATABASE], "ambiguous sample size")
     cli(*verify)
-    cli(*create, occupied=True)
+    cli(*create, rejected=True)
     require(digests(snapshot) == saved, "occupied snapshot changed")
 
-    with staged_failure(root, restored.name):
-        cli(*restore, limit=limit)
+    fail_copy(restore, restored)
     require(not restored.exists() and digests(snapshot) == saved, "failed restore changed input or output")
     cli(*verify)
     cli(*restore)
@@ -144,10 +151,11 @@ def exercise(executable, root, large_file):
     copy = digests(restored)
     if large_file:
         require(original[PAYLOAD] == saved[PAYLOAD] == copy[PAYLOAD], "managed file changed")
-    cli(*restore, occupied=True)
+    cli(*restore, rejected=True)
     require(digests(restored) == copy, "occupied restore destination changed")
     require(digests(source) == original and digests(snapshot) == saved, "input files changed")
-    print(f"Backup and restore passed for {oversized[0]} at {limit} bytes, including unrestricted retries")
+    restriction = "free space" if reserve else "file limit"
+    print(f"Backup and restore passed for {oversized[0]} at {limit} bytes ({restriction}), including retries")
 
 
 if __name__ == "__main__":
