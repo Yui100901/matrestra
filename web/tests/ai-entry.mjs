@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { checkDockAccess, checkOfflineDock } from './ai-dock.mjs'
 import { withHost } from './runtime.mjs'
 import { recheckInView } from './module-recheck.mjs'
 import { api, assign, button, enable, field, member, noOverflow, text } from './live.mjs'
@@ -37,6 +38,8 @@ export async function checkEntry(browser) {
     await api(admin, url, 'login', { space: 'default', handle: 'root', password })
     await api(admin, url, 'me/password/skip', {})
     await enable(admin, url, 'vault', 'engine', 'ai')
+    await checkOfflineDock(admin, url)
+    await checkDockAccess(browser, admin, url)
     const home = url + '/console/ai'
     for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 },
       { width: 375, height: 667 }, { width: 320, height: 640 }]) {

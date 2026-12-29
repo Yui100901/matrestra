@@ -135,6 +135,7 @@ export default function Workspace(props: Context & { checking: boolean }) {
     <direct.Page key={direct.id + '-' + account.revision + '-' + props.generation} {...props} />
   </Suspense>
 
+  const AssistantDock = links.find(v => v.id === 'ai')?.AssistantDock
   const Search = links.find(v => v.Search && v.nodeTarget?.some(visible))?.Search
   return <Shell links={passwordPrompt ? destinations : menu.links} extraSearch={Search && ((term, go) =>
     <Search key={account.revision} client={client} term={term} go={go} />)} active={page?.id ?? ''} navigate={openSection} context={account.spaces.length > 1
@@ -182,6 +183,8 @@ export default function Workspace(props: Context & { checking: boolean }) {
             </div>
           </>} />}
       </Suspense>
+      {AssistantDock && <AssistantDock {...props} onPage={pageId === 'ai'}
+        key={JSON.stringify([account.viewKey, account.space.id, account.member.id, account.revision, props.generation])} />}
     </NavigationContext.Provider>
   </Shell>
 }

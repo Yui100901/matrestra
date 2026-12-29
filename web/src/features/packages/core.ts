@@ -24,6 +24,7 @@ export type Entry = {
   icon: ReactNode
   permission: string | string[]
   available?: (account: Account) => boolean
+  AssistantDock?: ComponentType<Context & { onPage: boolean }>
   MqttSettings?: ComponentType<Context>
   DeviceTLSSettings?: ComponentType<Context>
   GatewaySettings?: ComponentType<Context>

@@ -1,4 +1,7 @@
-.layout { display: grid; grid-template-columns: 224px minmax(0,1fr); min-height: 100dvh; }
+.layout { --assistant-width: clamp(372px, 30vw, 470px); display: grid; grid-template-columns: 224px minmax(0,1fr); min-height: 100dvh; }
+@media (min-width: 1240px) {
+  .layout:has([data-assistant-dock="open"]) { margin-right: var(--assistant-width); }
+}
 .skip { position: fixed; top: -100px; left: 10px; background: white; padding: 8px; z-index: 10; }
 .skip:focus { top: 8px; }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 20px; font-weight: 700; letter-spacing: -.7px; }
