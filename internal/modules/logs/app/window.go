@@ -126,7 +126,7 @@ func (r *registry) find(now time.Time, token string, a access.Subject) *subscrip
 
 // Pull is demand-driven. One network read at a time per identity, never
 // under the registry lock or the caller's SQL transaction.
-func (r *registry) pull(ctx context.Context, now time.Time, w *window, read func(context.Context, contract.Cursor) (contract.Batch, error)) error {
+func (r *registry) pull(ctx context.Context, now time.Time, w *window, save func(context.Context, contract.Cursor, []api.LogLine) error, read func(context.Context, contract.Cursor) (contract.Batch, error)) error {
 	r.Lock()
 	if w.clients == 0 {
 		r.Unlock()
@@ -152,7 +152,6 @@ func (r *registry) pull(ctx context.Context, now time.Time, w *window, read func
 
 	bounded, cancel := context.WithTimeout(w.ctx, 8*time.Second)
 	batch, err := read(bounded, cursor)
-	cancel()
 	clean := make([]api.LogLine, 0, min(129, len(batch.Lines)+1))
 	if len(batch.Lines) > 128 {
 		err = access.ErrLimit
@@ -169,6 +168,10 @@ func (r *registry) pull(ctx context.Context, now time.Time, w *window, read func
 			clean = append(clean, api.LogLine{At: line.At, Text: domain.Redact(line.Text)})
 		}
 	}
+	if err == nil && save != nil {
+		err = save(bounded, batch.Next, clean)
+	}
+	cancel()
 	r.Lock()
 	defer r.Unlock()
 	w.load = nil
