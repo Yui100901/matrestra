@@ -33,7 +33,7 @@ export async function checkServerGuide(admin, url) {
   await admin.goto(url + '/console/servers')
   const selection = field(admin, '选择 问答测试机')
   await selection.check()
-  await button(admin, '群体控制').waitFor()
+  await admin.getByRole('link', { name: '群体控制', exact: true }).waitFor()
   const direct = await button(admin, '模拟终端').isVisible()
   const pane = await open(admin)
   await button(pane, '怎样给多台服务器发送命令？').click()
