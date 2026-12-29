@@ -23,33 +23,33 @@
 
 ## 在同一个项目中连续操作
 
-打开卡片后先看概览。页头显示项目名称、编号、修订、管理权限和当前环境。「返回项目列表」会回到本次打开卡片前的位置。宽屏滚动时保留项目栏，窄屏与短屏让出正文空间。概览只显示可见的环境、引用和近期构建、部署与发布记录。未授权或未启用的分区不会加载。
+打开卡片后，具备交付和执行图查看权的成员通常先看到「执行图」。页头显示项目名称、编号、修订、管理权限和当前环境。「返回项目列表」会回到本次打开卡片前的位置。宽屏滚动时保留项目栏，窄屏与短屏让出正文空间。「项目配置」展示可见的环境、资源入口和最近运行。未授权或未启用的分区不会加载。
 
-- 切换到「环境」可管理本项目的环境。「关联资源」先列出引用，点「添加资源引用」后选择引用环境、目录资源和字段。取消、切换分区或离开页面前会提示未提交的更改。
+- 切换到「项目配置」可管理本项目的环境。「关联资源」先列出引用，点「添加资源引用」后选择引用环境、目录资源和字段。取消、切换分区或离开页面前会提示未提交的更改。
 - 「环境变量」在项目默认值和具体环境间切换。当前空间共享的变量由「系统设置 → 全局变量」管理。构建和部署各自使用实际目标的环境。
-- 可复制 `/console/projects?project=编号&tab=settings&environment=环境编号`。分区可取 `overview`、`environments`、`resources`、`settings`、`delivery`、`containers`。省略分区仍打开概览。交付的 `panel`、`build`、`deployment`、`release` 和容器的 `operation` 支持原有独立地址。环境无效或分区无权时，请重新选择。
+- 可复制 `/console/projects?project=编号&tab=settings&environment=环境编号`。分区可取 `overview`、`environments`、`resources`、`settings`、`delivery`、`initial`。要定位「项目配置」，显式使用 `tab=overview`。环境无效或分区无权时，请重新选择。
 - 场景中新建项目后可以返回并选中该项目。打开「项目管理」始终先显示卡片或上次选用的列表，分享具体项目请复制项目内的地址。刷新或前进后退时会重新核对访问权。
 
 切换项目会清除上一项目的环境、构建号与编辑状态。项目已删除、权限撤回、切换空间或链接带有空白或重复的项目参数时，请重新选择。操作前在当前页核对项目名称和编号。链接不携带草稿、审批或授权信息。
 
 在 web 目录运行 `npm ci` 与 `npm run build:projects`。服务启动时指定 `--web-dir web/dist-projects`。访问 `/console/projects`，新建项目后添加环境。从「关联资源」添加引用，选择环境并搜索目录，填写入口和字段，核对环境、目标和字段后确认建立引用。在角色管理中配置用途和引用范围。具备成员与绑定查看权限的管理员可以从引用反查授权。工作台不会自动启用其他模块。
 
-先运行 `npm run build:projects` 和 `npm run build:complete`。执行 `node tests/projects.mjs` 会在精简包和全量包分别创建临时实例，验证首屏请求、卡片与第 2 页返回、同名创建、窄屏编辑、草稿恢复、深链刷新与删除确认。精简包还用普通授权账号和安装管理员，分别在绑定动态码前后测试连点保存、取消和撤权。全量包额外启用节点，另一个账号登记共享主机，再由项目维护人建立和解除引用。补建 `npm run build:delivery` 后执行 `node tests/project-target.mjs` 和 `node tests/delivery.mjs`，可验证分区按需读取、环境保留、八个交付页签、旧链接、错误参数、撤权和返回。
+先运行 `npm run build:projects` 和 `npm run build:complete`。执行 `node tests/projects.mjs` 会在精简包和全量包分别创建临时实例，验证首屏请求、卡片与第 2 页返回、同名创建、窄屏编辑、草稿恢复、深链刷新与删除确认。精简包还用普通授权账号和安装管理员，分别在绑定动态码前后测试连点保存、取消和撤权。全量包额外启用节点，另一个账号登记共享主机，再由项目维护人建立和解除引用。补建 `npm run build:delivery` 后执行 `node tests/project-target.mjs` 和 `node tests/delivery.mjs`，可验证分区按需读取、环境保留、交付分区、链接参数、撤权和返回。
 
 ## 在项目内构建和部署
 
-启用交付模块后，在「项目管理」打开项目卡片。「概览」按当前项目权限显示近期构建、部署和生产申请，每类最多三条。点击记录可打开对应的历史详情。概览只包含编号、状态、时间和回滚标记。日志、主机与审批内容保留在各自的详情页。
+在「项目管理」打开项目卡片。「项目配置」下的「最近运行」按权限展示构建和部署记录，点击可查看对应运行或详情。启用交付模块后，使用 `tab=delivery` 加下列 `panel` 参数定位功能。
 
-| 入口 | 功能和原有 `panel` 参数 |
+| 入口 | 功能和 `panel` 参数 |
 | --- | --- |
 | 仓库 | 项目仓库 `repos`、变更触发 `hooks` |
-| 服务器、项目服务 | 登记或关联服务器 `hosts`、登记服务并选择部署目标 `services` |
-| 构建、执行链 | [构建配置](builds.md) `builds`、编辑及运行执行链 `chains` |
-| 产物与部署 | [产物台账](artifacts.md) `artifacts`、[跨机部署](deployment.md) `deploy` |
-| [生产审批](production-releases.md) | 申请、审批、执行与原件回滚 `releases` |
-| 概览 | 项目向导 `wizard`、作业迁移 `migrations` |
+| 服务 | 登记服务、绑定服务器和查看实例 `services` |
+| 执行图 | 编辑和运行执行链 `chains`，配置[构建步骤](builds.md)，执行[部署](deployment.md)及[生产原件恢复](production-releases.md) |
+| 产物 | 项目产物定义 `artifacts`、[构建产物记录](artifacts.md) `outputs` |
+| 运行详情 | 构建记录 `builds` 需带 `build`，部署记录 `deploy` 需带 `deployment` |
+| 项目配置 | 按授权进入数据保护 `protection`、作业迁移 `migrations` |
 
-复制 `/console/projects?project=P&tab=delivery&panel=builds&build=B` 可定位项目 P 的构建 B。`deployment=D` 对应单次部署，`release=R` 对应生产申请。只带一个记录编号及项目时可以省略 `panel`。重复编号、冲突的页签或缺少项目时，请重新选择，页面不会替用户拼接其他项目。切换任务或项目会核对未保存的修改，取消离开可继续编辑。切换空间后需在新空间重新选择项目。
+复制 `/console/projects?project=P&tab=delivery&panel=builds&build=B` 可定位项目 P 的构建 B。部署详情使用 `tab=delivery&panel=deploy&deployment=D`。在交付分区只指定一个记录编号时可省略 `panel`。旧版 `panel=releases` 和 `release=R` 已失效，请按运行或部署编号查找。重复编号、冲突的页签或缺少项目时，请重新选择，页面不会替用户拼接其他项目。切换任务或项目会核对未保存的修改，取消离开可继续编辑。切换空间后需在新空间重新选择项目。
 
 ## 资源引用
 

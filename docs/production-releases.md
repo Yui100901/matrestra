@@ -1,6 +1,32 @@
 # 生产发布和原件回滚
 
-适用于 delivery、complete 两种安装组合的文件和目录。进入项目交付的「生产审批」。[主机策略与中断恢复](deployment.md)和[原件保留](artifacts.md)适用于每次申请。
+文件和目录在「项目管理 → 选择项目 → 执行图」中部署。`delivery`、`containers`、`complete` 三种安装组合都包含此能力，需启用交付及其依赖模块。[#508](https://github.com/Yui100901/matrestra/issues/508) 已移除独立生产审批和直接部署入口。任务中心不再受理生产发布或回滚，旧申请、批准和链接不能启动部署。若现场要求双人审批，请先按现场流程完成审批，执行图本身不提供这项保证。
+
+## 当前操作
+
+1. 由具备 `platform.modules` 和相应服务器授权的管理员在「服务器管理 → 选择服务器 → 构建与部署」确认[服务器用途](deployment.md)为生产部署，核实 SSH 指纹、执行账号、专用根目录和管理员控制的健康检查程序。生产指纹不能同时用于构建或测试。打开项目的「服务」核对环境、服务和绑定实例。部署阶段取决于目标主机策略，不能只看环境名称。
+2. 在已发布的执行图上点「运行与记录」，启动前核对版本、入口、目标修订、产物及实际部署范围。首次配置可选「新建执行链 → 构建并部署」或「部署已有产物」。保存草稿后需预检并发布版本。发布版本和启动运行是不同操作。
+3. 从运行步骤打开「查看部署详情」，按部署编号核对执行人、目标、切换前后版本和健康检查。多目标部署逐台核实，检查失败时新版本可能已生效。回执不明时先按[中断与恢复](deployment.md#中断与恢复)核对原操作，避免重复切换。
+
+| 操作 | 所需权限与条件 |
+| --- | --- |
+| 查看并手动运行 | 对项目具备 `projects.read`、`delivery.read`、`delivery.artifacts`，对执行图具备 `engine.read`、`engine.run`。每一步按运行人实际授权复核 |
+| 部署文件 | 生产目标要求 `delivery.execute` 和健康检查，测试目标要求 `delivery.deploy`。另需对应引用的 `projects.automate`、目标的 `nodes.read`、`ssh.read`、`ssh.use`、空间的 `vault.use` 和本人有效连接凭据引用 |
+| 新建或维护 | 新建项目执行图需要 `projects.manage` 和 `engine.create`，修改和发布分别需要 `engine.edit`、`engine.publish`。维护目标另需 `delivery.targets`。运行构建步骤另需[构建授权](builds.md) |
+| 核对不明回执 | 原作业退出后，具备 `delivery.reconcile` 和对应项目、原件及目标访问权的人员在部署详情中选择「核对目标」 |
+
+## 用已验证原件恢复
+
+先暂停相关发布，分别核对受影响实例的实际槽位、摘要和业务状态。在「服务」中选择对应实例的「用历史产物建链」，或运行已有的「部署已有产物」入口。选择同一项目中[仍可读取且核验通过的原件](artifacts.md#保留与恢复)，检查本次目标及[部署变量](deployment.md#让服务读取部署变量)，只向需要恢复的实例启动新运行。当前生产权限、主机策略和健康检查仍然生效。缺少原件或摘要不匹配时停止，不用重新构建的文件冒充原件。
+
+这次运行会产生新的部署记录。核对原件编号、原始构建、恢复后的版本和业务响应。文件切换不会恢复旧环境变量、自动重载进程或撤销数据库、队列及其他外部写入。相关恢复和补偿需单独执行并验收。
+
+当前实现可查[部署权限和目标检查](../internal/modules/delivery/app/plan.go)、[图任务和传输复核](../internal/modules/delivery/app/transfer.go)、[项目执行图用例](../internal/host/delivery_project_chain_test.go)和[已移除入口的回归检查](../internal/host/task_reviews_test.go)。[容器操作](containers.md)另有执行权限与身份验证要求。
+
+<details>
+<summary>历史资料 · 2026-12-24 旧版双人审批流程与隔离验收</summary>
+
+下列角色、接口、票据时限、回滚申请及回归命令只供查阅当时的构建和审计记录。当前版本已移除这些生产决策接口，请按上文操作。
 
 ## 准备与授权
 
@@ -11,7 +37,7 @@
 
 ## 流程与接口
 
-所有路径均在 `/api/v1/delivery/releases` 下使用登录会话 POST。字段由 [api/releases.go](../api/releases.go) 定义。
+所有路径均在 `/api/v1/delivery/releases` 下使用登录会话 POST。字段见 [B1 构建中的 api/releases.go](https://github.com/Yui100901/matrestra/blob/2278d593ce93fded39efb618a4a6b52b1dc99dec/api/releases.go)。
 
 | 路径 | 输入 | 结果 |
 | --- | --- | --- |
@@ -52,3 +78,5 @@
 
 - `TestReleaseConsole` 在 delivery 与 complete 页面上使用独立浏览器会话、实际权限和 SQL 状态机，SSH 边界使用测试替身。子测试 `definition_saves` 验证普通授权成员和安装管理员各自在绑定动态码前后保存定义、取消和确认影响。子测试 `production_releases` 验证独立申请、审批和执行。先构建相应前端，再从仓库根目录运行 `MATRESTRA_TEST_RELEASE_WEB=delivery go test -count=1 -run '^TestReleaseConsole$' ./internal/host`，完整装配将变量设为 `complete`。
 - `TestProductionRelease` 系列覆盖并发、身份、撤权、过期、凭据与目标修订、原件损坏或丢失、实际基线漂移、丢回执与重启。`TestOpsProductionBlockAtPreviewAndDispatch` 覆盖通用运维入口和排队后重验。
+
+</details>

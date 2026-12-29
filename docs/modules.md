@@ -54,7 +54,7 @@ out/matrestra-delivery modules
 
 1. 按[首次启动](host.md)准备实例密钥、数据目录和引导码。用刚构建的主程序启动，增加 `--web-dir web/dist-delivery`。新实例先启用 catalog、nodes、vault、ssh、projects、engine，再启用 delivery。使用 complete 验证同一子集时保持其他可选模块停用。
 2. 为主服务准备 Git，需要大文件时加 Git LFS。用 `MATRESTRA_GIT_SOURCES` 指定[可信来源](repositories.md)。管理员在进程环境中按空间、指纹和非 root 用户分别声明 `MATRESTRA_BUILD_HOSTS` 与 `MATRESTRA_DEPLOY_HOSTS`。配置变更后重启并复核绑定，连接秘密只通过[凭据模块](vault.md)管理。
-3. [核实主机指纹](ssh.md)，在[项目](projects.md)内建立环境和主机引用。先用[手动构建](builds.md)和[测试部署](deployment.md)核实原件、实际路径和回执，再显式启用[仓库触发](gitea.md)。受保护目标走[独立审批](production-releases.md)。隔离复跑见[逐作业清单](jenkins-migration.md)。
+3. [核实主机指纹](ssh.md)，在[项目](projects.md)内建立环境和主机引用。先用[手动构建](builds.md)和[测试部署](deployment.md)核实原件、实际路径和回执，再显式启用[仓库触发](gitea.md)。受保护目标通过[项目执行图](production-releases.md)部署，另需 `delivery.execute` 和生产健康检查。隔离复跑见[逐作业清单](jenkins-migration.md)。
 4. 独立监控与运维场景按需选择 [services](services.md)、[logs](logs.md) 或 [ops](operations.md)。文件交付不依赖商业许可、设备协议、容器或 AI 模块。
 
 ## 在控制台定位未就绪的功能

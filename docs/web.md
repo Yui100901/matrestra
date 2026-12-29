@@ -57,13 +57,13 @@ GitHub Verify 的 `host`、`web`、`web-integration` 和 `navigation` 独立运�
 
 工作台「运行概览」显示本人能处理的审批数。点「查看待我审批」直达 `/console/tasks?view=reviews`。也可在菜单搜索「待我审批」打开任务中心。只有审批权限的成员打开任务中心时直接显示审批列表。兼有执行任务的成员可以在两种视图间切换。
 
+文件部署和原件恢复从[项目执行图](production-releases.md)运行。生产容器打包和恢复由执行人在[容器操作](containers.md#角色与生产保护)中验证身份。两者都不进入「待我审批」。
+
 | 来源 | 进入审批列表前需要的权限 |
 | --- | --- |
-| 生产发布和回滚 | 同一项目的 `projects.read`、`delivery.read`、`delivery.artifacts`、`delivery.approve`。无需构建或主机执行权 |
 | 高风险分组冻结 | `nodes.approve` 和全部目标的 `nodes.read`。组、成员修订、风险和原申请人资格仍须有效 |
 | AI 受限提案 | `ai.use`、`ai.review`。纯计算图需 `engine.read`。单机巡检和固定只读命令需相应主机的 `nodes.read` 与 `ops.read` |
 | AI 草稿 | `ai.use`、`ai.approve` 和目标图的 `engine.read`。原策略修订的配置人须可核对 |
-| 生产容器打包和恢复 | 同一项目的生产发布审批权限，以及 `containers.read` 和 `containers.approve` |
 
 审批数按本人当前权限核算，包含仅可驳回的记录。本人申请、只能撤回、已过期、已处理或失去审批权的记录不计入。AI 提案另排除策略配置人。旧版执行图草稿策略只保留最新配置人，策略修订后无法核对原配置人的申请不计入，可在 AI 助手中核对原提案状态。摘要不会向浏览器发送申请正文、脚本、提案问题或凭据。未安装或无相应权限的来源不会请求，读取失败的来源单独显示，可独立重试。
 
@@ -117,7 +117,7 @@ GitHub Verify 的 `host`、`web`、`web-integration` 和 `navigation` 独立运�
 在 `web` 中执行 `npm run build:delivery` 可生成 `web/dist-delivery`，搭配同名 Go 编译标记。将两处 `delivery` 换成 `projects`、`engine`、`ssh`、`services`、`logs` 或 `ops` 即可选择其他组合。
 
 - `node tests/engine.mjs` 在 engine 和 complete 上核对热键、模板、草稿冲突、入口、执行与预检。在首次进入、路由切换后返回和深链刷新后比较画布样式。每种装配以 100%、125%、150% 页面缩放核对 16 组视口下的属性与预检控件。
-- `node tests/delivery.mjs` 在 delivery 和 complete 上使用本地测试仓库验证构建向导、审批权限和迁移草稿。`tools/check-web.sh` 另用两次 `TestReleaseConsole` 验证双浏览器会话的审批与回滚。真实 SSH 和 Jenkins 场景须另跑[隔离演练](jenkins-migration.md)。
+- `node tests/delivery.mjs` 在 delivery 和 complete 上使用本地测试仓库验证仓库配置、锁定提交和读取权限。`tools/check-web.sh` 在两种组合中运行 `TestReleaseConsole`，覆盖定义保存、跨项目模板、单机部署重试和服务发布。真实 SSH 和 Jenkins 场景须另跑[隔离演练](jenkins-migration.md)。
 - `tests/runtime.mjs` 的 `recordBuild` 记录被测程序和页面摘要。对 `index.html` 和 `assets` 文件按相对路径排序，每行写入文件 SHA-256、两个空格、路径和换行，再对整体取 SHA-256。
 
 ## 合成设计样板
