@@ -66,14 +66,14 @@ def selected(profile):
     return [n for n in names if profile != "without-ai" or n != "ai"]
 
 
-def prepare(directory, target):
+def prepare(directory, target, source=ROOT):
     """Cross-build once, then run the exact same files on the target OS."""
     directory.mkdir(exist_ok=True, parents=True)
     manifests = {}
     for tag in PACKAGES:
         exe = directory / (tag + (".exe" if target == "windows" else ""))
         subprocess.run(["go", "build", "-buildvcs=true", "-trimpath", "-tags", tag,
-                        "-o", exe, "./cmd/matrestra"], check=True, cwd=ROOT,
+                        "-o", exe, "./cmd/matrestra"], check=True, cwd=source,
                        env=dict(os.environ, CGO_ENABLED="0", GOOS=target, GOARCH="amd64"))
         info = subprocess.check_output(["go", "version", "-m", exe], text=True)
         flags = dict(re.findall(r"^\s*build\s+(\S+?)=(.*)$", info, re.M))
@@ -342,20 +342,30 @@ def verify(records):
                     f"{tag}/{profile}: incomplete {phase} checks")
 
 
-def run(directory):
+def load_builds(directory, target):
+    """Copy the verified binaries to an empty, private directory on the execution host."""
     metadata = json.loads((directory / "builds.json").read_text(encoding="utf-8"))
+    system = platform.system().lower()
+    require(set(metadata) == set(PACKAGES), "incomplete build set")
+    require(len({m["commit"] for m in metadata.values()}) == 1, "mixed revisions")
+    require(len({m["go"] for m in metadata.values()}) == 1, "mixed toolchains")
+    programs = {}
+    for tag in PACKAGES:
+        name = tag + (".exe" if system == "windows" else "")
+        program = target / name
+        shutil.copyfile(directory / name, program)
+        program.chmod(0o700)
+        require(system == metadata[tag]["os"] and digest(program) == metadata[tag]["sha256"],
+                f"{tag}: wrong target or digest")
+        programs[tag] = program
+    return programs, metadata
+
+
+def run(directory):
     system = platform.system().lower()
     records = []
     with tempfile.TemporaryDirectory(prefix="matrestra-matrix-") as temp:
-        programs = {}
-        for tag in PACKAGES:
-            name = tag + (".exe" if system == "windows" else "")
-            program = Path(temp) / name
-            shutil.copyfile(directory / name, program)
-            program.chmod(0o700)
-            require(system == metadata[tag]["os"] and digest(program) == metadata[tag]["sha256"],
-                    f"{tag}: wrong target or digest")
-            programs[tag] = program
+        programs, metadata = load_builds(directory, Path(temp))
         for tag, profile in CASES:
             with tempfile.TemporaryDirectory(dir=temp) as database:
                 trace = execute(Path(database), programs, tag, profile)
@@ -419,6 +429,7 @@ def main():
     build = group.add_parser("build")
     build.add_argument("directory", type=Path)
     build.add_argument("--os", default=platform.system().lower(), choices=("windows", "linux"))
+    build.add_argument("--source", type=Path, default=ROOT, help="clean checkout to build, e.g. a previous release")
     group.add_parser("run").add_argument("directory", type=Path)
     group.add_parser("check").add_argument("report", type=Path)
     pair = group.add_parser("compare")
@@ -426,7 +437,7 @@ def main():
     pair.add_argument("linux", type=Path)
     args = parser.parse_args()
     if args.command == "build":
-        prepare(args.directory.resolve(), args.os)
+        prepare(args.directory.resolve(), args.os, args.source.resolve())
     elif args.command == "run":
         print(json.dumps(run(args.directory), indent=2))
     elif args.command == "compare":
