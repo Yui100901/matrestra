@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { checkReviewLabels, observeDirectory, pauseResponse, recheck, resumeResponse } from './authorization-checks.mjs'
+import { checkGroupMembers, checkReviewLabels, observeDirectory, pauseResponse, recheck, resumeResponse } from './authorization-checks.mjs'
 import { withHost } from './runtime.mjs'
 import { api, assign, bootstrap, box, button, check, choose, enable, field, member, noOverflow,
   settledDialog, settledMenu, text, whole } from './live.mjs'
@@ -210,8 +210,7 @@ export async function checkGroupDevice(browser) {
       assert.equal(await field(page, '组名称').inputValue(), title)
       assert.equal(await field(page, '结束时间').inputValue(), end)
       await text(candidates, point).waitFor()
-      const tags = page.locator('label').filter({ has: box(page, '组成员') }).locator('.ant-select-selection-item-content')
-      assert.deepEqual((await tags.allTextContents()).sort(), people.toSorted())
+      await checkGroupMembers(page, people)
       assert.ok(!new URL(page.url()).search.includes('actions.read'))
       assert.ok(!decodeURIComponent(page.url()).includes(main.name))
       await noOverflow(page)
