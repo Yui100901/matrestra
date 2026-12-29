@@ -3942,6 +3942,12 @@ export interface LicenseCutover {
   heartbeatDenied: boolean;
   renewalDenied: boolean;
 }
+export interface LicenseCutoverReceipt {
+  issuedAt: number;
+  expiresAt: number;
+  durationSeconds: number;
+  earlyMillis: number;
+}
 export interface LicenseBinding {
   id: string;
   installationId: string;
@@ -3963,6 +3969,7 @@ export interface LicenseEvent {
 }
 export interface LicenseDetail {
   cutover?: LicenseCutover | null;
+  cutoverReceipt?: LicenseCutoverReceipt | null;
   asOf: number;
   occupied: number;
   graceEnabled: boolean;

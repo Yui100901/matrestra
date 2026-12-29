@@ -40,9 +40,16 @@ export function actions(v: License) {
     'limits', 'revoke', 'ban', ...(v.state === 'expired' ? ['archive'] : [])]
 }
 
+// Same upper bound as licenses/domain.Latest. A bad date in an old
+// inventory must not throw while the reviewer is reading the warning.
+export function cutoverTime(ms: number) {
+  return Number.isSafeInteger(ms) && ms > 0 && ms <= 253402300799999 ? new Date(ms).toISOString() : undefined
+}
+
 export function cutoverSummary(c: LicenseCutover): [string, string][] {
-  return [['匿名台账编号', c.reference], ['旧端停用时间', new Date(c.stoppedAt).toISOString()],
-    ['旧离线授权最晚截止', new Date(c.offlineUntil).toISOString()], ['旧合同截止时间', new Date(c.expiresAt).toISOString()],
+  const stamp = (ms: number) => cutoverTime(ms) ?? '时间异常，请核对台账'
+  return [['匿名台账编号', c.reference], ['旧端停用时间', stamp(c.stoppedAt)],
+    ['旧离线授权最晚截止', stamp(c.offlineUntil)], ['旧合同截止时间', stamp(c.expiresAt)],
     ['操作人已核验', '原许可有效，旧端已拒绝登记、兑换、补发、续期和心跳']]
 }
 

@@ -3,6 +3,7 @@ package host
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"errors"
 	"sync"
 	"testing"
@@ -45,6 +46,10 @@ func TestLicenseCutoverDeadline(t *testing.T) {
 		c.Cutover.ExpiresAt-v.ExpiresAt != 475 || len(view.Events) != 1 || view.Events[0].ExpiresAt != v.ExpiresAt {
 		t.Fatal(view)
 	}
+	want := api.LicenseCutoverReceipt{IssuedAt: h.now.UnixMilli(), ExpiresAt: v.ExpiresAt, DurationSeconds: 3592, EarlyMillis: 475}
+	if view.CutoverReceipt == nil || *view.CutoverReceipt != want {
+		t.Fatalf("first issue not reconciled: %+v", view.CutoverReceipt)
+	}
 	h.now = h.now.Add(8 * time.Minute)
 	user := h.bidder(t, "模拟转入", key)
 	if bound := h.license(t, key.ID); bound.ExpiresAt != v.ExpiresAt || bound.ActivatedAt != v.ActivatedAt {
@@ -56,7 +61,7 @@ func TestLicenseCutoverDeadline(t *testing.T) {
 	if _, err := h.heartbeat(t.Context(), user, false); err == nil {
 		t.Fatal("revoked license renewed")
 	}
-	if d := h.seats(t, key.ID, 0); len(d.Bindings) > 0 || stopped.State != "revoked" {
+	if d := h.seats(t, key.ID, 0); len(d.Bindings) > 0 || stopped.State != "revoked" || d.CutoverReceipt == nil || *d.CutoverReceipt != want {
 		t.Fatal(d)
 	}
 	h.now = time.UnixMilli(c.Cutover.ExpiresAt)
@@ -66,6 +71,70 @@ func TestLicenseCutoverDeadline(t *testing.T) {
 	}
 	h.cleanSnapshot(t, r.Keys)
 	t.Log("preview 3600s, commit +7525ms -> 3592s, 475ms early, delayed binding +8m unchanged, rollback 0 seats")
+}
+
+func TestLicenseCutoverReceiptAfterRenewals(t *testing.T) {
+	h := licenseFixture(t)
+	ordinary := h.writeLicense(t, h.issueChange(1)).IDs[0]
+	if d := h.seats(t, ordinary, 0); d.Cutover != nil || d.CutoverReceipt != nil {
+		t.Fatal("ordinary issuance claimed a legacy receipt")
+	}
+	c := h.cutover()
+	id := h.writeLicense(t, c).IDs[0]
+	first := h.seats(t, id, 0)
+	want := api.LicenseCutoverReceipt{IssuedAt: first.License.IssuedAt, ExpiresAt: c.Cutover.ExpiresAt, DurationSeconds: 3600}
+	v := first.License
+	for range 100 {
+		h.now = h.now.Add(time.Millisecond)
+		v = h.alter(t, v, "renew", 1)
+	}
+	view := h.seats(t, id, 0)
+	if len(view.Events) != 100 || view.Events[99].Revision != 2 || view.License.ExpiresAt != want.ExpiresAt+100000 ||
+		view.CutoverReceipt == nil || *view.CutoverReceipt != want {
+		t.Fatal("lost original receipt outside recent events", view.CutoverReceipt)
+	}
+	v = h.alter(t, v, "shorten", 200)
+	view = h.seats(t, id, 0)
+	if v.ExpiresAt >= want.ExpiresAt || view.CutoverReceipt == nil || *view.CutoverReceipt != want {
+		t.Fatal("shortening changed the original receipt")
+	}
+	// An incomplete history still presents the old inventory, but never
+	// substitutes a later deadline for the unavailable first event.
+	for _, stmt := range []string{
+		"UPDATE license_events SET duration_seconds='broken' WHERE space_id=? AND license_id=? AND revision=1",
+		"UPDATE license_events SET duration_seconds=3600,action='licenses.renew' WHERE space_id=? AND license_id=? AND revision=1",
+		"DELETE FROM license_events WHERE space_id=? AND license_id=? AND revision=1",
+	} {
+		if err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, stmt, h.space, id)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		view = h.seats(t, id, 0)
+		if view.CutoverReceipt != nil || view.Cutover == nil || *view.Cutover != *c.Cutover || view.License.ExpiresAt != v.ExpiresAt {
+			t.Fatal("incomplete issue event was not distinguished")
+		}
+	}
+}
+
+func TestLicenseCutoverUnreadableFirstEvent(t *testing.T) {
+	h := licenseFixture(t)
+	c := h.cutover()
+	id := h.writeLicense(t, c).IDs[0]
+	v := h.alter(t, h.license(t, id), "renew", 30)
+	// SQLite can retain a text value in an INTEGER column of a legacy table.
+	if err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE license_events SET expires_at='broken' WHERE space_id=? AND license_id=? AND revision=1", h.space, id)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	view := h.seats(t, id, 0)
+	if view.CutoverReceipt != nil || view.Cutover == nil || *view.Cutover != *c.Cutover ||
+		view.License.ExpiresAt != v.ExpiresAt || len(view.Events) != 1 || view.Events[0].Revision != 2 {
+		t.Fatal("malformed first issue should leave the inventory and renewal visible")
+	}
 }
 
 func TestLicenseCutoverFence(t *testing.T) {

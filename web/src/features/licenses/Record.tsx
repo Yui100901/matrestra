@@ -4,7 +4,7 @@ import { Details } from '../../patterns/Review'
 import CopyableID from '../../patterns/CopyableID'
 import { Panel, Status } from '../../ui'
 import Seats from './Seats'
-import { actions, at, cutoverSummary, duration, limit, point, states, titles } from './policy'
+import { actions, at, cutoverSummary, cutoverTime, duration, limit, point, states, titles } from './policy'
 import s from '../../patterns/Fields.module.css'
 
 export function Issued({ values, close }: { values: IssuedKey[]; close: () => void }) {
@@ -28,22 +28,41 @@ type Props = {
 }
 
 export default function LicenseRecord({ data, rights, busy, start }: Props) {
-  const { license: v, events } = data
+  const { license: v, events, cutoverReceipt: receipt } = data
   const t = v.terms
+  const expiry = data.cutover && cutoverTime(v.expiresAt)
+  const started = data.cutover && cutoverTime(v.activatedAt)
   const held = v.state === 'revoked' && events[0]?.action === 'licenses.recovery_hold'
   return <>
     <Panel title={'许可 · …' + v.hint} extra={<Status tone={v.state === 'active' ? 'success' : 'neutral'}>{held ? titles.recovery_hold : states[v.state]}</Status>}>
       {held && <Alert type="warning" showIcon title="历史快照中的许可已暂停。请先核对外部台账中的吊销、换机、续期和截止时间，确认仍有效后再恢复许可。" />}
       <Details values={[['许可标识', <CopyableID value={v.id} label="复制许可编号" />], ['修订', String(v.revision)], ['代次', String(v.generation)],
         ['授予权益', t.entitlements.join('、')], ['已购时长', duration(t.durationSeconds)],
-        [data.cutover ? '转入起算' : '首次激活', at(v.activatedAt)], ['截止时间', at(v.expiresAt)],
+        [data.cutover ? '转入起算' : '首次激活', data.cutover && !started ? '待核对' : at(v.activatedAt)],
+        ['截止时间', data.cutover && !expiry ? '待核对' : at(v.expiresAt)],
         ['绑定上限', limit(t.bindingLimit)], ['并发上限', limit(t.seatLimit)],
         ['归档状态', v.archivedAt ? at(v.archivedAt) : '未归档']]} />
       <div className={s.row}>{actions(v).filter(op => rights.includes(point(op))).map(op =>
         <Button key={op} type={op === 'renew' ? 'primary' : 'default'} disabled={busy}
           danger={['shorten', 'ban', 'cleanup', 'revoke'].includes(op)} onClick={() => start(op)}>{titles[op]}</Button>)}</div>
     </Panel>
-    {data.cutover && <Panel title="旧许可转入记录"><Details values={cutoverSummary(data.cutover)} /></Panel>}
+    {data.cutover && <Panel title="旧许可转入记录">
+      <Details values={cutoverSummary(data.cutover)} />
+      {(!expiry || !started) && <Alert type="warning" showIcon title="当前许可时间异常，请核对台账" />}
+      {receipt && cutoverTime(receipt.issuedAt) && cutoverTime(receipt.expiresAt) ? <>
+        <Details values={[
+          ['首次签发时间', cutoverTime(receipt.issuedAt)],
+          ['实际结转时长', duration(receipt.durationSeconds)],
+          ['首次转入截止', cutoverTime(receipt.expiresAt)],
+          ['与旧合同截止相比', receipt.earlyMillis === 0 ? '与旧合同一致（0 毫秒）' : '提前 ' + receipt.earlyMillis + ' 毫秒'],
+        ]} />
+        {expiry && started && v.expiresAt !== receipt.expiresAt && <p className={s.muted}>
+          当前截止与首次转入截止不同。首次结转按签发时的记录核对，当前截止为 {expiry}。
+        </p>}
+      </> : <Alert type="warning" showIcon title="无法核对首次转入截止"
+        description="请暂停后续批次，核对首次签发记录和旧台账。无法读取的首签记录不会列入变更历史。" />}
+      <p className={s.muted}>回退前先阻断新端调用并吊销许可，核对零绑定和零占席，再独立确认新端离线授权已到期。经授权后方可恢复旧端。</p>
+    </Panel>}
     <Seats data={data} transfer={rights.includes('licenses.transfer')} busy={busy} start={start} />
     <Panel title="许可变更记录">
       {events.map(e => <div className={s.row} key={e.revision}>
