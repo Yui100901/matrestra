@@ -109,8 +109,12 @@ func Serve(ctx context.Context, c config.Config, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	backups := &store.InstanceBackups{DB: db, Schemas: schemas, WebDir: c.WebDir}
-	if err := mountFeatures(ctx, r, accounts, startup{master: master, worker: w, checks: checks, spaceChecks: manager.SpaceChecks, backups: backups}); err != nil {
+	sources, err := db.SnapshotSources(ctx, master, schemas)
+	if err != nil {
+		return err
+	}
+	backups := &store.InstanceBackups{DB: db, Schemas: schemas, WebDir: c.WebDir, Sources: sources}
+	if err := mountFeatures(ctx, r, accounts, startup{master: master, worker: w, checks: checks, spaceChecks: manager.SpaceChecks}); err != nil {
 		return err
 	}
 	(&instanceBackups{accounts: accounts, bus: bus, data: backups, key: c.Key}).mount(r.With(iamhttp.Protect(accounts)))

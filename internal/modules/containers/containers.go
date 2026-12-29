@@ -18,6 +18,7 @@ var migrations embed.FS
 var page []byte
 
 var Bundle = module.Bundle{Space: &spaceHooks, Manifest: manifest, Migrations: migrations, Page: page,
+	Snapshot:     &module.SnapshotFiles{KeyPurpose: app.KeyPurpose, Open: app.ImageSnapshotSource},
 	BeforeResume: app.BeforeResume,
 	Objects:      &module.ObjectProvider{ScopeOnly: true, Read: "containers.read", Source: "projects"},
 }

@@ -191,6 +191,13 @@ func (db *DB) Backup(ctx context.Context, dest string, key []byte, schemas []Sch
 		if err != nil {
 			return err
 		}
+		snapshot, err := snapshotReader(filepath.Join(tmp, DatabaseFile))
+		if err != nil {
+			return err
+		}
+		if err := errors.Join(db.checkSnapshotFiles(ctx, tmp, snapshot, key, schemas), snapshot.Close()); err != nil {
+			return err
+		}
 		root, err := os.OpenRoot(tmp)
 		if err != nil {
 			return err
@@ -303,6 +310,9 @@ func Restore(ctx context.Context, src, dest string, key []byte, schemas []Schema
 		actual, err := dbgen.New(db.reader).Ledger(ctx)
 		if err != nil || !slices.Equal(m.Ledger, actual) {
 			return ErrMigration
+		}
+		if err := db.checkSnapshotFiles(ctx, tmp, db.reader, key, schemas); err != nil {
+			return err
 		}
 		if err := db.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
 			return dbgen.New(tx).SetFrozen(ctx, 1)

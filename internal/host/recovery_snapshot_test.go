@@ -24,7 +24,7 @@ func recoverySchemas(t *testing.T, bundles []module.Bundle) []store.Schema {
 		if err != nil {
 			t.Fatal(err)
 		}
-		schemas = append(schemas, store.Schema{Definition: d, Files: b.Migrations})
+		schemas = append(schemas, store.Schema{Definition: d, Files: b.Migrations, Snapshot: b.Snapshot})
 	}
 	return schemas
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"io/fs"
+	"os"
 
 	"github.com/Yui100901/matrestra/api"
 )
@@ -15,6 +16,7 @@ type Bundle struct {
 	Retainable bool
 	Manifest   []byte
 	Migrations fs.FS
+	Snapshot   *SnapshotFiles
 	Page       []byte
 	Objects    *ObjectProvider
 	Space      *SpaceHooks
@@ -31,6 +33,19 @@ type Bundle struct {
 	Start     func(context.Context, *sql.Tx, string, string) error
 	Settle    func(context.Context, *sql.Tx, string, string) error
 }
+
+// SnapshotFiles binds immutable file references to their owning module, even
+// when the HTTP service is not running. Open receives only the derived key
+// for KeyPurpose (nil for unkeyed sources) and must not retain the key slice.
+type SnapshotFiles struct {
+	KeyPurpose string
+	Open       func([]byte) (SnapshotSource, error)
+}
+
+// SnapshotSource enumerates committed references from a read-only SQLite
+// copy. The validator always reads the staged file, never its live original.
+type SnapshotSource func(context.Context, *sql.DB, SnapshotCopy) error
+type SnapshotCopy func(directory, name string, validate func(*os.File) error) error
 
 // SpaceHooks let the owner of each optional schema inspect and suspend only
 // its own rows. Callbacks run in the space transition's writer transaction.

@@ -21,6 +21,7 @@ func Snapshot(ctx context.Context, op, path string, c config.Config) error {
 	if err != nil {
 		return err
 	}
+	defer clear(key)
 	switch op {
 	case "create":
 		if _, err := os.Stat(filepath.Join(c.Data, store.DatabaseFile)); err != nil {
