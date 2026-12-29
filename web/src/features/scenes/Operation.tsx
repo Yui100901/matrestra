@@ -5,6 +5,7 @@ import type { FieldSpec, GraphNode, SceneChild, SceneEffect, SceneInstance, Scen
 import { useQuery } from '../../patterns/useQuery'
 import type { useFlow } from './useFlow'
 import { Arguments, Projection } from './Parameters'
+import { actionRoles } from './projection'
 import { current, keyOf, option, ProjectChoice, replaceAt, sources, templateFor, version, type Edit } from './common'
 import s from '../../patterns/Fields.module.css'
 
@@ -34,7 +35,7 @@ function Effect({ client, instance, roles, item, flow, fields, output, change }:
     <div className={s.fields}>
       {flow && <End ends={output.ends} value={item.end} change={end => change({ ...item, end, inputs: [] })} />}
       <label className={s.field}>设备角色<Select aria-label="动作角色" value={item.role || undefined}
-        placeholder="选择角色" options={roles.filter(r => (flow || r.count === 1) && r.fields.some(f => f.startsWith('action.'))).map(r => option(r.key,r.key + ' · ' + r.count + ' 台'))}
+        placeholder="选择角色" options={actionRoles(roles, flow).map(r => option(r.key,r.key + ' · ' + r.count + ' 台'))}
         onChange={role => change({ ...item, role, action: '', inputs: [] })} /></label>
       <label className={s.field}>设备动作<Select aria-label="设备动作" value={item.action || undefined} disabled={!role}
         placeholder="选择已允许的动作" options={actions.map(a => option(a.key))} onChange={action => {
@@ -98,7 +99,7 @@ function Trigger({ roles, operation: o, change }: {
 
 const blankEffect = (end = ''): SceneEffect => ({ role: '', action: '', end, inputs: [] })
 export function fresh(v: SceneInstance, t: SceneTemplate, devices: boolean): SceneOperation {
-  const direct = devices && t.roles?.some(r => r.count === 1 && r.fields.some(f => f.startsWith('action.')))
+  const direct = devices && actionRoles(t.roles ?? [], false).length > 0
   return {
     ref: { instanceId: v.id, key: '', version: 1 }, name: '', bindingRevision: v.revision,
     disabled: false, source: 'API', callerProject: '', trigger: null, kind: direct ? 'action' : 'flow',

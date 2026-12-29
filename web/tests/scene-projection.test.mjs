@@ -1,9 +1,32 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fitsTemplate, graphProjectionIssue, projectionIssue } from '../src/features/scenes/projection.ts'
+import { fitsTemplate, graphProjectionIssue, projectionIssue, roleIssue } from '../src/features/scenes/projection.ts'
 
 const field = { key: 'level', type: 'number', required: true, unit: '%', minimum: 0, maximum: 10, maxLength: 0 }
 const template = { inputs: [field], outputs: [field] }
+
+test('rechecks roles and actions without discarding mappings on a new template version', () => {
+  const role = { key: 'lamp', count: 1, fields: ['action.dim', 'property.brightness'] }
+  const effect = { role: 'lamp', action: 'dim', inputs: [{ key: 'level', from: 'level' }] }
+  const direct = { kind: 'action', source: 'API', effects: [effect] }
+  const flow = { ...direct, kind: 'flow' }
+  const before = structuredClone(direct)
+  const check = (roles, operation = direct) => roleIssue({ roles }, operation)
+  assert.equal(check([role]), undefined)
+  assert.match(check([{ ...role, fields: ['action.off'] }]), /不再允许/)
+  assert.match(check([{ ...role, fields: ['property.brightness'] }]), /没有可用/)
+  assert.match(check([{ ...role, key: 'desk' }]), /角色已失效/)
+  assert.match(check([{ ...role, count: 2 }]), /没有可用/)
+  assert.equal(check([{ ...role, count: 2 }], flow), undefined)
+  assert.match(check([], flow), /移除该动作/)
+  assert.equal(check([], { ...flow, effects: [] }), undefined)
+  assert.match(check([role], { ...flow, effects: [{ role: 'lamp', action: '' }] }), /选择动作角色/)
+  const event = { ...flow, effects: [], source: 'RESOURCE_EVENT', trigger: { role: 'lamp', field: 'property.brightness' } }
+  assert.equal(check([role], event), undefined)
+  assert.match(check([{ ...role, count: 2 }], event), /事件来源/)
+  assert.match(check([{ ...role, fields: ['action.dim'] }], event), /事件来源/)
+  assert.deepEqual(direct, before)
+})
 
 test('a compatible template revision preserves a narrower projection', () => {
   assert.ok(fitsTemplate(field, [{ ...field, minimum: null, maximum: 100, required: false }]))

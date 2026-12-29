@@ -1,4 +1,4 @@
-import type { FieldSpec, GraphNode, GraphPort, SceneOperation, SceneTemplate } from '../../api/generated'
+import type { FieldSpec, GraphNode, GraphPort, SceneOperation, SceneRole, SceneTemplate } from '../../api/generated'
 
 // Match scenes/domain.Subset and fields.Contains for already published specs.
 // A narrower projection stays valid when its template is widened.
@@ -21,6 +21,29 @@ export function projectionIssue(t: SceneTemplate, o: SceneOperation) {
   const missing = [...o.effects ?? [], ...o.children ?? []].some(item =>
     item.inputs?.some(a => a.from && !from?.some(f => f.key === a.from)))
   if (missing) return '有参数仍引用已移除的开放字段，请重新选择取值方式。'
+}
+
+export function actionRoles(roles: SceneRole[], flow: boolean) {
+  return roles.filter(r => (flow || r.count === 1) && r.fields.some(f => f.startsWith('action.')))
+}
+
+// Editing an old operation retains its effects. A new template can remove
+// their role or action even when every public input and output still fits.
+export function roleIssue(t: SceneTemplate, o: SceneOperation) {
+  const roles = t.roles ?? []
+  const direct = o.kind === 'action'
+  const eligible = actionRoles(roles, !direct)
+  if (direct && !eligible.length) return '当前模板没有可用的单台动作，请改绑支持单台动作的模板。'
+  if ((direct && !o.effects?.length) || o.effects?.some(e => !e.role || !e.action)) return '请先选择动作角色与设备动作。'
+  for (const effect of o.effects ?? []) {
+    const role = eligible.find(r => r.key === effect.role)
+    if (!role) return direct ? '原设备角色已失效，请重新选择设备角色和动作。' : '原设备角色已失效，请重新选择或移除该动作。'
+    if (!role.fields.includes('action.' + effect.action)) return '当前角色不再允许原设备动作，请重新选择设备动作。'
+  }
+  const trigger = o.trigger
+  if (o.source === 'RESOURCE_EVENT' && (!trigger || !roles.some(r => r.count === 1 && r.key === trigger.role && r.fields.includes(trigger.field)))) {
+    return '请从当前模板中选择单台设备的事件来源。'
+  }
 }
 
 // A field reselected from the new template can have the old name but no

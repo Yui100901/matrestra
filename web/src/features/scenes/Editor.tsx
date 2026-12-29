@@ -14,7 +14,7 @@ import Operation from './Operation'
 import { parkFlow } from './flowDraft'
 import { useFlow } from './useFlow'
 import { previewEvidence } from './previewEvidence'
-import { projectionIssue } from './projection'
+import { projectionIssue, roleIssue } from './projection'
 import { keyOf, schema, sources, templateFor, titles, version, type Data } from './common'
 import s from '../../patterns/Fields.module.css'
 import EditorModal from '../../patterns/EditorModal'
@@ -70,11 +70,8 @@ function incomplete({ catalog }: Data, { action, instance, operation, template }
   if (operation && (!operation.name.trim() || !operation.ref.key.trim())) return '请填写操作名称和标识。'
   if (operation && target) {
     const current = templateFor(catalog.templates, target)
-    const issue = current && projectionIssue(current, operation)
+    const issue = current && (projectionIssue(current, operation) || roleIssue(current, operation))
     if (issue) return issue
-  }
-  if (operation?.kind === 'action' && (!operation.effects?.length || operation.effects.some(e => !e.role || !e.action))) {
-    return '请先选择动作角色与设备动作。'
   }
   if (action === 'publish' && operation?.kind === 'flow') {
     if (!operation.graphId || operation.graphVersion < 1) return '请选择固定流程和流程版本。'
