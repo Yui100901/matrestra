@@ -14,7 +14,7 @@ import { useBatchReceipt } from './BatchResults'
 import { matchesCommand } from './Broadcast'
 import CommandInput from './CommandInput'
 import { results } from './CommandOutput'
-import { LiveOutput, useSession } from './CommandSession'
+import { LiveOutput, sessionProgress, useSession } from './CommandSession'
 import { fresh, splitHosts } from './Definition'
 import { Exclusions } from './GroupSource'
 import Impact, { warning } from './Impact'
@@ -46,10 +46,10 @@ export default function ServerTerminal({ client, account, servers, close, access
   const exact = !!rows.length && targets.length === rows.length && !check.data?.excluded.length &&
     targets.every((v, i) => v.node === rows[i]?.id && v.nodeRevision === rows[i]?.revision)
   const denied = !!detail?.outputHidden || !!receipt.error || !!live?.error
-  const running = !denied && data?.status === 'running'
-  const finished = data && detail && !denied && data.status === detail.summary.status &&
-    ['success', 'failed', 'stopped'].includes(data.status)
-  const ready = !run || (finished && !data.hold && !data.busy?.length)
+  const progress = data && detail && !denied ? sessionProgress(data, detail, recipient) : undefined
+  const running = data && progress?.running
+  const finished = progress?.finished
+  const ready = !run || progress?.next
   const busy = action.busy || !!review
   const disabled = busy || uncertain || !ready || !exact || !catalog.length
   const paused = !denied && data && !running && !finished && ['paused', 'review', 'unknown'].includes(data.status)
@@ -122,15 +122,26 @@ export default function ServerTerminal({ client, account, servers, close, access
       {!denied && data?.limited && <Alert type="info" title="实时回显已达上限，请在结束后核对完整回执。" />}
       {!denied && data?.hold && <Alert type="warning" title="存在暂停或待核对的操作，请先处理。"
         action={<PageLink to="ops" params={{ run: data.hold }} label="核对该轮" newTab />} />}
+      {progress && !data?.hold && progress.nodes.length > 1 && !!progress.busy.size &&
+        <div className={s.muted} role="status">
+          {progress.available.length
+            ? progress.available.length + ' 台可单独续发，点就绪主机的「只发本机」。'
+            : '当前会话中的所有主机都在忙碌。'}
+          全部就绪后可再次广播。
+        </div>}
       <div className={css.screens}>
         {servers.map(server => {
           const target = data?.targets.find(v => v.node === server.id)
           const result = detail?.results.find(v => v.node === server.id)
           const selected = all || ids.includes(server.id)
+          const active = progress?.busy.get(server.id)
+          const another = active && active !== run && !data?.hold
           const waiting = !run ? '等待命令' : '本轮未发送'
           return <section key={server.id} aria-label={server.name + ' 模拟终端'} className={css.terminal} data-recipient={selected}>
             <div className={css.bar}>
               <strong title={server.id}>{server.name} · {server.id.slice(0, 6)}</strong>
+              {!!progress?.busy.size && progress.nodes.length > 1 && !data?.hold &&
+                <span>{active ? '忙碌' : '就绪'}</span>}
               {servers.length > 1 && <Button size="small" disabled={busy} aria-pressed={recipient === server.id}
                 aria-label={'只发给 ' + server.name} onClick={() => choose(server.id)}>只发本机</Button>}
               {running && target && ['pending','inflight'].includes(target.status) &&
@@ -139,7 +150,11 @@ export default function ServerTerminal({ client, account, servers, close, access
             </div>
             <div className={css.screen} role="log" aria-label={server.name + ' 命令输出'}>
               {denied ? <span>输出已隐藏</span> : run && (!data || !detail) ? <span>正在核对回执…</span> :
-                !target || !detail ? <span>{waiting}</span> : <>
+                another ? <div className={s.actions}>
+                  <span>本机正在执行其他轮次</span>
+                  <Button size="small" disabled={busy} aria-label={'查看 ' + server.name + ' 正在执行的轮次'}
+                    onClick={() => { report(''); action.clear(); follow(active) }}>查看执行</Button>
+                </div> : !target || !detail ? <span>{waiting}</span> : <>
                   <div className={css.prompt}>$ {detail.definition.command} {detail.definition.preset}</div>
                   {running ? <LiveOutput lines={data.echo.filter(v => v.node === server.id)} /> :
                     result && <pre className={css.output} dir="ltr">{result.output}{result.stderr && <span className={css.stderr}>{result.output && !result.output.endsWith('\n') && '\n'}{result.stderr}</span>}</pre>}

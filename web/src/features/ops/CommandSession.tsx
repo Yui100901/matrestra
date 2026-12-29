@@ -60,6 +60,21 @@ export function LiveOutput({ lines }: { lines: OpsEcho[] }) {
 
 const state: Record<string, string> = { ...results, paused: '已暂停', stopped: '已停止' }
 
+// A receipt describes one round. Reservations cover the whole session, including
+// rounds older than the displayed history. Never start a new session to bypass one.
+export function sessionProgress(data: OpsCommandSession, detail: OpsDetail, recipient: string) {
+  const running = data.status === 'running'
+  const nodes = data.definition.nodes
+  const busy = new Map(data.busy?.map(v => [v.node, v.run]))
+  const available = nodes.filter(n => !busy.has(n))
+  const occupied = recipient ? busy.get(recipient) : undefined
+  const finished = ['success', 'failed', 'stopped'].includes(data.status) && detail.summary.status === data.status
+  const single = !!recipient && nodes.includes(recipient) && !occupied && (running || finished)
+  const next = data.run === detail.summary.id && !detail.outputHidden && !data.hold &&
+    ((finished && !busy.size) || single)
+  return { running, finished, busy, available, occupied, nodes, next }
+}
+
 export default function CommandSession({ client, detail, servers, disabled, preview }: Props) {
   const id = detail.summary.id
   const [revision, refresh] = useState(0)
@@ -77,12 +92,7 @@ export default function CommandSession({ client, detail, servers, disabled, prev
     refresh(n => n + 1)
   })
   const pending = data.targets.filter(v => ['pending', 'inflight'].includes(v.status) && !v.stopping)
-  const nodes = data.definition.nodes
-  const busy = new Map(data.busy?.map(v => [v.node, v.run]))
-  const available = nodes.filter(n => !busy.has(n))
-  const occupied = recipient ? busy.get(recipient) : undefined
-  const finished = ['success', 'failed', 'stopped'].includes(data.status) && detail.summary.status === data.status
-  const next = !data.hold && (recipient ? !occupied && (running || finished) : finished && !busy.size)
+  const { nodes, busy, available, occupied, next } = sessionProgress(data, detail, recipient)
   const other = [...new Set([...busy.values()].filter(run => run !== id))]
   return <section aria-label="命令会话" className={s.stack}>
     <div className={s.actions}>
