@@ -80,6 +80,18 @@ func resumeRecovered(t *testing.T, h *lab) {
 	}
 }
 
+func attachRecovered(t *testing.T, h *roleLab, r *lab) {
+	t.Helper()
+	h.lab = r
+	h.s = newAccounts(t, r)
+	manager, err := lifecycle.New(t.Context(), r.bus, r.bundles, h.s.Authorize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	manager.CanSummarize = h.s.CanSummarize
+	h.Manager = manager
+}
+
 func TestRecoverySnapshotOutstandingRequest(t *testing.T) {
 	ctx := t.Context()
 	h := newLab(t, notes.Bundle)
@@ -159,10 +171,8 @@ func TestRecoverySnapshotConsumedApproval(t *testing.T) {
 	if err := r.db.Read().QueryRowContext(ctx, "SELECT count(*) FROM sample_reviews WHERE id=? AND state='consumed' AND revision=? AND expires_at=?", consumed.ID, consumed.Revision, consumed.ExpiresAt).Scan(&n); err != nil || n != 1 {
 		t.Fatal("lost consumed decision", err)
 	}
-	s := newAccounts(t, r)
-	if _, err := lifecycle.New(t.Context(), r.bus, r.bundles, s.Authorize); err != nil {
-		t.Fatal(err)
-	}
+	attachRecovered(t, h.roleLab, r)
+	s := h.s
 	if _, err := s.Me(h.applicant); !errors.Is(err, app.ErrSession) {
 		t.Fatal("restored session", err)
 	}
@@ -174,7 +184,11 @@ func TestRecoverySnapshotConsumedApproval(t *testing.T) {
 	if _, err := s.ApproveReview(reviewer, pending.ReviewRef); !errors.Is(err, app.ErrDenied) {
 		t.Error("old pending review became actionable", err)
 	}
-	h.lab, h.s, h.applicant, h.reviewer = r, s, applicant, reviewer
+	approved.Revision++
+	if _, err := s.ExecuteReview(applicant, approved.ReviewRef); !errors.Is(err, app.ErrDenied) {
+		t.Error("expired approval executable with updated revision", err)
+	}
+	h.applicant, h.reviewer = applicant, reviewer
 	h.effectCount(t, "notes.release", 1)
 	if _, err := s.ExecuteReview(applicant, h.approved(t).ReviewRef); err != nil {
 		t.Fatal("fresh approval", err)

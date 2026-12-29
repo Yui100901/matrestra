@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/Yui100901/matrestra/internal/platform/access"
-	"github.com/Yui100901/matrestra/internal/platform/lifecycle"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
@@ -60,11 +59,7 @@ func TestRecoverySnapshotLicenseRevokedAfterBackup(t *testing.T) {
 			t.Fatal("repeated resume", err)
 		}
 		r.now = time.Now()
-		h.roleLab.lab = r
-		h.s = newAccounts(t, r)
-		if _, err := lifecycle.New(ctx, r.bus, r.bundles, h.s.Authorize); err != nil {
-			t.Fatal(err)
-		}
+		attachRecovered(t, h.roleLab, r)
 		h.attach()
 		h.attachLicense(t)
 		h.seller = mustLogin(t, h.s, "east", "issuer", operatorProof().Password)
@@ -96,8 +91,8 @@ func TestRecoverySnapshotLicenseRevokedAfterBackup(t *testing.T) {
 	if replay, err := h.licensing.Apply(h.seller, renew); err != nil || !replay.Repeated || replay.Revision != result.Revision || len(replay.Keys) != 0 {
 		t.Fatal("renewal receipt", err)
 	}
-	if _, err := h.licensing.Apply(h.seller, pending); err == nil {
-		t.Fatal("old review authorized another renewal")
+	if _, err := h.licensing.Apply(h.seller, pending); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("old renewal revision", err)
 	}
 	if current := h.license(t, active.ID); current.ExpiresAt != paid.ExpiresAt {
 		t.Fatal("duplicate renewal")

@@ -10,6 +10,39 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
+// A trigger slot may have fired since the backup, along with its successors.
+// Keep definitions, but require fresh authorization for each trigger. Stop
+// unfinished runs without evaluating an edge or starting another attempt.
+func BeforeResume(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE engine_rules SET enabled=0,next_at=0,revision=revision+1 WHERE enabled=1`); err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT DISTINCT space_id FROM engine_runs WHERE status='running'
+ UNION SELECT space_id FROM engine_dispatch`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var spaces []string
+	for rows.Next() {
+		var space string
+		if err := rows.Scan(&space); err != nil {
+			return err
+		}
+		spaces = append(spaces, space)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	now := time.Now().UnixMilli()
+	for _, space := range spaces {
+		if err := DrainSpace(ctx, tx, space, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Stop unsent branches immediately. A step that crossed the admission fence
 // remains unresolved until an authentic receipt arrives. Neither cancellation
 // nor settlement here is allowed to activate an edge, retry or upstream rule.
