@@ -91,6 +91,12 @@ $env:MATRESTRA_TEST_AGENT = (Resolve-Path -LiteralPath .\agent\dist\worker.js).P
 go test -count=1 -v -run '^Test(InstalledAdapter|RejectedWorker|AgentIsolationAndExit)$' ./internal/modules/ai/agent
 ```
 
+### Linux 单文件写入限额
+
+在 Linux amd64 上，`tools/check.sh` 会用默认安装包运行这项检查。也可按[宿主构建说明](host.md)编译后，以普通账号单独运行 `python3 -B tools/backup_limits.py ./out/matrestra`。脚本在临时目录生成独立密钥、空业务库和合成受管文件，不需要提供现有数据目录。仅执行备份或恢复的子进程设置 `RLIMIT_FSIZE`，不填满磁盘。
+
+2026-12-29 在 WSL 普通用户下，分别限制单文件为 217088 和 1048576 字节，前者只有数据库超限，后者只有合成文件超限。子进程在限额边界试写得到 `EFBIG`，随后执行原版 CLI。两组的创建和恢复共四次均以状态 1 返回通用错误。目录事件显示暂存目录均已删除，最终目标从未出现。去除限制后原路径重试、快照验证、实例号、冻结状态、完整性和外键检查均通过。已占目标被拒绝，原库、备份及受管文件摘要未变。该实验与 SQLite 页数上限分别验证单文件和数据库写入受限，均未模拟文件系统空间耗尽（`ENOSPC`）。
+
 ## 演练记录
 
 | 字段 | 记录要求 |
