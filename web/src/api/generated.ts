@@ -3811,6 +3811,54 @@ export interface SaveGraph {
   revision: number;
   draft: GraphDraft;
 }
+export interface GraphTemplateOption {
+  value: string;
+  label: string;
+}
+export interface GraphTemplateField {
+  key: string;
+  kind: string;
+  step: number;
+  parent?: string;
+  productKind?: string;
+  count?: number;
+  options?: Array<GraphTemplateOption>;
+}
+export interface GraphTemplateEntry {
+  index: number;
+  steps: Array<string>;
+  fields: Array<GraphTemplateField>;
+  issues: Array<string>;
+}
+export interface GraphTemplatePoint {
+  projectId: string;
+  id: string;
+  revision: number;
+  latest: number;
+}
+export interface GraphTemplateQuery {
+  source: GraphTemplatePoint;
+  target: GraphTemplatePoint;
+}
+export interface GraphTemplatePreview {
+  fragment?: GraphDraft | null;
+  changes: Array<string>;
+  issues: Array<string>;
+  digest: string;
+}
+export interface GraphTemplateBinding {
+  key: string;
+  value: string;
+}
+export interface GraphTemplatePlan {
+  query: GraphTemplateQuery;
+  entry: number;
+  bindings: Array<GraphTemplateBinding>;
+}
+export interface GraphTemplateApply {
+  plan: GraphTemplatePlan;
+  digest: string;
+}
 export interface GraphPlan {
   draft: GraphDraft;
   steps: Array<StepSpec>;
@@ -6349,6 +6397,9 @@ export interface Requests {
   graphList: undefined;
   graphDetail: GraphRef;
   graphSave: SaveGraph;
+  graphTemplateEntries: GraphTemplateQuery;
+  graphTemplatePreview: GraphTemplatePlan;
+  graphTemplateAppend: GraphTemplateApply;
   graphPreview: SaveGraph;
   graphPublish: PublishGraph;
   graphVersion: GraphRef;
@@ -6803,6 +6854,9 @@ export interface Responses {
   graphList: Array<GraphSummary>;
   graphDetail: GraphRecord;
   graphSave: GraphSummary;
+  graphTemplateEntries: Array<GraphTemplateEntry>;
+  graphTemplatePreview: GraphTemplatePreview;
+  graphTemplateAppend: GraphSummary;
   graphPreview: GraphPreview;
   graphPublish: GraphVersion;
   graphVersion: PublishedGraph;
@@ -7257,6 +7311,9 @@ export const endpoints = {
   graphList: { method: "GET", path: "/api/v1/engine" }, // Array<GraphSummary>
   graphDetail: { method: "POST", path: "/api/v1/engine/detail" }, // GraphRecord
   graphSave: { method: "POST", path: "/api/v1/engine/save" }, // GraphSummary
+  graphTemplateEntries: { method: "POST", path: "/api/v1/engine/templates/entries" }, // Array<GraphTemplateEntry>
+  graphTemplatePreview: { method: "POST", path: "/api/v1/engine/templates/preview" }, // GraphTemplatePreview
+  graphTemplateAppend: { method: "POST", path: "/api/v1/engine/templates/append" }, // GraphSummary
   graphPreview: { method: "POST", path: "/api/v1/engine/preview" }, // GraphPreview
   graphPublish: { method: "POST", path: "/api/v1/engine/publish" }, // GraphVersion
   graphVersion: { method: "POST", path: "/api/v1/engine/version" }, // PublishedGraph

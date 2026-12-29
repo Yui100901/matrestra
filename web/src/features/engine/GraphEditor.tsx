@@ -239,6 +239,16 @@ export default function GraphEditor({ context, initialRecord, catalog, create, f
       <section className={c.sidebar} aria-label="步骤与节点属性" ref={sidebar}>
         {canEdit && <PresetSteps draft={draft} selected={n} catalog={catalog} busy={busy} edit={(next, id) => { edit(next, true); choose(id) }} />}
         {canEdit && project && <ProjectTemplates client={client} project={project} name={name} draft={draft} selected={n} catalog={catalog}
+          target={{ projectId: project.id, id: base.id, revision: base.revision, latest: base.latest }}
+          unavailable={dirty || !!conflict || !base.id}
+          appended={(summary, added) => {
+            const updated = { ...base, ...summary, replaced: undefined, draft: {
+              nodes: [...draft.nodes, ...added.nodes], edges: [...draft.edges, ...added.edges],
+            } }
+            saved(updated); set(initial(updated)); report([]); clear()
+            choose(added.nodes[0]!.id); frame(v => v + 1); project.refreshGraphs()
+            announce('已保存草稿修订 ' + summary.revision + '。新增入口已暂停，请核对后设置手动来源并发布。')
+          }}
           busy={busy} create={create} saved={announce} edit={(next, id) => { edit(next, true); choose(id) }} />}
         {canEdit && <div className={c.add}>
           <Select aria-label="步骤目录" showSearch={{ optionFilterProp: 'label' }} value={step} onChange={select}
