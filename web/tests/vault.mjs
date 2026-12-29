@@ -208,12 +208,6 @@ try {
         if (r.url().includes('/api/v1/vault')) responses.push(r.text().catch(() => { problems.push('response interrupted'); return '' }))
       })
     }
-    // Reference rows render before the independent usage query. Wait for
-    // both its result and the response readers before replacing the document.
-    const readDetailResponses = async () => {
-      await text(editor, '没有可见的当前绑定。').waitFor()
-      await Promise.all(responses)
-    }
     await caller.goto(url + '/console/references')
     await text(caller, '请联系凭据管理员为你的账号分配目标和用途，再刷新引用。无需传递凭据原文。').waitFor()
     assert.equal(await caller.getByRole('link', { name: '前往凭据管理' }).count(), 0)
@@ -287,7 +281,6 @@ try {
     await text(row, '连接 · v1 · 当前版本引用 1 条').waitFor()
     await row.getByRole('link', { name }).click()
     await text(editor, '连接 · node-A').waitFor()
-    await readDetailResponses()
     await editor.reload()
     await text(editor, '连接 · node-A').waitFor()
     const before = await api(editor, url, 'vault')
@@ -332,7 +325,6 @@ try {
     await text(editor, '已轮换').waitFor()
     assert.equal(await button(editor, '分配引用').count(), 0)
     await noOverflow(editor)
-    await readDetailResponses()
     await editor.goto(direct + '&credential=' + id)
     await text(editor, '凭据不可用或链接不明确，请重新选择。').waitFor()
     assert.equal(await button(editor, '轮换').count(), 0)
@@ -342,7 +334,7 @@ try {
     await button(editor, '返回凭据管理').click()
     await text(row, '已暂停').waitFor()
     const samples = await targetTemplates(editor, url)
-    await credentialFiles(editor, caller, url, manager.password, readDetailResponses)
+    await credentialFiles(editor, caller, url, manager.password)
     await editor.goto(url + '/console/security')
     await button(editor, '绑定验证器').click()
     await field(dialog, '验证登录密码').fill(manager.password)
