@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { assign, button, field, member, noOverflow, text } from './live.mjs'
-import { sizes } from './scene-replay.mjs'
+import { layouts } from './scene-replay.mjs'
 import { requireSelection } from './scene-preview.mjs'
 
 export async function setupFlowReaders(browser, admin, url) {
   const readers = []
   for (const read of [false, true]) {
-    const page = await browser.newPage({ viewport: sizes[0] })
+    const page = await browser.newPage({ viewport: layouts[0] })
     page.setDefaultTimeout(12000)
     const handle = read ? 'graphreader' : 'graphexcluded'
     const user = await member(admin, page, url, handle, handle)
@@ -72,7 +72,7 @@ export async function checkFlowDraft(page, request, select, publishGraphs) {
     await field(page, '操作标识').fill('meeting')
     await field(page, '操作名称').fill('会议模式')
     await select('调用来源', '控制端应用')
-    for (const size of [...sizes].reverse()) {
+    for (const size of [...layouts].reverse()) {
       await page.setViewportSize(size)
       await prepare()
       await resume()

@@ -10,7 +10,7 @@ import { sizes } from './scene-replay.mjs'
 const checker = fileURLToPath(new URL('./scene-replay-check.mjs', import.meta.url))
 const secret = 'never-print-this'
 const banners = [
-  'iot scene editor, TLS command, reported confirmation, replacement, scoped history and narrow layout passed',
+  'iot scene editor, TLS command, reported confirmation, replacement, scoped history and editor layout passed',
   'flows scene editor, pinned entry, graph result, disabled history and no device requests passed',
 ]
 
@@ -81,7 +81,7 @@ function replay(tag, viewport, round, mode) {
   return { tag, viewport, round, events, controls }
 }
 
-function run(t, mode, mutate = () => {}, rewrite = text => text) {
+function run(t, mode, mutate = () => {}, rewrite = text => text, options = []) {
   const dir = mkdtempSync(join(tmpdir(), 'matrestra-replay-check-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const study = mode === 'study', rounds = study ? 1 : 20
@@ -92,11 +92,12 @@ function run(t, mode, mutate = () => {}, rewrite = text => text) {
   mutate(iot[0], flows[0], iot)
   const files = [iot, flows].map((records, i) => {
     const file = join(dir, i + '.jsonl')
-    const lines = records.flatMap(r => [banners[i], JSON.stringify(r)])
+    const banner = mode === 'legacy' ? banners[i].replace('editor layout', 'narrow layout') : banners[i]
+    const lines = records.flatMap(r => [banner, JSON.stringify(r)])
     writeFileSync(file, '\uFEFF' + rewrite(lines.join('\r\n') + '\r\n', i))
     return file
   })
-  const result = spawnSync(process.execPath, [checker, ...(study ? ['--controls=1'] : []), ...files], { encoding: 'utf8' })
+  const result = spawnSync(process.execPath, [checker, ...options, ...(study ? ['--controls=1'] : []), ...files], { encoding: 'utf8' })
   assert.ok(!result.error)
   assert.ok(![result.stdout, result.stderr].some(s => s.includes(secret) || s.includes('node:')), 'unsafe diagnostic')
   return result
@@ -180,6 +181,14 @@ test('marks incomplete groups even when all supplied records passed', t => {
   const result = run(t, 'normal', (_, __, rows) => rows.pop())
   assert.equal(result.status, 1)
   assert.match(result.stderr, /iot 1440x900 expected 20 rounds/)
+})
+
+test('desktop-only evidence requires both paths and cannot stand in for the six-group study', t => {
+  const onlyDesktop = text => text.split('\r\n').filter(line => !line.startsWith('{') || line.includes('"width":1440')).join('\r\n')
+  assert.equal(run(t, 'normal', undefined, onlyDesktop, ['--desktop']).status, 0)
+  assert.equal(run(t, 'normal', undefined, onlyDesktop).status, 1)
+  assert.equal(run(t, 'normal', undefined, undefined, ['--desktop']).status, 1)
+  assert.equal(run(t, 'normal', (_, __, rows) => rows.pop(), onlyDesktop, ['--desktop']).status, 1)
 })
 
 test('checks the response sequence even without historical clocks', t => {

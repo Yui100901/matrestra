@@ -3,7 +3,7 @@ import { launch, withHost } from './runtime.mjs'
 import { acknowledge, api, assign, bootstrap, box, button, enable, field, member, newProjectFrom, noOverflow, saveProject, settledDialog, text } from './live.mjs'
 import { delayedPreview, pinnedEntry, requireSelection, selectSceneOption } from './scene-preview.mjs'
 import { cancelBinding, sceneDirectory } from './scene-directory.mjs'
-import { exercise, sizes } from './scene-replay.mjs'
+import { exercise, layouts } from './scene-replay.mjs'
 import { checkFlowDraft, setupFlowReaders } from './scene-flow-draft.mjs'
 import './scene-trace.mjs'
 import { definitionSaves } from './definition-saves.mjs'
@@ -215,14 +215,15 @@ async function iot(viewport, watch) {
       await click('添加输出字段')
     }
     const form = page.getByRole('region', { name: '场景配置' })
-    for (const viewport of [...sizes].reverse()) {
-      await page.setViewportSize(viewport)
+    const formSizes = Number(process.env.MATRESTRA_SCENE_REPLAY) ? [viewport] : [...layouts].reverse()
+    for (const size of formSizes) {
+      await page.setViewportSize(size)
       assert.ok(await page.evaluate(() => document.documentElement.scrollHeight > innerHeight))
       for (const end of [false, true]) {
         await page.evaluate(end => window.scrollTo(0, end ? document.documentElement.scrollHeight : 0), end)
         for (const el of [text(form, '保存场景模板'), button(form, '保存'), button(form, '取消')]) {
           const rect = await el.boundingBox()
-          assert.ok(rect.y >= 0 && rect.y + rect.height <= viewport.height)
+          assert.ok(rect.y >= 0 && rect.y + rect.height <= size.height)
         }
         assert.equal(await page.evaluate(() => scrollY > 0), end)
         await noOverflow(page)
@@ -274,7 +275,7 @@ async function iot(viewport, watch) {
     await text(page,'绑定已变化').waitFor()
     assert.equal(await button(page,'调用操作').count(),0)
     await finish()
-    console.log('iot scene editor, TLS command, reported confirmation, replacement, scoped history and narrow layout passed')
+    console.log('iot scene editor, TLS command, reported confirmation, replacement, scoped history and editor layout passed')
   },run => run('setup-code'),'iot',{devices:true})
 }
 

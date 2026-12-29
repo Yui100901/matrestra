@@ -2,12 +2,14 @@ import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
 import { acknowledge, api, assign, bootstrap, box, button, enable, field, member, settledDialog, settledMenu, text } from './live.mjs'
 import { requireSelection, selectSceneOption } from './scene-preview.mjs'
+import { previewFailures } from './scene-failure.mjs'
+import { layouts } from './scene-replay.mjs'
 import { commands } from './commerce.mjs'
 import { sensorSchema } from './sensor-fixture.mjs'
 
 async function scene(browser, url, code, devices) {
   const admin = await browser.newPage()
-  const page = await browser.newPage({ viewport: { width: 320, height: 840 } })
+  const page = await browser.newPage({ viewport: layouts[0] })
   page.setDefaultTimeout(12000)
   await bootstrap(admin, url, code)
   await enable(admin, url, 'catalog', devices ? 'nodes' : 'engine', 'projects', 'scenes')
@@ -41,6 +43,13 @@ async function scene(browser, url, code, devices) {
   })
   async function confirm() {
     assert.equal(steps.length, 0)
+    await previewFailures(page)
+    assert.deepEqual(steps.map(r => new URL(r.url()).pathname.split('/').at(-1)), ['preview','preview','review','preview'])
+    assert.deepEqual(await Promise.all(steps.map(async req => (await req.response())?.status())), [400, 200, 200, 409])
+    const draft = steps[1].postData()
+    assert.ok(draft && JSON.stringify(steps[2].postDataJSON().change) === draft && steps[3].postData() === draft,
+      'preview, review and failed recheck must all describe the same change')
+    steps.length = 0
     await button(page, '预览变更').click()
     await settledDialog(page)
     await acknowledge(page, '/scenes/review')
@@ -188,10 +197,11 @@ async function pin(browser, url, code) {
 const browser = await launch()
 try {
   const paths = { iot: rebind, flows: pin }
-  const tag = process.argv[2]
+  const tag = process.argv[2] || process.env.MATRESTRA_SCENE_PATH
+  if (process.env.MATRESTRA_BIN) assert.ok(tag, 'Select the matching MATRESTRA_SCENE_PATH')
   for (const key of tag ? [tag] : Object.keys(paths)) {
     assert.ok(Object.hasOwn(paths, key))
     await withHost('dist-' + key, (url, code) => paths[key](browser, url, code), run => run('setup-code'), key)
-    console.log('Scene selection and delayed reads passed for', key)
+    console.log('Scene selection, delayed reads and failed reviews passed for', key, 'at', layouts[0].width)
   }
 } finally { await browser.close() }

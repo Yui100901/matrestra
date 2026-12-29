@@ -43,7 +43,17 @@
 
 ## 怎样复跑
 
-先按[场景本地验证](scenes.md#本地验证)准备依赖、编译 `dist-iot` 与 `dist-flows`。日常 `npm run test:scenes` 各跑一次，包含慢响应、先选的图后返回、清空角色与入口的检查。运行下列命令时从仓库根目录开始。完整复跑为 2 条路径 × 3 个视口 × 20 轮。
+先按[场景本地验证](scenes.md#本地验证)准备依赖、编译 `dist-iot` 与 `dist-flows`。日常 `npm run test:scenes` 使用 1440 × 900 桌面，检查设备选择、异步读取、确认撤销、权限、冲突和写入结果。需要复查窄屏表单、目录和暂存时，单独设置 `MATRESTRA_SCENE_LAYOUTS=1`。以下连续回放从仓库根目录开始，直接运行 `node` 脚本以便完整保留原始日志。
+
+仅核对桌面连续运行时，两条路径各 20 轮。离线核验须明确指定 `--desktop`。默认核验仍要求全部六组，桌面结果不能代替完整专项。
+
+```sh
+cd web
+MATRESTRA_SCENE_WIDTH=1440 MATRESTRA_SCENE_REPLAY=20 node tests/scenes.mjs > desktop.jsonl
+node tests/scene-replay-check.mjs --desktop desktop.jsonl
+```
+
+完整专项为 2 条路径 × 3 个视口 × 20 轮。
 
 ```sh
 cd web
@@ -111,3 +121,18 @@ node tests/scene-trace.mjs
 MATRESTRA_SCENE_REPLAY=1 MATRESTRA_SCENE_CONTROLS=1 node tests/scenes.mjs > controls.jsonl
 node tests/scene-replay-check.mjs --controls=1 controls.jsonl
 ```
+
+## 2026-12-29 · 桌面排查与多设备回归
+
+在 `c98ae99b` 的隔离环境中，给甲灯配置两个项目入口，乙灯配置一个入口，角色要求两台设备。移除乙灯后再选甲灯的另一入口，原界面显示已选 2/2，实际请求只有一个不同的目标。真实预览返回 400 `invalid_input`，请求号 `EVG35G2QKPLKYZDD55ULH4XNQ2`。原工单的单灯路径仍缺同源样本。
+
+- 现在按目标设备去重。延后设备列表返回，按一次退格只移除一项。更换甲灯入口要保留乙灯。服务端测试 `TestSceneRebindDistinctDevicesAcrossProjectEntries` 分别检查预览、复核、应用、修订及项目引用索引，确认重复目标与旧草稿均未写入。
+- 在 v2 → v1 → v2 的两次读取都未返回时，原界面能沿用第一次 v2 的入口发起预览，返回 200。现在等最新 v2 响应后才允许选入口，较晚返回的 v1 不得覆盖选择。
+- `tests/scene-selection.mjs` 在临时主机验证以上路径。`tests/scene-failure.mjs` 另在传输途中制造缺项与旧修订，核对 400、409、复核票据撤销与零写入。随后重新预览，核对预览、复核、再预览和应用使用相同草稿。受控失败不计入正常回放。
+- 复核弹窗曾被长请求编号撑宽。宽字符压力样例的内容宽度为 402 像素，修正网格后符合 256 像素的可用宽度。测试同时检查展开排查信息和加大编号字距时的布局。
+
+### 正常使用中遇到失败时
+
+只有已有实例改绑、固定流程发布的预览 HTTP 错误会提供可复制摘要。摘要按发出时的页面草稿生成，`sequence` 是本次编辑内的预览请求序号，`initial` 表示初次检查，`recheck` 表示复核期间的再次检查。发出时间为 UTC。服务端在错误正文中返回与 `X-Request-ID` 一致的请求号，缺失或格式不符时记为 `null`。图和入口只记录是否已选，绑定只保留数量、去重后的目标数及修订。控制台不会自动复制、上传或持久化摘要。请勿附上整份请求、响应、浏览器存储或登录信息。
+
+离线检查分别支持历史回放、带时间与环境代号的新版回放和独立对照。保留采集器原生 JSON 与进度行，勿改写或合并重试结果。重复字段、夹带自由文本、传输错误、请求时间倒序或未等预览返回就复核均会失败。解析错误只输出行号或组别等受控信息。首个场景请求之前发生的中断也会保留测试脚本位置与可识别的主机启动阶段。

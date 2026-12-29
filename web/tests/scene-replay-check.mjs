@@ -3,11 +3,13 @@
 import { isDeepStrictEqual } from 'node:util'
 import { createReadStream } from 'node:fs'
 import { createInterface } from 'node:readline'
-import { sizes } from './scene-replay.mjs'
+import { desktop, sizes } from './scene-replay.mjs'
 
 // Keep the normal 20-round release check separate from shorter negative
 // control studies. Mixing evidence would make the 400/409 counts misleading.
 const files = process.argv.slice(2)
+const desktopOnly = files[0] === '--desktop'
+if (desktopOnly) files.shift()
 const study = files[0]?.startsWith('--controls=')
 const count = study ? files.shift().slice('--controls='.length) : '20'
 const expected = Number(count)
@@ -18,7 +20,7 @@ if (!/^[1-9]\d*$/.test(count) || !Number.isSafeInteger(expected) || !files.lengt
 const groups = new Map()
 const ids = new Set()
 let timedRun
-for (const tag of ['iot', 'flows']) for (const { width, height } of sizes) {
+for (const tag of ['iot', 'flows']) for (const { width, height } of desktopOnly ? [desktop] : sizes) {
   groups.set(tag + ' ' + width + 'x' + height, { rounds: 0, previews: 0, failures: 0 })
 }
 
@@ -171,6 +173,7 @@ function check(record) {
 // scenes.mjs prints a fixed progress line before each successful JSON record.
 // Do not silently discard damaged records, arrays or arbitrary console output.
 const banners = new Set([
+  'iot scene editor, TLS command, reported confirmation, replacement, scoped history and editor layout passed',
   'iot scene editor, TLS command, reported confirmation, replacement, scoped history and narrow layout passed',
   'flows scene editor, pinned entry, graph result, disabled history and no device requests passed',
 ])
