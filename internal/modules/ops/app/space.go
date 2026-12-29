@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"time"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/ops/domain"
@@ -42,10 +43,48 @@ func (s *Service) stoppedResult(ctx context.Context, tx *sql.Tx, j work.Job, ind
 // Freeze the original target list. An already-dispatched command keeps its
 // attempt number and evidence. A fresh run is required for unsent targets.
 func DrainSpace(ctx context.Context, tx *sql.Tx, space string, now int64) error {
+	return stopBatches(ctx, tx, space, now, false)
+}
+
+// A snapshot can predate the actual dispatch. Keep the definition and its
+// version history, but never catch up a missed operation after a restore.
+// Only a newly reviewed save may compute a new deadline for an old plan.
+func BeforeResume(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, "UPDATE ops_plans SET next_at=0 WHERE next_at>0"); err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT space_id FROM ops_previews
+ UNION SELECT space_id FROM ops_runs WHERE status IN ('running','paused','review')`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var spaces []string
+	for rows.Next() {
+		var space string
+		if err := rows.Scan(&space); err != nil {
+			return err
+		}
+		spaces = append(spaces, space)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	now := time.Now().UnixMilli()
+	for _, space := range spaces {
+		if err := stopBatches(ctx, tx, space, now, true); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func stopBatches(ctx context.Context, tx *sql.Tx, space string, now int64, restored bool) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM ops_previews WHERE space_id=?", space); err != nil {
 		return err
 	}
-	rows, err := tx.QueryContext(ctx, "SELECT snapshot FROM ops_runs WHERE space_id=? AND status IN ('running','paused')", space)
+	rows, err := tx.QueryContext(ctx, `SELECT snapshot FROM ops_runs WHERE space_id=?
+ AND (status IN ('running','paused') OR (? AND status='review'))`, space, restored)
 	if err != nil {
 		return err
 	}
@@ -67,6 +106,17 @@ func DrainSpace(ctx context.Context, tx *sql.Tx, space string, now int64) error 
 	for _, r := range runs {
 		for i := range r.Results {
 			result := &r.Results[i]
+			if restored {
+				// An accepted retry may still have the preceding failed receipt in
+				// the snapshot. Neither a pending dispatch nor that retry is safe to
+				// repeat. Explicit reconciliation records evidence without sending.
+				if result.Status == "inflight" || result.Status == "pending" ||
+					r.Summary.Status == "running" && r.Retry && domain.Eligible(*result, true) {
+					result.Status = "unknown"
+				}
+				result.Retryable = false
+				continue
+			}
 			switch result.Status {
 			case "inflight":
 				result.Status = "unknown"
@@ -76,6 +126,9 @@ func DrainSpace(ctx context.Context, tx *sql.Tx, space string, now int64) error 
 				continue
 			}
 			result.Retryable = false
+		}
+		if restored {
+			r.Active, r.Retry, r.Prepared = nil, false, false
 		}
 		domain.Count(&r.Summary, r.Results)
 		r.Summary.Status = "blocked"
