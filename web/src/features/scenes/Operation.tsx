@@ -5,7 +5,7 @@ import type { FieldSpec, GraphNode, SceneChild, SceneEffect, SceneInstance, Scen
 import { useQuery } from '../../patterns/useQuery'
 import { actionOutputIssue, defaultArguments, endFields } from './arguments'
 import type { useFlow } from './useFlow'
-import { Arguments, Projection } from './Parameters'
+import { Arguments, Projection, useArgumentIssue } from './Parameters'
 import { actionRoles } from './projection'
 import { current, keyOf, option, ProjectChoice, replaceAt, sources, templateFor, version, type Edit } from './common'
 import s from '../../patterns/Fields.module.css'
@@ -55,14 +55,20 @@ function Effect({ client, instance, roles, used, item, flow, fields, output, cha
   </div>
 }
 
-function Child({ client, project, output, item, change }: {
-  client: Client; project: string; output: Ends; item: SceneChild; change: (next: SceneChild) => void
+function Child({ client, project, output, item, timeout, change }: {
+  client: Client; project: string; output: Ends; item: SceneChild; timeout: number; change: (next: SceneChild) => void
 }) {
   const [id, choose] = useState(project)
   const list = useQuery(client,'sceneCatalog',{ id },!!id)
   const items = list.data?.operations.filter(o => o.source === 'FLOW_CALL' && o.callerProject === project &&
     list.data?.instances.some(v => v.id === o.ref.instanceId && current(v,o))) ?? []
   const op = items.find(v => keyOf(v.ref) === keyOf(item.operation))
+  // A retained pin can belong to a different project. Only infer a stale
+  // version when the target instance is actually visible in this catalog.
+  const known = list.data?.instances.some(v => v.id === item.operation.instanceId)
+  const issue = op && op.timeoutSeconds > timeout ? '子操作时限为 ' + op.timeoutSeconds + ' 秒，超过总时限，请调整总时限或改选子操作。' :
+    !op && known ? '所选子操作已停用、绑定已变化或不再允许当前项目调用，请重新选择或移除。' : ''
+  useArgumentIssue(!!issue)
   return <div className={s.stack}>
     <div className={s.fields}>
       <End ends={output.ends} value={item.end} change={end => change({ ...item,end,inputs: [] })} />
@@ -79,7 +85,8 @@ function Child({ client, project, output, item, change }: {
       </label>
     </div>
     {list.error && <Alert type="error" title={list.error} action={<Button onClick={list.reload}>重新读取子操作</Button>} />}
-    {!op && item.operation.key && <div className={s.muted}>已固定 {version(item.operation)}。跨项目调整时，请重新选择被调用项目。</div>}
+    {issue && <Alert type="warning" title={issue} />}
+    {!op && !issue && item.operation.key && <div className={s.muted}>已固定 {version(item.operation)}。跨项目调整时，请重新选择被调用项目。</div>}
     {(op || item.operation.key && !list.data && !list.error) &&
       <Arguments from={available(output,item.end)} to={op && (op.inputs ?? [])} values={item.inputs ?? []} change={inputs => change({ ...item,inputs })} />}
   </div>
@@ -119,6 +126,9 @@ export default function Operation({ client, catalog, draft, update, detail, avai
   prepare?: () => void
 }) {
   const o = draft.operation!
+  // Child owns the selected project and its catalog query. An array index
+  // would move that state to the next operation after a preceding removal.
+  const [childKeys, setChildKeys] = useState(() => (o.children ?? []).map((_, i) => i))
   const instance = catalog.instances.find(i => i.id === o.ref.instanceId)
   const t = instance && templateFor(catalog.templates, instance)
   if (!instance || !t) return null
@@ -130,7 +140,18 @@ export default function Operation({ client, catalog, draft, update, detail, avai
   const children = o.children ?? []
   const roles = t.roles ?? []
   const kinds = [catalog.devices && option('action','单台动作'),catalog.flows && option('flow','固定流程')].filter(v => !!v)
-  const set = (patch: Partial<SceneOperation>) => update({ ...draft, operation: { ...o, ...patch } })
+  const set = (patch: Partial<SceneOperation>) => {
+    if (patch.children?.length === 0) setChildKeys([])
+    update({ ...draft, operation: { ...o, ...patch } })
+  }
+  function addChild() {
+    setChildKeys([...childKeys, (childKeys.at(-1) ?? -1) + 1])
+    set({ children: [...children, { end: ends[0]?.id ?? '', operation: { instanceId: '', key: '', version: 0 }, inputs: [] }] })
+  }
+  function removeChild(index: number) {
+    setChildKeys(childKeys.filter((_, i) => i !== index))
+    set({ children: children.filter((_, i) => i !== index) })
+  }
   function pin(graphId: string, graphVersion: number) {
     // Returning to a previous version while another read is pending must await a fresh result.
     availability.reloadVersion()
@@ -180,14 +201,15 @@ export default function Operation({ client, catalog, draft, update, detail, avai
         change={value => set({ effects: replaceAt(effects,i,value), entry: flow ? o.entry : value.action })} />
       {flow && <Button size="small" danger onClick={() => set({ effects: effects.filter((_,j) => i !== j) })}>移除动作</Button>}
     </div>)}
-    {children.map((item,i) => <div className={s.note} key={i}>
-      <Child client={client} project={detail.project.id} output={output} item={item} change={value => set({ children: replaceAt(children,i,value) })} />
-      <Button size="small" danger onClick={() => set({ children: children.filter((_,j) => i !== j) })}>移除子操作</Button>
+    {children.map((item,i) => <div className={s.note} key={childKeys[i]}>
+      <Child client={client} project={detail.project.id} output={output} item={item} timeout={o.timeoutSeconds}
+        change={value => set({ children: replaceAt(children,i,value) })} />
+      <Button size="small" danger onClick={() => removeChild(i)}>移除子操作</Button>
     </div>)}
     {flow && <div className={s.actions}>
       {roles.length > 0 && <Button disabled={!ends.length || effects.length >= actionRoles(roles, true).length}
         onClick={() => set({ effects: [...effects,blankEffect(ends[0]?.id)] })}>添加角色动作</Button>}
-      <Button disabled={!ends.length} onClick={() => set({ children: [...children,{ end: ends[0]?.id ?? '', operation: { instanceId: '', key: '', version: 0 }, inputs: [] }] })}>添加子操作</Button>
+      <Button disabled={!ends.length || children.length >= 16} onClick={addChild}>添加子操作</Button>
     </div>}
     <div className={s.fields}>
       <label className={s.field}>总时限（秒）<InputNumber min={1} max={3600} precision={0} aria-label="总时限" value={o.timeoutSeconds} onChange={v => set({ timeoutSeconds: v ?? 1 })} /></label>

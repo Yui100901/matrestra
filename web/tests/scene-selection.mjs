@@ -4,6 +4,7 @@ import { acknowledge, api, assign, bootstrap, box, button, enable, field, member
 import { requireSelection, selectSceneOption } from './scene-preview.mjs'
 import { previewFailures, proxyFailures } from './scene-failure.mjs'
 import { checkProjection } from './scene-projection.mjs'
+import { checkChildren } from './scene-children.mjs'
 import { layouts } from './scene-replay.mjs'
 import { commands } from './commerce.mjs'
 import { sensorSchema } from './sensor-fixture.mjs'
@@ -17,7 +18,7 @@ async function scene(browser, url, code, devices) {
   const owner = await member(admin, page, url, 'designer', '设计员')
   const extra = devices
     ? ['nodes.types','nodes.define','nodes.create','nodes.read','projects.inspect','projects.link','catalog.read']
-    : ['engine.create','engine.read','engine.edit','engine.run','engine.rules','engine.publish']
+    : ['engine.create','engine.read','engine.edit','engine.run','engine.rules','engine.publish','scenes.run']
   await assign(admin, url, owner.id, '场景设计', ['projects.read','projects.manage','projects.create','scenes.read',
     'scenes.define','scenes.bind','scenes.publish','scenes.automate',...extra])
   const post = (path, data) => api(page, url, path, data)
@@ -159,6 +160,9 @@ async function rebind(browser, url, code) {
   await requireSelection(page, '请为角色 lamp 绑定 2 台设备，当前已选 1 台。')
   await selectSceneOption(page, '绑定 lamp', '二号灯 · panel')
   await text(page, 'lamp · v1 · 已绑定 2 / 2 台').waitFor()
+  await field(page, '实例名称').fill('甲室 ')
+  await requireSelection(page, '实例名称首尾不能有空白字符。')
+  await field(page, '实例名称').fill('甲室')
   const { instance: result } = await confirm()
   assert.equal(result.bindings.length, 2)
   assert.ok(result.bindings.some(v => v.target === a.id && v.entry === 'other'))
@@ -208,6 +212,7 @@ async function pin(browser, url, code) {
   assert.equal(operation.graphVersion, 2)
   assert.equal(operation.entry, 'start')
   await checkProjection(fixture, url)
+  await checkChildren(fixture, url, operation.ref.instanceId, hold)
   await page.close()
 }
 

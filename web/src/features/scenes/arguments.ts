@@ -4,8 +4,17 @@ import { fitsArgument, matchesPort } from './projection.ts'
 // Device payloads permit up to 100 keys. Scene schemas and mappings have
 // their own limit and must use public keys (scenes/domain/schema.go).
 export const parameterLimit = 32
-const publicKey = (key: string) => /^[a-z][a-z0-9_]{0,47}$/.test(key) &&
+export const publicKey = (key: string) => /^[a-z][a-z0-9_]{0,47}$/.test(key) &&
   !/(password|passwd|token|secret|authorization|api_?key|credential|private_?key)$/.test(key)
+
+// Match fields.Name. Do not trim a draft behind the user's back between
+// its preview, review and application.
+export function nameIssue(name: string, label: string) {
+  if (!name.trim()) return '请填写' + label + '。'
+  if (/^\p{White_Space}|\p{White_Space}$/u.test(name)) return label + '首尾不能有空白字符。'
+  if (/\p{Cc}/u.test(name)) return label + '不能包含控制字符。'
+  if ([...name].length > 80) return label + '不能超过 80 个字符。'
+}
 
 export function templateFieldIssue(fields: FieldSpec[], label: string) {
   if (fields.length > parameterLimit) return label + '最多允许 ' + parameterLimit + ' 项，请移除多余字段。'

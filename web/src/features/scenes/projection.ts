@@ -77,6 +77,9 @@ export function graphProjectionIssue(o: SceneOperation, entry: GraphNode, ends: 
   if (o.children?.some(c => !c.operation.instanceId || !c.operation.key || !(c.operation.version > 0))) {
     return '请选择已授权的子操作版本，或移除未配置的子操作。'
   }
+  if (o.children?.some(c => c.operation.instanceId === o.ref.instanceId && c.operation.key === o.ref.key)) {
+    return '子操作不能引用同一实例下当前操作的任何版本，请重新选择或移除。'
+  }
   if ([...o.effects ?? [], ...o.children ?? []].some(v => !v.end || !ends.some(n => n.id === v.end))) {
     return '动作或子操作的成功出口已不可用，请重新选择。'
   }
