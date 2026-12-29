@@ -1,10 +1,13 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Button, Tag } from 'antd'
 import type { Client } from '../../api/client'
-import type { DeliveryActivity, ServiceRelease } from '../../api/generated'
+import type { DeliveryActivity, DeployTarget, ServiceRelease } from '../../api/generated'
+import { LoadState } from '../../ui'
 import { ProjectLink } from './ProjectLink'
 import DeploymentDetail from './DeploymentDetail'
 import s from '../../patterns/Fields.module.css'
+
+const DeploymentHistory = lazy(() => import('./DeploymentHistory'))
 
 const states: Record<string, string> = {
   success: '成功', failed: '失败', review: '待核对', running: '执行中', pending: '等待执行',
@@ -26,9 +29,11 @@ export function AttemptLink({ project, item, build, service }: { project: string
     extra={{ chain: item.run.graphId, version: String(item.run.version), run: item.run.runId, attempt: item.id }} />
 }
 
-export default function ReleaseStatus({ client, project, release, service }: {
-  client: Client; project: string; release: ServiceRelease; service: string
+export default function ReleaseStatus({ client, target, release }: {
+  client: Client; target: DeployTarget; release: ServiceRelease
 }) {
+  const { projectId: project, service } = target
+  const [history, show] = useState(false)
   const [record, inspect] = useState('')
   const { active, latest } = release
   const same = latest && active?.id === latest.id
@@ -42,7 +47,11 @@ export default function ReleaseStatus({ client, project, release, service }: {
         {same && latest.run ? <AttemptLink project={project} service={service} item={latest} build={false} /> :
           <Button type="link" size="small" title={'产物 ' + active.artifactId} onClick={() => inspect(active.id)}>查看部署</Button>}
       </> : <span className={s.muted}>暂无可见的激活记录</span>}
+      <Button type="link" size="small" onClick={() => show(true)}>部署历史</Button>
     </div>
+    {history && <Suspense fallback={<LoadState state="loading" />}>
+      <DeploymentHistory client={client} target={target} close={() => show(false)} />
+    </Suspense>}
     {latest && !same && <div className={s.actions}>
       <span>最近部署尝试</span><AttemptStatus value={latest.status} />
       <time dateTime={new Date(latest.at).toISOString()}>{new Date(latest.at).toLocaleString()}</time>

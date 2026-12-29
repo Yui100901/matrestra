@@ -83,6 +83,25 @@ func serviceReleaseConsole(t *testing.T, tag string) {
 	}
 	g.Register(h.worker)
 	h.worker.OnError = func(err error) { t.Error(err) }
+	// Keep all four receipts: A, unhealthy B, restore the original A, then
+	// a graph attempt that fails before switching. The overview only shows three.
+	original := h.file
+	first := h.enqueue(t)
+	h.worker.Cycle(ctx)
+	h.now = h.now.Add(time.Second)
+	h.file = h.seedArtifactData(t, h.space, 0, []byte("incompatible release"))
+	h.svc.Transfer = func(session sshexec.Session, r relay.Transfer) (relay.Receipt, error) {
+		reply, err := h.remote(session, r)
+		if r.Action == "activate" {
+			reply.State = "unhealthy"
+		}
+		return reply, err
+	}
+	unhealthy := h.enqueue(t)
+	h.worker.Cycle(ctx)
+	h.now = h.now.Add(time.Second)
+	h.svc.Transfer = h.remote
+	h.file = original
 	active := h.enqueue(t)
 	h.worker.Cycle(ctx)
 	h.now = h.now.Add(time.Second)
@@ -131,7 +150,7 @@ func serviceReleaseConsole(t *testing.T, tag string) {
 		t.Fatal("project service", err)
 	}
 	page, err := h.svc.Overview(h.actor, api.DeliveryOverviewQuery{ProjectID: project, Environment: env})
-	if err != nil || len(page.Builds) != 1 || page.Builds[0].Run == nil || len(page.Deployments) != 2 || page.Deployments[0].Run == nil {
+	if err != nil || len(page.Builds) != 1 || page.Builds[0].Run == nil || len(page.Deployments) != 3 || page.Deployments[0].Run == nil {
 		t.Fatal("handoff", page, err)
 	}
 	r := router(func() bool { return true })
@@ -150,11 +169,13 @@ func serviceReleaseConsole(t *testing.T, tag string) {
 	defer srv.Close()
 	cmd := exec.CommandContext(ctx, "node", "tests/service-release.mjs")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "TEST_RELEASE_URL="+srv.URL, "TEST_RELEASE_LOGIN="+operatorProof().Password, "TEST_RELEASE_PROJECT="+project, "TEST_RELEASE_ENV="+env, "TEST_RELEASE_ACTIVE="+active.ID, "TEST_RELEASE_BUILD="+page.Builds[0].ID, "TEST_RELEASE_DEPLOY="+page.Deployments[0].ID)
+	cmd.Env = append(os.Environ(), "TEST_RELEASE_URL="+srv.URL, "TEST_RELEASE_LOGIN="+operatorProof().Password, "TEST_RELEASE_PROJECT="+project, "TEST_RELEASE_ENV="+env,
+		"TEST_RELEASE_TARGET="+h.target.ID, "TEST_RELEASE_FIRST="+first.ID, "TEST_RELEASE_BAD="+unhealthy.ID, "TEST_RELEASE_ARTIFACT="+original.ID,
+		"TEST_RELEASE_ACTIVE="+active.ID, "TEST_RELEASE_BUILD="+page.Builds[0].ID, "TEST_RELEASE_DEPLOY="+page.Deployments[0].ID)
 	if data, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("service release %s: %v\n%s", tag, err, data)
 	}
-	if h.sends != 2 || h.switches != 1 {
+	if h.sends != 4 || h.switches != 3 {
 		t.Fatal("release view executed a deployment", h.sends, h.switches)
 	}
 }

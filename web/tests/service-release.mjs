@@ -4,8 +4,9 @@ import { launch } from './runtime.mjs'
 import { api, button, choose, noOverflow, verifyCopy } from './live.mjs'
 
 const { TEST_RELEASE_URL: url, TEST_RELEASE_LOGIN: password, TEST_RELEASE_PROJECT: project,
+  TEST_RELEASE_TARGET: targetId, TEST_RELEASE_FIRST: first, TEST_RELEASE_BAD: bad, TEST_RELEASE_ARTIFACT: artifact,
   TEST_RELEASE_ENV: env, TEST_RELEASE_ACTIVE: active, TEST_RELEASE_BUILD: build, TEST_RELEASE_DEPLOY: deploy } = process.env
-assert.ok(url && new URL(url).hostname === '127.0.0.1' && password && project && env && active && build && deploy)
+assert.ok(url && new URL(url).hostname === '127.0.0.1' && password && project && env && active && build && deploy && targetId && first && bad && artifact)
 const browser = await launch()
 const page = await browser.newPage({ viewport: { width: 1366, height: 900 } })
 const errors = []
@@ -52,6 +53,37 @@ try {
   await page.getByText('已激活版本 · ' + active.slice(-8), { exact: true }).waitFor()
   await page.getByText('发布时健康检查通过', { exact: true }).waitFor()
   await page.getByText('最近部署尝试', { exact: true }).waitFor()
+  const history = page.getByRole('dialog', { name: '部署历史 · 验证服务', exact: true })
+  const receipts = page.waitForResponse(r => r.url().endsWith('/delivery/deployments'))
+  await button(page, '部署历史').click()
+  const response = await receipts
+  assert.deepEqual(response.request().postDataJSON(), { projectId: project, targetId, revision: 1, offset: 0 })
+  const result = await response.json()
+  assert.deepEqual(result.items.map(v => v.id), [deploy, active, bad, first])
+  assert.equal(result.more, false)
+  const [, restored, failed, initial] = result.items
+  assert.equal(initial.artifact.id, artifact)
+  assert.equal(restored.artifact.id, artifact)
+  assert.equal(restored.artifact.buildId, initial.artifact.buildId)
+  assert.equal(restored.after.digest, initial.after.digest)
+  assert.notEqual(failed.after.digest, initial.after.digest)
+  assert.equal(restored.before.slot, bad)
+  assert.equal(restored.after.slot, active)
+  const row = id => history.getByRole('article', { name: '部署 ' + id, exact: true })
+  await row(deploy).getByText('未切换', { exact: true }).waitFor()
+  await row(active).getByText('已切换，健康检查通过', { exact: true }).waitFor()
+  await row(bad).getByText('已切换，健康检查未通过', { exact: true }).waitFor()
+  await verifyCopy(page, '复制原件编号', artifact, row(first))
+  await verifyCopy(page, '复制构建编号', initial.artifact.buildId, row(active))
+  await noOverflow(page)
+  await button(row(bad), '查看回执').click()
+  const detail = page.getByRole('dialog', { name: '部署详情', exact: true })
+  await detail.getByText('未通过健康检查', { exact: true }).waitFor()
+  await verifyCopy(page, '复制部署编号', bad, detail)
+  await button(detail, '关闭详情').click()
+  await row(first).waitFor()
+  await page.keyboard.press('Escape')
+  await history.waitFor({ state: 'detached' })
   await verifyCopy(page, '复制访问地址 · 站点', 'https://portal.example.test/')
   await link('部署 · v1').click()
   await button(page, '关闭面板').waitFor()

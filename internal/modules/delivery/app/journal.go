@@ -121,44 +121,6 @@ func writeDispatch(ctx context.Context, tx *sql.Tx, d *deployment, now int64) er
 	return nil
 }
 
-func (s *Service) Deployments(ctx context.Context, in api.DeploymentQuery) (api.DeploymentPage, error) {
-	out := api.DeploymentPage{Items: []api.Deployment{}}
-	err := s.LocalRead(ctx, "delivery.history", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if in.Offset < 0 {
-			return access.ErrInvalid
-		}
-		if _, err := s.authorize(ctx, tx, a, in.ProjectID, "delivery.artifacts"); err != nil {
-			return err
-		}
-		rows, err := tx.QueryContext(ctx, "SELECT snapshot FROM delivery_deployments WHERE space_id=? AND project_id=? ORDER BY created_at DESC,id LIMIT 51 OFFSET ?", a.Space, in.ProjectID, in.Offset)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			if len(out.Items) >= 50 {
-				out.More = true
-				break
-			}
-			var raw []byte
-			var d deployment
-			if err := rows.Scan(&raw); err != nil {
-				return err
-			}
-			if json.Unmarshal(raw, &d) != nil || d.Input.ProjectID != in.ProjectID {
-				return access.ErrConflict
-			}
-			if s.Use != nil && s.Use(ctx, tx, a, d.Target.Machine) == nil {
-				out.Items = append(out.Items, d.Deployment)
-			}
-		}
-		return rows.Err()
-	})
-	if err != nil {
-		return api.DeploymentPage{}, err
-	}
-	return out, nil
-}
 func (s *Service) InspectDeployment(ctx context.Context, in api.DeployRef) (api.Deployment, error) {
 	var out api.Deployment
 	err := s.LocalRead(ctx, "delivery.inspect", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {

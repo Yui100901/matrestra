@@ -1783,6 +1783,8 @@ export interface DeploymentPage {
   more: boolean;
 }
 export interface DeploymentQuery {
+  targetId?: string;
+  revision?: number;
   projectId: string;
   offset: number;
 }
