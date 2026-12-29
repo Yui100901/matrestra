@@ -16,14 +16,14 @@
 | [#276](https://github.com/Yui100901/matrestra/issues/276) | 在 `/console/members` 改显示名、经二次验证签发一次性密码。旧会话立即失效，首次登录必须改密。在 `/console/spaces` 修改空间名后核对顶栏与审计。 | `accounts.mjs` |
 | [#277](https://github.com/Yui100901/matrestra/issues/277) | 在 `/console/notifications` 依次完成 [SMTP 凭据引用、邮箱验证、测试投递、偏好和回执核对](notifications.md)。设备与服务联动使用完整包。 | `notifications.mjs`、`mail-receipt.mjs` |
 | [#278](https://github.com/Yui100901/matrestra/issues/278) | 在 `/console/ai` 查看[受限工具评审](assistant-controls.md)。由三名不同人员分别配置策略、发起提案、独立复核。执行后返回原业务运行核对结果。 | `ai-controls.mjs`、`ai-approval.mjs` |
-| [#279](https://github.com/Yui100901/matrestra/issues/279) | 在 `/console/modules` 打开[宿主配置自检](host-checks.md)，按变量名查看八类依赖的加载状态、数量与当前空间待核对数量。 | `module-checks.mjs` |
+| [#279](https://github.com/Yui100901/matrestra/issues/279) | 在 `/console/modules` 打开[宿主配置自检](host-checks.md)，按安装组合核对十类配置、运行条件和当前空间待核对数量。按变量名定位共享 TLS 监听和 MQTT 代理，复查权限、跳转与原位返回。 | `module-checks.mjs`、`module-device-checks.mjs` |
 
 ## 验收边界
 
 - **成员与空间**　安装账号、跨空间身份、管理或独立复核等受保护人员不能通过普通成员密码恢复流程接管。空间归档须先具备逐空间停止写入与排空在途工作的能力，本次开放改名。
 - **邮件通知**　未编入的包不包含邮件路由、表或调度。已安装模块停用后，接口返回 404，调度移除，队列停止。依照[模块生命周期](modules.md)保留表、加密资料与历史回执。恢复后须重新启用通道与收件偏好。收件箱中实际送达情况须由所用邮件服务确认。
 - **助手工具**　接入受限的纯计算执行图、单台服务器巡检和固定诊断命令，默认关闭。禁止代发布分支。组件初始化、创建拉取请求与镜像管理退出本轮助手接入。见[逐项授权、回执和恢复评审](assistant-controls.md)。
-- **平台运维**　备份、恢复、离线对账、模块历史归档和追加委派仍由 CLI 处理。没有可验证的备份目录时不推断最近备份状态。Gitea 异步回写、Jenkins 全量兼容、独立 Worker、集群及常驻节点代理继续延期。联合验收和容量结论仍由 #47–#50 跟踪。
+- **平台运维**　安装超级管理员可在「模块管理 → 实例备份」按编号创建、校验和下载在线备份。恢复、离线对账、模块历史归档和追加委派仍由 CLI 处理。#504–#515 的控制台入口、启动预置与生效范围见[宿主自检](host-checks.md)。五项延期能力的建议仍待里程碑评审，联合验收和容量结论由 #47–#50 跟踪。
 
 ## 隔离环境复查
 
@@ -34,6 +34,8 @@
 - **邮件**　使用本地 TLS 测试服务核对协议，使用测试收件箱完成浏览器验证和发送结果核对。没有向外部邮箱投递。
 
 ## 回归入口
+
+2026-12-29 在 Windows 桌面 1440 × 900 使用独立空库复查设备接入。在 `web` 目录构建对应管理端后，依次执行 `node tests/module-device-checks.mjs complete`，以及相同命令的 `mqtt`、`wss`、`sensors` 组合。四组均核对已安装与缺少的通道、搜索、原位重查、设置入口和返回。完整包另核对普通成员不能靠直链读取受限设置，取得 MQTT 读取权限后仅能查看连接状态。该测试只读取配置，没有触发试连或切换。
 
 在仓库根目录按[构建要求](host.md)准备工具，浏览器验证环境见[管理端说明](web.md)。用例位于 `web/tests`。完整流程包括各安装包裁剪、安装账号、独立 Agent、跨机部署及容器控制台。
 

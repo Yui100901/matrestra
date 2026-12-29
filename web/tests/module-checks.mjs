@@ -5,6 +5,7 @@ import { launch, withHost } from './runtime.mjs'
 import { api, assign, bootstrap, button, check as checkbox, choose, enable, field, member, noOverflow, text, whole } from './live.mjs'
 import { sensorModules } from './sensor-fixture.mjs'
 import { exerciseChecks } from './module-recheck.mjs'
+import { deviceChecks } from './module-device-checks.mjs'
 
 async function checkLinks(admin, viewer, url, full) {
   const base = url + '/console/modules'
@@ -86,6 +87,7 @@ async function checkLinks(admin, viewer, url, full) {
 
 const browser = await launch()
 try {
+  await deviceChecks(browser)
   for (const tag of ['sensors', 'complete']) {
     const full = tag === 'complete'
     await withHost('dist-' + tag, async (url, code, runtime) => {

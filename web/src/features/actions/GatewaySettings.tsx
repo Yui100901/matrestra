@@ -5,6 +5,7 @@ import type { Client } from '../../api/client'
 import type { Account, ActionGateway, GatewayChange, GatewayResult, GatewayTrust } from '../../api/generated'
 import { useRead } from '../../patterns/useRead'
 import { useAction } from '../../patterns/useAction'
+import { useDeviceSetup } from '../devices/useDeviceSetup'
 import { Review } from '../../patterns/Review'
 import EditorModal from '../../patterns/EditorModal'
 import s from '../../patterns/Fields.module.css'
@@ -31,7 +32,7 @@ function Expiry({ until, label }: { until: number; label: string }) {
 
 type Props = { client: Client; account: Account; changed?: () => void }
 export default function GatewaySettings({ client, account, changed }: Props) {
-  const [open, show] = useState(false)
+  const [open, show] = useDeviceSetup('gateway')
   if (!account.permissions.includes('actions.gateways')) return null
   return <>
     <Button icon={<ApiOutlined />} onClick={() => show(true)}>设备网关</Button>
