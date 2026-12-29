@@ -1,0 +1,441 @@
+"""Offline verification of Matrestra capacity evidence, never a load generator."""
+
+import argparse
+from collections import Counter
+import hashlib
+import json
+import re
+import sqlite3
+from contextlib import closing
+from pathlib import Path
+import sys
+import time
+
+SECOND = 1_000_000_000
+PERIOD = 60 * SECOND
+PROTOCOLS = ("https", "wss", "mqtts")
+SOAK_HOURS = {10_000: 72, 30_000: 24}
+STEPS = (20, 40, 100)
+MAX_LINE = 16 * 1024 * 1024
+
+
+class Invalid(ValueError):
+    """Only constant, non-sensitive diagnostic strings belong here."""
+
+
+def check(condition, message):
+    if not condition:
+        raise Invalid(message)
+
+
+def plan(size, mode):
+    if mode == "short":
+        check(size in STEPS, "unsupported local tier")
+        seconds = 120
+    elif mode == "mixed":
+        check(size == 20, "wrong mixed tier")
+        seconds = 180
+    else:
+        check(mode == "soak" and size in SOAK_HOURS, "unrecognized soak tier")
+        seconds = SOAK_HOURS[size] * 3600
+    waves = seconds // 60 + 1
+    return dict(clients=size, seconds=seconds, waves=waves, heartbeats=size * waves,
+                renewals=(waves - 1) * (size // 20))
+
+
+def unique(pairs):
+    result = dict(pairs)
+    check(len(result) == len(pairs), "duplicate JSON key")
+    return result
+
+
+def line(stream, digest=None):
+    raw = stream.readline(MAX_LINE + 1)
+    check(len(raw) <= MAX_LINE and raw.endswith(b"\n"), "missing or incomplete record")
+    if digest is not None:
+        digest.update(raw)
+    try:
+        return json.loads(raw, object_pairs_hook=unique)
+    except (json.JSONDecodeError, UnicodeError, RecursionError):
+        raise Invalid("malformed record") from None
+
+
+def fields(row, numbers, other="", minimum=0):
+    keys = numbers.split()
+    check(type(row) is dict and row.keys() == set(keys + other.split()), "unexpected or missing field")
+    check(all(type(row[k]) is int and minimum <= row[k] < 2**63 for k in keys), "invalid counter or time")
+
+
+def array(values, count):
+    check(type(values) is list and len(values) == count, "incomplete or extra samples")
+
+
+def ledger(row, clients, seats, renewals, seconds, issued=1):
+    fields(row, "Bindings Seats Activations Renewals AddedSeconds Operations WrongSeats")
+    check(row["Bindings"] == row["Activations"] == clients and row["Seats"] == seats and
+          row["WrongSeats"] == 0, "seat or binding mismatch")
+    check(row["Renewals"] == renewals and row["AddedSeconds"] == renewals * seconds and
+          row["Operations"] == renewals + issued, "renewal ledger mismatch")
+
+
+def issuance(row, size):
+    # One license per client. A real issuance command accepts at most 1,000
+    # keys, so a soak cannot have the same initial receipt count as a sample.
+    count = row.get("Operations") if type(row) is dict else None
+    check(type(count) is int and (size + 999) // 1000 <= count <= size, "invalid issuance batch count")
+    return count
+
+
+def resources(row, previous=None, required=False):
+    fields(row, "AtMS CPUUS ResidentBytes Handles HeapBytes DatabaseBytes WALBytes LogFrames "
+                "Checkpointed WriterWaits WriterWaitNS ReaderWaitNS FailedWrites", minimum=-1)
+    optional = {"CPUUS", "ResidentBytes", "Handles", "LogFrames", "Checkpointed"}
+    check(all(v >= 0 or (not required and k in optional) for k, v in row.items()),
+          "missing resource counter")
+    check(row["DatabaseBytes"] > 0 and row["WALBytes"] >= 0 and
+          (row["LogFrames"] == row["Checkpointed"] == -1 or
+           0 <= row["Checkpointed"] <= row["LogFrames"]), "invalid WAL observation")
+    if previous:
+        for k in ("AtMS", "CPUUS", "WriterWaits", "WriterWaitNS", "ReaderWaitNS"):
+            check(row[k] >= previous[k], "resource counters reset")
+        check(row["FailedWrites"] == previous["FailedWrites"], "unexpected database write failure")
+
+
+def percentile(counts, rank):
+    # Nearest rank, never interpolation. Histogram keys are rounded UP in ms,
+    # preserving both inclusive latency limits without storing 43M durations.
+    need = (sum(counts.values()) * rank + 99) // 100
+    for value, count in sorted(counts.items()):
+        need -= count
+        if need <= 0:
+            return value
+    raise Invalid("empty latency sample")
+
+
+def ms(ns):
+    return (ns + 999_999) // 1_000_000
+
+
+def summary(counts):
+    return dict(count=sum(counts.values()), p50_ms=percentile(counts, 50),
+                p95_ms=percentile(counts, 95), p99_ms=percentile(counts, 99))
+
+
+def latency_gate(counts):
+    check(percentile(counts, 95) <= 1000 and percentile(counts, 99) <= 3000, "heartbeat latency limit")
+
+
+def manifest(m, mode):
+    fields(m, "CPUs Procs Sync Clients Waves PeriodSeconds LeaseSeconds InitialSeconds RenewSeconds RegisterMS StartMS",
+           "Format Mode Window Build Go OS Arch SQLite Journal Broker TLS Idle Registered Enrolled Ledger")
+    window = "mixed" if mode == "mixed" else "normal"
+    check(m["Format"] == "matrestra-capacity-v1" and m["Mode"] == mode and m["Window"] == window,
+          "wrong evidence profile or window")
+    check(type(m["Build"]) is str and re.fullmatch("[0-9a-f]{64}", m["Build"]), "invalid build digest")
+    for k in ("Go", "OS", "Arch", "SQLite", "Broker"):
+        check(type(m[k]) is str and re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", m[k]), "invalid configuration")
+    check(m["CPUs"] > 0 and m["Procs"] > 0 and m["Journal"] == "wal" and m["Sync"] == 2 and
+          m["TLS"] == "1.3" and m["PeriodSeconds"] == 60 and m["LeaseSeconds"] == 120 and
+          m["InitialSeconds"] > 120 and m["RenewSeconds"] > 0, "configuration mismatch")
+    goal = plan(m["Clients"], mode)
+    check(m["Waves"] == goal["waves"], "wrong wave count")
+    resources(m["Idle"], required=mode == "soak")
+    resources(m["Registered"], m["Idle"], required=mode == "soak")
+    check(0 < m["Idle"]["AtMS"] <= m["RegisterMS"] <= m["Registered"]["AtMS"] <= m["StartMS"],
+          "invalid registration clock")
+    issued = issuance(m["Ledger"], goal["clients"]) if mode == "soak" else 1
+    ledger(m["Ledger"], goal["clients"], 0, 0, m["RenewSeconds"], issued)
+    array(m["Enrolled"], goal["clients"])
+    for i, r in enumerate(m["Enrolled"]):
+        fields(r, "Client SentNS DoneNS LicenseMS", "Protocol OK")
+        check(r["Client"] == i and r["Protocol"] == PROTOCOLS[i % 3] and r["OK"] is True,
+              "registration identity, protocol or response")
+        check(r["SentNS"] <= r["DoneNS"] and m["RegisterMS"] + r["DoneNS"] // 1_000_000 <= m["StartMS"] + 100,
+              "registration interval")
+        activation = r["LicenseMS"] - m["InitialSeconds"] * 1000
+        check(m["RegisterMS"] + r["SentNS"] // 1_000_000 - 100 <= activation <=
+              m["RegisterMS"] + r["DoneNS"] // 1_000_000 + 100, "activation term mismatch")
+    return goal
+
+
+def beat(b, i, start_ms, target, done):
+    fields(b, "Client SentNS DoneNS StartedMS RefreshedMS ExpiresMS LicenseMS", "OK")
+    check(b["Client"] == i and b["OK"] is True, "missing, duplicate or rejected heartbeat")
+    check(target <= b["SentNS"] <= b["DoneNS"] <= done, "invalid heartbeat interval")
+    refreshed = b["RefreshedMS"]
+    check(start_ms + b["SentNS"] // 1_000_000 - 100 <= refreshed <=
+          start_ms + b["DoneNS"] // 1_000_000 + 100, "refresh outside request window")
+    check(0 < b["StartedMS"] <= refreshed and refreshed + 120_000 == b["ExpiresMS"] <= b["LicenseMS"],
+          "invalid 120-second lease")
+    return ms(b["DoneNS"] - b["SentNS"])
+
+
+def renewals(rows, wave, size, done, terms, seconds, seen):
+    array(rows, size // 20 if wave else 0)
+    changed = {}
+    retries = 0
+    for j, r in enumerate(rows):
+        fields(r, "Client SentNS DoneNS BeforeMS AfterMS Applied Replays", "Request")
+        i = j * 20 + (wave - 1) % 20
+        check(r["Client"] == i and r["Applied"] == 1, "wrong renewal rotation or duplicate effect")
+        check(wave * PERIOD <= r["SentNS"] <= r["DoneNS"] <= done, "invalid renewal interval")
+        check(r["BeforeMS"] == terms[i] and r["AfterMS"] == terms[i] + seconds * 1000, "incorrect extension")
+        check(type(r["Request"]) is str and re.fullmatch("[0-9a-f]{32}", r["Request"]), "invalid renewal reference")
+        try:
+            seen.execute("INSERT INTO requests VALUES (?)", (bytes.fromhex(r["Request"]),))
+        except sqlite3.IntegrityError:
+            raise Invalid("reused renewal request") from None
+        changed[i] = r
+        retries += r["Replays"]
+    return changed, retries
+
+
+def mixture(mix, index, done, references):
+    fields(mix, "Collections", "Properties Commands Readers")
+    report = {}
+    target = index * PERIOD
+    for name, count in (("Properties", 20 if index >= 1 else 0), ("Commands", 3 if index >= 2 else 0)):
+        array(mix[name], count)
+        durations = {p: Counter() for p in PROTOCOLS}
+        for i, r in enumerate(mix[name]):
+            fields(r, "Client SentNS DoneNS", "Reference Accepted Replayed Settled")
+            check(i == r["Client"] and target <= r["SentNS"] <= r["DoneNS"] <= done,
+                  "mixed operation interval or client")
+            check(r["Accepted"] is True and r["Replayed"] is True and r["Settled"] is True,
+                  "missing mixed receipt or duplicate handling")
+            key = r["Reference"]
+            check(type(key) is str and re.fullmatch("[0-9a-f]{32}", key) and key not in references,
+                  "invalid or reused operation reference")
+            references.add(key)
+            durations[PROTOCOLS[i % 3]][ms(r["DoneNS"] - r["SentNS"])] += 1
+        if count:
+            report[name.lower()] = {p: summary(values) for p, values in durations.items()}
+    readers = 5 if index >= 3 else 0
+    array(mix["Readers"], readers)
+    check(mix["Collections"] == int(readers > 0), "log collection was not coalesced")
+    for i, r in enumerate(mix["Readers"]):
+        fields(r, "Reader SentNS DoneNS", "Redacted")
+        check(i == r["Reader"] and target <= r["SentNS"] <= r["DoneNS"] <= done and r["Redacted"] is True,
+              "invalid log subscription evidence")
+    return dict(**report, readers=readers, collections=mix["Collections"])
+
+
+def normal(stream, mode, seen):
+    digest = hashlib.sha256()
+    m = line(stream, digest)
+    goal = manifest(m, mode)
+    size = goal["clients"]
+    terms = [r["LicenseMS"] for r in m["Enrolled"]]
+    previous = None
+    last = m["Registered"]
+    peak = {k: max(v, m["Idle"][k]) for k, v in last.items()}
+    all_counts, by_protocol = Counter(), {p: Counter() for p in PROTOCOLS}
+    retries = longest_gap = longest_wave = 0
+    wave_report = []
+    references = set()
+    body_start = stream.tell()
+    for index in range(goal["waves"]):
+        w = line(stream, digest)
+        fields(w, "Wave WallMS DoneNS Unexpected", "Window Pulses Renewals Ledger Resources" +
+               (" Mix" if mode == "mixed" else ""))
+        check(w["Window"] == m["Window"] and w["Wave"] == index and w["Unexpected"] == 0,
+              "missing, mixed or failed wave")
+        target, done = index * PERIOD, w["DoneNS"]
+        check(target <= done < target + PERIOD, "wave did not finish within 60 seconds")
+        wall = w["WallMS"] - m["StartMS"]
+        check(target // 1_000_000 - 100 <= wall <= done // 1_000_000 + 100, "invalid wave wall clock")
+        longest_wave = max(longest_wave, done - target)
+        array(w["Pulses"], size)
+        changes, replayed = renewals(w["Renewals"], index, size, done, terms, m["RenewSeconds"], seen)
+        if mode != "soak":
+            check(all(r["Replays"] == 1 for r in changes.values()), "short replay control missing")
+        retries += replayed
+        counts = Counter()
+        for i, b in enumerate(w["Pulses"]):
+            elapsed = beat(b, i, m["StartMS"], target, done)
+            check(wall <= b["SentNS"] // 1_000_000 + 100, "heartbeat precedes wave")
+            # The renewal and heartbeat can race for the same SQLite writer.
+            # Permit either committed term only when the two calls overlap.
+            renewal = changes.get(i)
+            before = renewal is None or b["SentNS"] <= renewal["DoneNS"]
+            after = renewal is not None and b["DoneNS"] >= renewal["SentNS"]
+            check((before and b["LicenseMS"] == terms[i]) or (after and b["LicenseMS"] == renewal["AfterMS"]),
+                  "unexplained license change")
+            counts[elapsed] += 1
+            by_protocol[PROTOCOLS[i % 3]][elapsed] += 1
+            if previous is None:
+                check(b["StartedMS"] == b["RefreshedMS"], "seat existed before first heartbeat")
+            else:
+                gap = b["DoneNS"] - previous[i]["DoneNS"]
+                check(0 < gap < 2 * PERIOD and b["StartedMS"] == previous[i]["StartedMS"],
+                      "success gap or broken seat continuity")
+                longest_gap = max(longest_gap, gap)
+        previous = w["Pulses"]
+        for i, renewal in changes.items():
+            terms[i] = renewal["AfterMS"]
+        latency_gate(counts)
+        all_counts.update(counts)
+        ledger(w["Ledger"], size, size, index * (size // 20), m["RenewSeconds"], m["Ledger"]["Operations"])
+        resources(w["Resources"], last, required=mode == "soak")
+        writer_ns = w["Resources"]["WriterWaitNS"] - last["WriterWaitNS"]
+        last = w["Resources"]
+        check(last["AtMS"] + 100 >= m["StartMS"] + done // 1_000_000, "resources precede wave")
+        for key in peak:
+            peak[key] = max(peak[key], last[key])
+        if mode != "soak":
+            wave_report.append(dict(wave=index, wave_ms=ms(done - target), seats=w["Ledger"]["Seats"],
+                                    renewals=len(changes), retries=replayed, writer_wait_ms=ms(writer_ns),
+                                    **summary(counts)))
+        if mode == "mixed":
+            wave_report[-1]["mix"] = mixture(w["Mix"], index, done, references)
+
+    body_bytes = stream.tell() - body_start
+    end = line(stream)
+    fields(end, "EndMS ElapsedNS Waves Heartbeats Renewals Replays", "Complete SHA256")
+    check(end["Complete"] is True and not stream.read(1), "unfinished run or trailing data")
+    check(end["SHA256"] == digest.hexdigest(), "raw evidence checksum mismatch")
+    check(end["Waves"] == goal["waves"] and end["Heartbeats"] == goal["heartbeats"] and
+          end["Renewals"] == goal["renewals"] and end["Replays"] == retries, "completion count mismatch")
+    check(done <= end["ElapsedNS"] < done + PERIOD and end["EndMS"] >= last["AtMS"] and
+          end["EndMS"] >= m["StartMS"] + goal["seconds"] * 1000 and
+          abs(end["EndMS"] - m["StartMS"] - end["ElapsedNS"] // 1_000_000) <= 1000 and
+          end["EndMS"] <= time.time_ns() // 1_000_000 + 1000, "accelerated, future or inconsistent clock")
+    latency_gate(all_counts)
+    idle = m["Idle"]
+    config = {k: m[k] for k in ("Mode", "Window", "Build", "Go", "OS", "Arch", "SQLite", "Broker", "Journal",
+                                "TLS", "CPUs", "Procs", "Sync", "PeriodSeconds", "LeaseSeconds",
+                                "InitialSeconds", "RenewSeconds")}
+    result = dict(**goal, build=m["Build"], sha256=end["SHA256"], start_ms=m["StartMS"], end_ms=end["EndMS"],
+                  config_sha256=hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest(),
+                  retries=retries, added_seconds=goal["renewals"] * m["RenewSeconds"], unexpected=0,
+                  longest_gap_ms=ms(longest_gap), longest_wave_ms=ms(longest_wave), latency=summary(all_counts),
+                  protocols={p: dict(clients=sum(h.values()) // goal["waves"], **summary(h))
+                             for p, h in by_protocol.items()},
+                  registration=summary(Counter(ms(r["DoneNS"] - r["SentNS"]) for r in m["Enrolled"])),
+                  registration_writer_wait_ms=ms(m["Registered"]["WriterWaitNS"] - idle["WriterWaitNS"]),
+                  peak_rss_bytes=peak["ResidentBytes"], peak_handles=peak["Handles"],
+                  peak_heap_bytes=peak["HeapBytes"], peak_log_frames=peak["LogFrames"],
+                  peak_checkpointed_frames=peak["Checkpointed"],
+                  cpu_ms=(last["CPUUS"] - idle["CPUUS"]) // 1000 if idle["CPUUS"] >= 0 else None,
+                  database_growth_bytes=last["DatabaseBytes"] - idle["DatabaseBytes"],
+                  peak_wal_bytes=peak["WALBytes"], writer_wait_ms=ms(last["WriterWaitNS"] - idle["WriterWaitNS"]),
+                  writer_waits=last["WriterWaits"] - idle["WriterWaits"],
+                  reader_wait_ms=ms(last["ReaderWaitNS"] - idle["ReaderWaitNS"]))
+    if mode == "short":
+        # Linear planning estimates only. Page reuse, retention, checkpoint
+        # cadence and longer timestamps can change both figures materially.
+        growth = max(0, last["DatabaseBytes"] - m["Registered"]["DatabaseBytes"])
+        result["linear_estimates"] = []
+        for n in SOAK_HOURS:
+            target = plan(n, "soak")["heartbeats"]
+            result["linear_estimates"].append(dict(clients=n, wave_json_bytes=body_bytes * target // goal["heartbeats"],
+                                                   database_bytes=growth * target // goal["heartbeats"]))
+    if wave_report:
+        result["by_wave"] = wave_report
+    return result, m["RenewSeconds"], terms, previous
+
+
+def controls(stream, result, seconds, terms, previous):
+    row = line(stream)
+    fields(row, "Clients Denied", "NormalSHA256 Recovery Competition HotLedger Complete")
+    size = result["clients"]
+    check(row["Complete"] is True and not stream.read(1) and row["NormalSHA256"] == result["sha256"] and
+          row["Clients"] == size and row["Denied"] == 3, "incomplete or unrelated controls")
+    array(row["Recovery"], 2)
+    last = result["end_ms"]
+    summary_rows = {}
+    for r, window in zip(row["Recovery"], ("broker", "gateway-reopen")):
+        fields(r, "StartMS RestoredNS Affected Unexpected", "Window Persistent After Pulses")
+        check(r["Window"] == window and r["StartMS"] >= last and r["Unexpected"] == 0,
+              "missing or overlapping recovery window")
+        check(r["StartMS"] < min(b["ExpiresMS"] for b in previous), "pre-outage leases already expired")
+        affected = size // 3 if window == "broker" else size
+        check(r["Affected"] == affected and 0 < r["RestoredNS"] <= PERIOD, "recovery limit or client count")
+        for phase in ("Persistent", "After"):
+            ledger(r[phase], size, size, result["renewals"], seconds)
+        array(r["Pulses"], size)
+        for i, b in enumerate(r["Pulses"]):
+            beat(b, i, r["StartMS"], 0, r["RestoredNS"])
+            check(b["LicenseMS"] == terms[i], "license term changed on recovery")
+            if window == "broker" and i % 3 != 2:
+                check(b["StartedMS"] == previous[i]["StartedMS"], "unaffected seat was released")
+            else:
+                # The persistent ledger was read before a fresh Connect.
+                # Re-proving identity invalidates the old session. Its first
+                # heartbeat must now take a seat for the new generation.
+                check(r["StartMS"] <= b["StartedMS"] == b["RefreshedMS"], "missing first lease after reconnect")
+        previous = r["Pulses"]
+        last = r["StartMS"] + r["RestoredNS"] // 1_000_000
+        check(last <= time.time_ns() // 1_000_000 + 1000, "future recovery observation")
+        summary_rows[window] = dict(affected=affected, recovered_ms=ms(r["RestoredNS"]),
+                                    persistent_seats=size, restored_seats=size)
+    array(row["Competition"], 3)
+    check(row["Competition"].count("accepted") == 2 and row["Competition"].count("quota") == 1,
+          "expected quota denial missing")
+    ledger(row["HotLedger"], 3, 2, 0, seconds)
+    result["controls"] = dict(recovery=summary_rows, foreign_denials=row["Denied"], quota_denials=1,
+                              hot_bindings=3, hot_seats=2)
+    return last
+
+
+def verify(directory, mode):
+    window = "mixed" if mode == "mixed" else "normal"
+    if mode == "short":
+        sizes = [n for n in STEPS if (directory / f"normal-{n}.jsonl").exists()]
+        check(sizes and tuple(sizes) == STEPS[:len(sizes)], "missing lower tier")
+    elif mode == "mixed":
+        sizes = [20]
+    else:
+        check(mode == "soak", "unknown mode")
+        sizes = list(SOAK_HOURS)
+    expected = {f"{window}-{n}.jsonl" for n in sizes}
+    if mode == "short":
+        expected.update(f"controls-{n}.json" for n in sizes)
+    check({p.name for p in directory.iterdir()} == expected, "missing or extra evidence file")
+    reports = []
+    last = 0
+    for n in sizes:
+        # A temporary on-disk index keeps 2,160,000 business references
+        # distinct without retaining the individual heartbeats in memory.
+        with closing(sqlite3.connect("")) as seen:
+            seen.execute("CREATE TABLE requests(digest BLOB PRIMARY KEY) WITHOUT ROWID")
+            with (directory / f"{window}-{n}.jsonl").open("rb") as stream:
+                result, seconds, terms, previous = normal(stream, mode, seen)
+        check(n == result["clients"] and result["start_ms"] >= last, "tier mismatch or overlap")
+        if reports:
+            check(result["config_sha256"] == reports[-1]["config_sha256"], "mixed binaries or configurations")
+        last = result["end_ms"]
+        if mode == "short":
+            with (directory / f"controls-{n}.json").open("rb") as stream:
+                last = controls(stream, result, seconds, terms, previous)
+        reports.append(result)
+    return dict(mode=mode, evidence="normal-windows-only" if mode == "soak" else "short-only",
+                deployment_approved=False, reports=reports)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    choice = parser.add_mutually_exclusive_group(required=True)
+    choice.add_argument("--short", type=Path, metavar="DIR", help="verify the isolated local sample directory")
+    choice.add_argument("--mixed", type=Path, metavar="DIR", help="verify the independent four-wave local mixture")
+    choice.add_argument("--soak", type=Path, metavar="DIR", help="require both full real-time normal windows")
+    choice.add_argument("--plan", action="store_true", help="show target counts without accepting evidence")
+    args = parser.parse_args()
+    try:
+        if args.plan:
+            report = dict(evidence="none", targets=[plan(n, "soak") for n in SOAK_HOURS])
+        else:
+            mode = "short" if args.short else "mixed" if args.mixed else "soak"
+            report = verify(getattr(args, mode), mode)
+    except Invalid as error:
+        print("capacity evidence rejected:", error, file=sys.stderr)
+        return 1
+    except (OSError, ValueError, sqlite3.Error):
+        print("capacity evidence unreadable", file=sys.stderr)
+        return 1
+    print(json.dumps(report, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

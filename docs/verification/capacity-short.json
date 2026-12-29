@@ -1,0 +1,409 @@
+{
+  "mode": "short",
+  "evidence": "short-only",
+  "deployment_approved": false,
+  "reports": [
+    {
+      "clients": 20,
+      "seconds": 120,
+      "waves": 3,
+      "heartbeats": 60,
+      "renewals": 2,
+      "build": "c1d6a7930dbacc0103c34be2e9adce88336bc7f4e678617e3165a5c3ad8e2a1f",
+      "sha256": "9ff67959962eb281c540ddcca18ea08861f532add7eaa8486bba3a4153b794fd",
+      "start_ms": 1798515175466,
+      "end_ms": 1798515295534,
+      "config_sha256": "e970a37ba5eb3718fd64ab69c1f410c9ba698b208307a47a3da42ddbf7f48d0c",
+      "retries": 2,
+      "added_seconds": 120,
+      "unexpected": 0,
+      "longest_gap_ms": 60070,
+      "longest_wave_ms": 86,
+      "latency": {
+        "count": 60,
+        "p50_ms": 37,
+        "p95_ms": 72,
+        "p99_ms": 84
+      },
+      "protocols": {
+        "https": {
+          "clients": 7,
+          "count": 21,
+          "p50_ms": 36,
+          "p95_ms": 56,
+          "p99_ms": 66
+        },
+        "wss": {
+          "clients": 7,
+          "count": 21,
+          "p50_ms": 26,
+          "p95_ms": 53,
+          "p99_ms": 55
+        },
+        "mqtts": {
+          "clients": 6,
+          "count": 18,
+          "p50_ms": 64,
+          "p95_ms": 84,
+          "p99_ms": 84
+        }
+      },
+      "registration": {
+        "count": 20,
+        "p50_ms": 167,
+        "p95_ms": 262,
+        "p99_ms": 267
+      },
+      "registration_writer_wait_ms": 1878,
+      "peak_rss_bytes": 216408064,
+      "peak_handles": 265,
+      "peak_heap_bytes": 18190240,
+      "peak_log_frames": 840,
+      "peak_checkpointed_frames": 0,
+      "cpu_ms": 906,
+      "database_growth_bytes": 110592,
+      "peak_wal_bytes": 4206552,
+      "writer_wait_ms": 3050,
+      "writer_waits": 112,
+      "reader_wait_ms": 0,
+      "linear_estimates": [
+        {
+          "clients": 10000,
+          "wave_json_bytes": 8647041166,
+          "database_bytes": 38347434666
+        },
+        {
+          "clients": 30000,
+          "wave_json_bytes": 8651043500,
+          "database_bytes": 38365184000
+        }
+      ],
+      "by_wave": [
+        {
+          "wave": 0,
+          "wave_ms": 73,
+          "seats": 20,
+          "renewals": 0,
+          "retries": 0,
+          "writer_wait_ms": 356,
+          "count": 20,
+          "p50_ms": 36,
+          "p95_ms": 68,
+          "p99_ms": 72
+        },
+        {
+          "wave": 1,
+          "wave_ms": 86,
+          "seats": 20,
+          "renewals": 1,
+          "retries": 1,
+          "writer_wait_ms": 424,
+          "count": 20,
+          "p50_ms": 39,
+          "p95_ms": 79,
+          "p99_ms": 84
+        },
+        {
+          "wave": 2,
+          "wave_ms": 67,
+          "seats": 20,
+          "renewals": 1,
+          "retries": 1,
+          "writer_wait_ms": 393,
+          "count": 20,
+          "p50_ms": 35,
+          "p95_ms": 64,
+          "p99_ms": 66
+        }
+      ],
+      "controls": {
+        "recovery": {
+          "broker": {
+            "affected": 6,
+            "recovered_ms": 1110,
+            "persistent_seats": 20,
+            "restored_seats": 20
+          },
+          "gateway-reopen": {
+            "affected": 20,
+            "recovered_ms": 236,
+            "persistent_seats": 20,
+            "restored_seats": 20
+          }
+        },
+        "foreign_denials": 3,
+        "quota_denials": 1,
+        "hot_bindings": 3,
+        "hot_seats": 2
+      }
+    },
+    {
+      "clients": 40,
+      "seconds": 120,
+      "waves": 3,
+      "heartbeats": 120,
+      "renewals": 4,
+      "build": "c1d6a7930dbacc0103c34be2e9adce88336bc7f4e678617e3165a5c3ad8e2a1f",
+      "sha256": "0e55caae0ee40146f4027609587e8914b9d79d0fa2d66779ea085126ab44db35",
+      "start_ms": 1798515303743,
+      "end_ms": 1798515423909,
+      "config_sha256": "e970a37ba5eb3718fd64ab69c1f410c9ba698b208307a47a3da42ddbf7f48d0c",
+      "retries": 4,
+      "added_seconds": 240,
+      "unexpected": 0,
+      "longest_gap_ms": 60143,
+      "longest_wave_ms": 163,
+      "latency": {
+        "count": 120,
+        "p50_ms": 65,
+        "p95_ms": 138,
+        "p99_ms": 151
+      },
+      "protocols": {
+        "https": {
+          "clients": 14,
+          "count": 42,
+          "p50_ms": 50,
+          "p95_ms": 98,
+          "p99_ms": 120
+        },
+        "wss": {
+          "clients": 13,
+          "count": 39,
+          "p50_ms": 46,
+          "p95_ms": 84,
+          "p99_ms": 109
+        },
+        "mqtts": {
+          "clients": 13,
+          "count": 39,
+          "p50_ms": 106,
+          "p95_ms": 151,
+          "p99_ms": 157
+        }
+      },
+      "registration": {
+        "count": 40,
+        "p50_ms": 286,
+        "p95_ms": 449,
+        "p99_ms": 457
+      },
+      "registration_writer_wait_ms": 5759,
+      "peak_rss_bytes": 278671360,
+      "peak_handles": 288,
+      "peak_heap_bytes": 28788232,
+      "peak_log_frames": 902,
+      "peak_checkpointed_frames": 0,
+      "cpu_ms": 1125,
+      "database_growth_bytes": 217088,
+      "peak_wal_bytes": 4173592,
+      "writer_wait_ms": 9445,
+      "writer_waits": 212,
+      "reader_wait_ms": 0,
+      "linear_estimates": [
+        {
+          "clients": 10000,
+          "wave_json_bytes": 8137163166,
+          "database_bytes": 39822336000
+        },
+        {
+          "clients": 30000,
+          "wave_json_bytes": 8140929500,
+          "database_bytes": 39840768000
+        }
+      ],
+      "by_wave": [
+        {
+          "wave": 0,
+          "wave_ms": 122,
+          "seats": 40,
+          "renewals": 0,
+          "retries": 0,
+          "writer_wait_ms": 907,
+          "count": 40,
+          "p50_ms": 56,
+          "p95_ms": 104,
+          "p99_ms": 112
+        },
+        {
+          "wave": 1,
+          "wave_ms": 123,
+          "seats": 40,
+          "renewals": 2,
+          "retries": 2,
+          "writer_wait_ms": 1143,
+          "count": 40,
+          "p50_ms": 61,
+          "p95_ms": 114,
+          "p99_ms": 119
+        },
+        {
+          "wave": 2,
+          "wave_ms": 163,
+          "seats": 40,
+          "renewals": 2,
+          "retries": 2,
+          "writer_wait_ms": 1637,
+          "count": 40,
+          "p50_ms": 80,
+          "p95_ms": 146,
+          "p99_ms": 157
+        }
+      ],
+      "controls": {
+        "recovery": {
+          "broker": {
+            "affected": 13,
+            "recovered_ms": 1297,
+            "persistent_seats": 40,
+            "restored_seats": 40
+          },
+          "gateway-reopen": {
+            "affected": 40,
+            "recovered_ms": 553,
+            "persistent_seats": 40,
+            "restored_seats": 40
+          }
+        },
+        "foreign_denials": 3,
+        "quota_denials": 1,
+        "hot_bindings": 3,
+        "hot_seats": 2
+      }
+    },
+    {
+      "clients": 100,
+      "seconds": 120,
+      "waves": 3,
+      "heartbeats": 300,
+      "renewals": 10,
+      "build": "c1d6a7930dbacc0103c34be2e9adce88336bc7f4e678617e3165a5c3ad8e2a1f",
+      "sha256": "d0b963fa0f2e01154be22b3aecf1f158fdff13da874ab8a763be036dda64937f",
+      "start_ms": 1798515441439,
+      "end_ms": 1798515561819,
+      "config_sha256": "e970a37ba5eb3718fd64ab69c1f410c9ba698b208307a47a3da42ddbf7f48d0c",
+      "retries": 10,
+      "added_seconds": 600,
+      "unexpected": 0,
+      "longest_gap_ms": 60285,
+      "longest_wave_ms": 438,
+      "latency": {
+        "count": 300,
+        "p50_ms": 174,
+        "p95_ms": 355,
+        "p99_ms": 382
+      },
+      "protocols": {
+        "https": {
+          "clients": 34,
+          "count": 102,
+          "p50_ms": 133,
+          "p95_ms": 247,
+          "p99_ms": 284
+        },
+        "wss": {
+          "clients": 33,
+          "count": 99,
+          "p50_ms": 100,
+          "p95_ms": 257,
+          "p99_ms": 273
+        },
+        "mqtts": {
+          "clients": 33,
+          "count": 99,
+          "p50_ms": 301,
+          "p95_ms": 378,
+          "p99_ms": 388
+        }
+      },
+      "registration": {
+        "count": 100,
+        "p50_ms": 701,
+        "p95_ms": 1207,
+        "p99_ms": 1222
+      },
+      "registration_writer_wait_ms": 35160,
+      "peak_rss_bytes": 212750336,
+      "peak_handles": 371,
+      "peak_heap_bytes": 103610632,
+      "peak_log_frames": 788,
+      "peak_checkpointed_frames": 0,
+      "cpu_ms": 2953,
+      "database_growth_bytes": 692224,
+      "peak_wal_bytes": 4206552,
+      "writer_wait_ms": 58533,
+      "writer_waits": 511,
+      "reader_wait_ms": 0,
+      "linear_estimates": [
+        {
+          "clients": 10000,
+          "wave_json_bytes": 7838870133,
+          "database_bytes": 37757474133
+        },
+        {
+          "clients": 30000,
+          "wave_json_bytes": 7842498400,
+          "database_bytes": 37774950400
+        }
+      ],
+      "by_wave": [
+        {
+          "wave": 0,
+          "wave_ms": 273,
+          "seats": 100,
+          "renewals": 0,
+          "retries": 0,
+          "writer_wait_ms": 5098,
+          "count": 100,
+          "p50_ms": 124,
+          "p95_ms": 243,
+          "p99_ms": 251
+        },
+        {
+          "wave": 1,
+          "wave_ms": 438,
+          "seats": 100,
+          "renewals": 5,
+          "retries": 5,
+          "writer_wait_ms": 9226,
+          "count": 100,
+          "p50_ms": 207,
+          "p95_ms": 375,
+          "p99_ms": 386
+        },
+        {
+          "wave": 2,
+          "wave_ms": 374,
+          "seats": 100,
+          "renewals": 5,
+          "retries": 5,
+          "writer_wait_ms": 9050,
+          "count": 100,
+          "p50_ms": 195,
+          "p95_ms": 353,
+          "p99_ms": 361
+        }
+      ],
+      "controls": {
+        "recovery": {
+          "broker": {
+            "affected": 33,
+            "recovered_ms": 1868,
+            "persistent_seats": 100,
+            "restored_seats": 100
+          },
+          "gateway-reopen": {
+            "affected": 100,
+            "recovered_ms": 1265,
+            "persistent_seats": 100,
+            "restored_seats": 100
+          }
+        },
+        "foreign_denials": 3,
+        "quota_denials": 1,
+        "hot_bindings": 3,
+        "hot_seats": 2
+      }
+    }
+  ]
+}
