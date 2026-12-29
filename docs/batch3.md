@@ -6,6 +6,8 @@
 
 [#302 至 #305 均按模拟验收结项](https://github.com/Yui100901/matrestra/issues/306#issuecomment-8090257062)。下表区分首轮演练与 [#347 补充验证](https://github.com/Yui100901/matrestra/blob/ee8419734644c869691d38b80aa46780762fbda4/docs/pilot-completion.md)。现场实测统一在 [#337](https://github.com/Yui100901/matrestra/issues/337) 维护索引，按主题追加评论。
 
+针对 #337 追加的[同机测试部署](single-server-release.md)，可在隔离 Linux 或 WSL 中从空项目复跑仓库锁定、SSH 信任、构建发布、目录和健康核对，最后回看原运行记录。现场切换与下表中的分机审批仍需分别核验。
+
 | 业务与复跑证据 | 本轮结果 | 适合先试用的范围 | 继续保留和复验的部分 |
 | --- | --- | --- | --- |
 | [#299 服务器运维](https://github.com/Yui100901/matrestra/blob/5211da774e13c78002a104279f14bc14178da318/docs/operations.md) | 10 个成员选出 4 台。按 1 / 2 / 1 分批写入，回读一致。直接写受保护主机被拒。 | 用已冻结的服务器分组生成清单，核对排除原因和顺序。改组后重新冻结和复核。 | 旧 1+5+5 每批 80% 不能直接换成累计失败数。生产仍走独立申请。 |
