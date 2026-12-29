@@ -1,10 +1,14 @@
 """Check the #1 index against the local reports without inferring acceptance."""
+import csv
 import json
 import re
 import unittest
 from collections import Counter, defaultdict
 from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
+
+import capacity
+import installation_matrix as matrix
 
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
@@ -70,7 +74,10 @@ class RoadmapTest(unittest.TestCase):
             self.assertTrue(set(FINAL[milestone]) <= owners[milestone])
             if milestone == "P7":
                 self.assertIn("(containers.md#验收与复跑)", links)
+                self.assertIn("(#选装与待核验范围)", links)
+                self.assertIn("暂停", scope)
                 self.assertEqual(counts, "—")
+                self.check_p7(text)
                 continue
             report = f"{milestone.lower()}-verification.md"
             records = f"verification/{milestone.lower()}.json"
@@ -84,6 +91,89 @@ class RoadmapTest(unittest.TestCase):
             self.assertEqual([int(n) for n in counts.split("/")], expected, milestone)
             self.assertEqual(sum(expected), len(data), milestone)
 
+    def check_installations(self, summary):
+        # Use the archived module states, not today's build manifests.
+        path, = re.findall(r"\((verification/[^)]+\.tsv)\)", summary)
+        with (DOCS / path).open(encoding="utf-8", newline="") as source:
+            table = list(csv.reader(source, delimiter="\t"))
+        keys, *columns = zip(*table, strict=True)
+        self.assertEqual(len(keys), len(set(keys)))
+        cases = [dict(zip(keys, col)) for col in columns]
+        self.assertEqual([c["package/profile"] for c in cases], [f"{p}/{s}" for p, s in matrix.CASES])
+        self.assertEqual(len({c["commit"] for c in cases}), 1)
+        self.assertRegex(cases[0]["commit"], r"^[0-9a-f]{40}$")
+        transitions = 0
+        profiles = {}
+        for case in cases:
+            self.assertEqual((case["windows result"], case["linux result"]), ("pass", "pass"))
+            for host in ("windows/amd64", "linux/amd64"):
+                self.assertRegex(case[host], r"^[0-9a-f]{64}$")
+            self.assertNotEqual(case["windows/amd64"], case["linux/amd64"])
+            enabled = {k.removeprefix("module ") for k, v in case.items()
+                       if k.startswith("module ") and v == "enabled"}
+            profile = case["package/profile"].split("/")[1]
+            self.assertEqual(profiles.setdefault(profile, enabled), enabled, profile)
+            self.assertTrue(set(matrix.BASE) <= enabled)
+            self.assertEqual(int(case["transitions"]), 3 * len(enabled.difference(matrix.BASE)))
+            transitions += int(case["transitions"])
+        self.assertIn("ai", profiles["all"])
+        self.assertEqual(profiles["without-ai"], profiles["all"] - {"ai"})
+        self.assertIn(f"各 {len(cases)} 组", summary)
+        self.assertRegex(summary, rf"(?<!\d){transitions} 条启停审计")
+
+    def check_windows(self, summary, mode):
+        paths = re.findall(r"\((verification/[^)]+\.json)\)", summary)
+        self.assertEqual(len(paths), 1 if mode == "short" else 2)
+        sizes = capacity.STEPS if mode == "short" else (20,)
+        reports = []
+        for path in paths:
+            data = json.loads((DOCS / path).read_text(encoding="utf-8"), object_pairs_hook=capacity.unique)
+            self.assertEqual((data["mode"], data["evidence"]), (mode, "short-only"))
+            self.assertIs(data["deployment_approved"], False)
+            self.assertEqual(tuple(r["clients"] for r in data["reports"]), sizes)
+            for report in data["reports"]:
+                plan = capacity.plan(report["clients"], mode)
+                self.assertEqual({k: report[k] for k in plan}, plan)
+                self.assertEqual(report["unexpected"], 0)
+                self.assertEqual(report["latency"]["count"], plan["heartbeats"])
+                self.assertEqual([w["wave"] for w in report["by_wave"]], list(range(plan["waves"])))
+                for wave in report["by_wave"]:
+                    self.assertEqual((wave["count"], wave["seats"]), (plan["clients"], plan["clients"]))
+                    self.assertLessEqual(wave["p95_ms"], 1000)
+                    self.assertLessEqual(wave["p99_ms"], 3000)
+                self.assertGreaterEqual(report["end_ms"] - report["start_ms"], plan["seconds"] * 1000)
+                reports.append(report)
+        self.assertEqual(len({(r["build"], r["config_sha256"]) for r in reports}), 1)
+        self.assertEqual(len({r["sha256"] for r in reports}), len(reports))
+        for earlier, later in zip(reports, reports[1:]):
+            self.assertLessEqual(earlier["end_ms"], later["start_ms"])
+        self.assertRegex(summary, r"(?<!\d)" + "、".join(map(str, sizes)) + " 台")
+        if mode == "mixed":
+            p95 = "、".join(str(r["latency"]["p95_ms"]) for r in reports)
+            self.assertRegex(summary, rf"(?<!\d){p95} 毫秒")
+
+    def check_p7(self, text):
+        installations, recovery, short, mixed, soak = rows(text, "#")
+        self.assertEqual([r[0] for r in (installations, recovery, short, mixed, soak)],
+                         ["#47", "#48", "#49 授权", "#49 混合", "#50"])
+        self.check_installations(installations[1])
+        self.assertIn("(recovery-drill.md#演练记录)", recovery[1])
+        self.check_windows(short[1], "short")
+        self.check_windows(mixed[1], "mixed")
+        # The interrupted window has no completed JSON summary.
+        self.assertIn("(capacity.md#中断记录)", mixed[1])
+        report = (DOCS / "capacity.md").read_text(encoding="utf-8")
+        interrupted = report.split("### 中断记录", 1)[1].split("###", 1)[0]
+        peak, = re.findall(r"心跳 P95 为 ([\d,.]+) 毫秒", interrupted)
+        self.assertIn(f"{float(peak.replace(',', '')):,.1f} 毫秒", mixed[1])
+        self.assertIn("超限中止", mixed[1])
+        for clients, hours in capacity.SOAK_HOURS.items():
+            self.assertIn(f"{clients // 10000} 万台连续 {hours} 小时", soak[2])
+        self.assertIn("均未测", soak[2])
+        for link in ("host-checks.md#2026-12-29-延期项复核", "issue-280.md#验收边界",
+                     "https://github.com/Yui100901/matrestra/issues/337"):
+            self.assertIn(f"({link})", text)
+
     def test_index(self):
         self.check_reports(ROADMAP, self.check_items(ROADMAP))
 
@@ -96,6 +186,14 @@ class RoadmapTest(unittest.TestCase):
             ("[P7] | #40、#41", "[P4] | #40、#41", AssertionError),
             ("#41、#43", "#43", AssertionError),
             ("11 / 0 / 4 / 0", "15 / 0 / 0 / 0", AssertionError),
+            ("各 12 组", "各 10 组", AssertionError),
+            ("375 条启停审计", "750 条启停审计", AssertionError),
+            ("20 台逐波", "120 台逐波", AssertionError),
+            ("1,049.6 毫秒", "104.96 毫秒", AssertionError),
+            ("超限中止", "达标", AssertionError),
+            ("capacity-mixed-repeat.json", "capacity-mixed.json", AssertionError),
+            ("311、326 毫秒", "326、311 毫秒", AssertionError),
+            ("均未测", "均通过", AssertionError),
         ):
             with self.subTest(edit=new):
                 edited = ROADMAP.replace(old, new, 1)
