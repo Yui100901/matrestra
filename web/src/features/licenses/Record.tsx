@@ -28,7 +28,7 @@ type Props = {
 }
 
 export default function LicenseRecord({ data, rights, busy, start }: Props) {
-  const { license: v, events } = data
+  const { license: v, events, cutoverReceipt: receipt } = data
   const t = v.terms
   const held = v.state === 'revoked' && events[0]?.action === 'licenses.recovery_hold'
   return <>
@@ -43,7 +43,22 @@ export default function LicenseRecord({ data, rights, busy, start }: Props) {
         <Button key={op} type={op === 'renew' ? 'primary' : 'default'} disabled={busy}
           danger={['shorten', 'ban', 'cleanup', 'revoke'].includes(op)} onClick={() => start(op)}>{titles[op]}</Button>)}</div>
     </Panel>
-    {data.cutover && <Panel title="旧许可转入记录"><Details values={cutoverSummary(data.cutover)} /></Panel>}
+    {data.cutover && <Panel title="旧许可转入记录">
+      <Details values={cutoverSummary(data.cutover)} />
+      {receipt ? <>
+        <Details values={[
+          ['首次签发时间', new Date(receipt.issuedAt).toISOString()],
+          ['实际结转时长', duration(receipt.durationSeconds)],
+          ['首次转入截止', new Date(receipt.expiresAt).toISOString()],
+          ['与旧合同截止相比', receipt.earlyMillis === 0 ? '与旧合同一致（0 毫秒）' : '提前 ' + receipt.earlyMillis + ' 毫秒'],
+        ]} />
+        {v.expiresAt !== receipt.expiresAt && <p className={s.muted}>
+          后续变更已调整截止时间。首次结转按签发时的记录核对，当前截止为 {new Date(v.expiresAt).toISOString()}。
+        </p>}
+      </> : <Alert type="warning" showIcon title="无法核对首次转入截止"
+        description="请暂停后续批次，核对首次签发记录和旧台账。当前截止时间可能已因续期或缩期发生变化。" />}
+      <p className={s.muted}>回退前先阻断新端调用并吊销许可，核对零绑定和零占席，再独立确认新端离线授权已到期。经授权后方可恢复旧端。</p>
+    </Panel>}
     <Seats data={data} transfer={rights.includes('licenses.transfer')} busy={busy} start={start} />
     <Panel title="许可变更记录">
       {events.map(e => <div className={s.row} key={e.revision}>

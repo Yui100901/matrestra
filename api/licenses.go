@@ -68,14 +68,26 @@ type LicenseBinding struct {
 	SeatUntil      int64  `json:"seatUntil"`
 	GraceUntil     int64  `json:"graceUntil"`
 }
+
+// LicenseCutoverReceipt comes from the first issuance event, even after
+// later changes have pushed it out of the recent event history. It is
+// absent if the original event is unavailable or cannot be reconciled.
+type LicenseCutoverReceipt struct {
+	IssuedAt        int64 `json:"issuedAt"`
+	ExpiresAt       int64 `json:"expiresAt"`
+	DurationSeconds int64 `json:"durationSeconds"`
+	EarlyMillis     int64 `json:"earlyMillis"`
+}
+
 type LicenseDetail struct {
-	Cutover      *LicenseCutover  `json:"cutover,omitempty"`
-	AsOf         int64            `json:"asOf"`
-	Occupied     int              `json:"occupied"`
-	GraceEnabled bool             `json:"graceEnabled"`
-	Bindings     []LicenseBinding `json:"bindings"`
-	License      License          `json:"license"`
-	Events       []LicenseEvent   `json:"events"`
+	Cutover        *LicenseCutover        `json:"cutover,omitempty"`
+	CutoverReceipt *LicenseCutoverReceipt `json:"cutoverReceipt,omitempty"`
+	AsOf           int64                  `json:"asOf"`
+	Occupied       int                    `json:"occupied"`
+	GraceEnabled   bool                   `json:"graceEnabled"`
+	Bindings       []LicenseBinding       `json:"bindings"`
+	License        License                `json:"license"`
+	Events         []LicenseEvent         `json:"events"`
 }
 
 // LicenseCutover records an operator's check of the legacy system. Reference

@@ -135,10 +135,19 @@ func (s *Service) Detail(ctx context.Context, ref api.LicenseRef) (api.LicenseDe
 		// Only active, stopped grants with all three denials confirmed can
 		// create this immutable inventory receipt.
 		old := api.LicenseCutover{PreviousState: "active", RegistrationDenied: true, HeartbeatDenied: true, RenewalDenied: true}
-		err = tx.QueryRowContext(ctx, `SELECT reference,stopped_at,offline_until,expires_at FROM license_cutovers WHERE space_id=? AND license_id=?`,
-			a.Space, v.ID).Scan(&old.Reference, &old.StoppedAt, &old.OfflineUntil, &old.ExpiresAt)
+		// Read the original event independently of the most recent 100.
+		// A missing event must not hide the legacy record or let a renewal
+		// stand in for the first deadline.
+		var issued api.LicenseEvent
+		err = tx.QueryRowContext(ctx, `SELECT c.reference,c.stopped_at,c.offline_until,c.expires_at,
+ COALESCE(e.at,0),COALESCE(e.expires_at,0),COALESCE(e.duration_seconds,0)
+ FROM license_cutovers c LEFT JOIN license_events e
+ ON e.space_id=c.space_id AND e.license_id=c.license_id AND e.revision=1 AND e.action='licenses.issue'
+ WHERE c.space_id=? AND c.license_id=?`, a.Space, v.ID).
+			Scan(&old.Reference, &old.StoppedAt, &old.OfflineUntil, &old.ExpiresAt, &issued.At, &issued.ExpiresAt, &issued.DurationSeconds)
 		if err == nil {
 			out.Cutover = &old
+			out.CutoverReceipt = domain.CutoverReceipt(old, v.IssuedAt, issued)
 		} else if !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
