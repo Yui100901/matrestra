@@ -136,17 +136,33 @@ func MatchLogs(ctx context.Context, tx *sql.Tx, space string, n api.Node, genera
 // PropertyQuality reports no measurement. Use the same candidate set as the
 // comparison view, so a newer failed sample cannot revive an older good one.
 func PropertyQuality(ctx context.Context, tx *sql.Tx, space string, n api.Node, generation int64, field string, age, now int64) (string, error) {
-	var at, until, gen int64
+	// A previous session's rejected sample can have a later device clock
+	// than the first trusted reading after reconnect. Restrict candidates
+	// before sorting, and keep the time range on the sample index.
+	var until int64
 	var quality string
-	err := tx.QueryRowContext(ctx, `SELECT sampled_at,fresh_until,generation,quality FROM telemetry_records
- WHERE space_id=? AND node_id=? AND type_id=? AND capability=? AND kind='property' AND field=? AND sampled_at<=?
- AND (disposition='current' OR reason IN ('quality','stale')) ORDER BY sampled_at DESC,seq DESC LIMIT 1`, space, n.ID, n.TypeID, n.Version, field, now).Scan(&at, &until, &gen, &quality)
+	err := tx.QueryRowContext(ctx, `SELECT fresh_until,quality FROM telemetry_records
+ WHERE space_id=? AND node_id=? AND type_id=? AND capability=? AND kind='property' AND field=?
+ AND generation=? AND sampled_at>? AND sampled_at<=? AND (disposition='current' OR reason IN ('quality','stale'))
+ ORDER BY sampled_at DESC,seq DESC LIMIT 1`, space, n.ID, n.TypeID, n.Version, field, generation, now-age*1000, now).Scan(&until, &quality)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
+		// Earlier generations and expired readings only distinguish a stale
+		// property from one that has never supplied an eligible sample.
+		var seen bool
+		err = tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM telemetry_records
+ WHERE space_id=? AND node_id=? AND type_id=? AND capability=? AND kind='property' AND field=? AND sampled_at<=?
+ AND (disposition='current' OR reason IN ('quality','stale')))`, space, n.ID, n.TypeID, n.Version, field, now).Scan(&seen)
+		if err != nil {
+			return "", err
+		}
+		if seen {
+			return "stale", nil
+		}
 		return "missing", nil
 	case err != nil:
 		return "", err
-	case gen != generation || until <= now || now-at >= age*1000:
+	case until <= now:
 		return "stale", nil
 	case quality != "good":
 		return "error", nil
