@@ -128,36 +128,9 @@ func (s *Service) ServiceVersionCheck(ctx context.Context, in api.ServiceVersion
 		if err := guard(ctx, tx); err != nil {
 			return err
 		}
-		expected, err := s.knownVersion(ctx, tx, d, before.expected)
-		if err != nil {
-			return err
-		}
-		if expected != nil {
-			out.Expected = &expected.After
-			out.ArtifactID = expected.Artifact.ID
-			out.Healthy = expected.Healthy
-			out.DeployedAt = expected.FinishedAt
-		}
-		actual, err := s.knownVersion(ctx, tx, d, reply.Actual)
-		if err != nil {
-			return err
-		}
-		if actual != nil {
-			out.Actual = &actual.After
-		}
 		out.CheckedAt = s.Bus.Now().UnixMilli()
-		out.Platform = reply.Actual.Platform
-		switch {
-		case out.Expected == nil && reply.Actual.Slot == "":
-			out.State = "empty"
-		case out.Expected == nil:
-			out.State = "untracked"
-		case reply.Actual.Slot == "":
-			out.State = "missing"
-		case reply.Actual == before.expected:
-			out.State = "match"
-		default:
-			out.State = "different"
+		if err := s.compareVersion(ctx, tx, d, before.expected, &reply.Actual, &out); err != nil {
+			return err
 		}
 		return s.Audit(ctx, tx, a, "delivery.inspect", in.TargetID)
 	})
@@ -165,4 +138,43 @@ func (s *Service) ServiceVersionCheck(ctx context.Context, in api.ServiceVersion
 		return api.ServiceVersionResult{}, err
 	}
 	return out, nil
+}
+
+// Keep a failed live read distinct from a confirmed missing directory. Only
+// disclose slots whose receipt and artifact both belong to this target.
+func (s *Service) compareVersion(ctx context.Context, tx *sql.Tx, d deployment, baseline api.DeployBaseline, observation *api.DeployBaseline, out *api.ServiceVersionResult) error {
+	expected, err := s.knownVersion(ctx, tx, d, baseline)
+	if err != nil {
+		return err
+	}
+	if expected != nil {
+		out.Expected = &expected.After
+		out.ArtifactID = expected.Artifact.ID
+		out.Healthy = expected.Healthy
+		out.DeployedAt = expected.FinishedAt
+	}
+	if observation == nil {
+		return nil
+	}
+	actual, err := s.knownVersion(ctx, tx, d, *observation)
+	if err != nil {
+		return err
+	}
+	if actual != nil {
+		out.Actual = &actual.After
+	}
+	out.Platform = observation.Platform
+	switch {
+	case out.Expected == nil && observation.Slot == "":
+		out.State = "empty"
+	case out.Expected == nil:
+		out.State = "untracked"
+	case observation.Slot == "":
+		out.State = "missing"
+	case *observation == baseline:
+		out.State = "match"
+	default:
+		out.State = "different"
+	}
+	return nil
 }

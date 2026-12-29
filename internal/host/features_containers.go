@@ -55,6 +55,7 @@ func mountContainers(ctx context.Context, r chi.Router, rt access.Runtime, init 
 		init.backups.Sources = append(init.backups.Sources, s.SnapshotFiles)
 	}
 	s.Delivery, s.Project, s.Vault, s.Graph = d, d.Project, d.Vault, init.ports.engine
+	d.Versions = s
 	s.Freeze = d.Freeze
 	if ports, ok := any(init.ports).(interface{ shareArchiveDestination(*app.Service) }); ok {
 		ports.shareArchiveDestination(s)

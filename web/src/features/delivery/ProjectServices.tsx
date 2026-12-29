@@ -156,7 +156,7 @@ export default function ProjectServices({ client, project, canCreateLogs, canCre
           {!targets.length && <span className={s.muted}>{all.length ? '此环境没有绑定实例' : '尚未绑定服务器'}</span>}
           <div className={s.actions}>
             {data.canConfigure && <Button onClick={() => bind(v.service)}>绑定服务器</Button>}
-            <ServiceDiagnostics client={client} project={project} service={v} targets={targets} canCreate={canCreateChecks} refresh={readings.reload}
+            <ServiceDiagnostics client={client} project={project} service={v} targets={all} detail={detail} environment={environment} canCreate={canCreateChecks} refresh={readings.reload}
               canMonitor={links.some(link => link.id === 'services')} canDeploy={data.canDeploy} canExecute={data.canExecute} />
             {!!v.revision && <ExternalJobs client={client} service={v} canManage={data.canConfigure} />}
             {protection && !!v.revision && <ProjectLink {...link} panel="protection" label="数据保护" extra={{ service:v.service }} />}
