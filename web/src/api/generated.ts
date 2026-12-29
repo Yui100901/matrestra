@@ -3090,6 +3090,7 @@ export interface SSHMonitorPolicy {
   enabled: boolean;
   concurrency: number;
   retentionDays: number;
+  retentionPaused?: boolean;
 }
 export interface SSHMonitorImpact {
   policy: SSHMonitorPolicy;

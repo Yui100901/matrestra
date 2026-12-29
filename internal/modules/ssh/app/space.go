@@ -22,6 +22,29 @@ var SpaceHooks = module.SpaceHooks{
 	Resume: resumeSampling,
 }
 
+// BeforeResume is only called for a historical copy. Keep individual
+// schedules available for inspection, but hold the two independent clocks
+// (sampling and history retention) until the space policy is reviewed.
+// Spaces with active timers may still use the implicit enabled policy.
+func BeforeResume(ctx context.Context, tx *sql.Tx) error {
+	for _, query := range []string{
+		`UPDATE ssh_monitor_policies SET enabled=0,cleanup_at=0,revision=revision+1 WHERE enabled=1 OR cleanup_at>0`,
+		`INSERT INTO ssh_monitor_policies(space_id,revision,enabled,concurrency,retention_days,cleanup_at)
+ SELECT space_id,1,0,3,0,0 FROM (
+ SELECT space_id FROM ssh_metric_policies WHERE next_at>0 OR job<>''
+ UNION SELECT space_id FROM ssh_group_baselines WHERE next_at>0
+ UNION SELECT space_id FROM ssh_inspections WHERE json_extract(CAST(state AS TEXT),'$.nextAt')>0
+ ) WHERE true ON CONFLICT(space_id) DO NOTHING`,
+		`UPDATE ssh_metric_policies SET job='' WHERE job<>''`,
+		`UPDATE ssh_bindings SET collection_id='',collection_status='interrupted' WHERE collection_status='running'`,
+	} {
+		if _, err := tx.ExecContext(ctx, query); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // Leave disabled and future timers intact. An interrupted job must not be
 // accepted on a later lease or turn into a burst of missed reports.
 func resumeSampling(ctx context.Context, tx *sql.Tx, space string, now int64) error {

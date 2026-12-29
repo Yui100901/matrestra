@@ -26,6 +26,22 @@ try {
     assert.equal(policy.enabled, false)
     assert.equal(policy.retentionDays, 7)
     assert.equal(policy.concurrency, 2)
+    // The clock and deletion rules are covered by TestRecoverySnapshotSSH.
+    // Present that state here without altering the live fixture database.
+    const held = { ...policy, retentionPaused: true }
+    await page.route('**/api/v1/ssh/monitor/policy', route => route.fulfill({ json: held }), { times: 1 })
+    await page.route('**/api/v1/ssh/monitor/preview', route => route.fulfill({
+      json: { policy, servers: 1, samples: 3, stamp: 'fixture', cutoff: Date.now() - 7 * 86400000 },
+    }), { times: 1 })
+    await page.reload()
+    await button(page, '核对并恢复清理').click()
+    const restore = await settledDialog(page, { name: '确认清理资源采样历史' })
+    await restore.getByText(/本次将清理 1 台服务器的 3 条资源采样/).waitFor()
+    await button(restore, '取消').click()
+    await restore.waitFor({ state: 'hidden' })
+    assert.deepEqual(await call('ssh/monitor/policy'), policy)
+    await page.reload()
+    await button(page, '保存监控策略').waitFor()
     await field(page, '后台资源采样与定时盘点').click()
     await button(page, '保存监控策略').click()
     await text(page, '监控策略已保存').waitFor()

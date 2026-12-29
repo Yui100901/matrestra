@@ -17,8 +17,9 @@ const monitorPermission = "ssh.monitor"
 
 func monitorPolicy(ctx context.Context, tx *sql.Tx, space string) (api.SSHMonitorPolicy, error) {
 	v := api.SSHMonitorPolicy{Enabled: true, Concurrency: 3}
-	err := tx.QueryRowContext(ctx, `SELECT revision,enabled,concurrency,retention_days FROM ssh_monitor_policies WHERE space_id=?`, space).
-		Scan(&v.Revision, &v.Enabled, &v.Concurrency, &v.RetentionDays)
+	err := tx.QueryRowContext(ctx, `SELECT revision,enabled,concurrency,retention_days,
+ retention_days>0 AND cleanup_at=0 FROM ssh_monitor_policies WHERE space_id=?`, space).
+		Scan(&v.Revision, &v.Enabled, &v.Concurrency, &v.RetentionDays, &v.RetentionPaused)
 	if errors.Is(err, sql.ErrNoRows) {
 		return v, nil
 	}
@@ -39,6 +40,7 @@ func (s *Service) MonitorPolicy(ctx context.Context) (api.SSHMonitorPolicy, erro
 }
 
 func (s *Service) monitorImpact(ctx context.Context, tx *sql.Tx, space string, in api.SSHMonitorPolicy) (api.SSHMonitorImpact, error) {
+	in.RetentionPaused = false
 	out := api.SSHMonitorImpact{Policy: in}
 	if in.RetentionDays < 0 || in.RetentionDays > 90 || in.Concurrency < 1 || in.Concurrency > 10 {
 		return out, access.ErrInvalid
@@ -50,7 +52,9 @@ func (s *Service) monitorImpact(ctx context.Context, tx *sql.Tx, space string, i
 	if current.Revision != in.Revision {
 		return out, access.ErrConflict
 	}
-	if current.RetentionDays == in.RetentionDays {
+	// Reopening a suspended clock can delete old samples even when its
+	// configured duration is unchanged. Only trust the persisted policy.
+	if current.RetentionDays == in.RetentionDays && !current.RetentionPaused {
 		return out, nil
 	}
 	var rows *sql.Rows
@@ -114,6 +118,7 @@ func (s *Service) MonitorReview(ctx context.Context, in api.SSHMonitorImpact) (a
 
 func (s *Service) MonitorApply(ctx context.Context, in api.SSHMonitorApply) (api.SSHMonitorPolicy, error) {
 	v := in.Policy
+	v.RetentionPaused = false
 	err := s.Run(ctx, "ssh.monitor_apply", monitorPermission, func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		impact, err := s.monitorImpact(ctx, tx, a.Space, v)
 		if err != nil {

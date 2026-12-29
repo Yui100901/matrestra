@@ -18,6 +18,7 @@ var files embed.FS
 var page []byte
 
 var Bundle = module.Bundle{Manifest: manifest, Migrations: files, Page: page,
-	Space:   &app.SpaceHooks,
-	Objects: &module.ObjectProvider{ScopeOnly: true, Read: "ssh.read", Source: "nodes"},
+	BeforeResume: app.BeforeResume,
+	Space:        &app.SpaceHooks,
+	Objects:      &module.ObjectProvider{ScopeOnly: true, Read: "ssh.read", Source: "nodes"},
 }
