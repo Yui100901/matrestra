@@ -182,11 +182,8 @@ func (s *Service) Apply(ctx context.Context, in api.BatchApply) (api.Batch, erro
 			if prior.Header.Actor != a || !slices.Equal(exclusions(prior), in.Choice.Exclude) {
 				return access.ErrDenied
 			}
-			if err := s.canRead(ctx, tx, &prior); err != nil {
-				return err
-			}
-			out = prior.view()
-			return nil
+			out, err = s.readProgress(ctx, tx, &prior)
+			return err
 		}
 		// Re-evaluate the saved preview in this writer. No grants, membership
 		// or module state can change between this check and the first wave.

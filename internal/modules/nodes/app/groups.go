@@ -272,14 +272,19 @@ func (s *Service) GroupSave(ctx context.Context, in api.SaveNodeGroup) (api.Node
 		if n, err := res.RowsAffected(); err != nil || n != 1 {
 			return access.ErrConflict
 		}
-		if x.Current == nil || !slices.Equal(x.Current.Members, g.Members) {
-			if x.Current != nil {
-				if _, err := tx.ExecContext(ctx, "DELETE FROM node_members WHERE space_id=? AND group_id=?", a.Space, g.ID); err != nil {
-					return err
-				}
+		// Unchanged placements retain their original revision. Removing a
+		// node or assigning another role ends its previous authorization.
+		for _, id := range x.Removed {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM node_members WHERE space_id=? AND group_id=? AND node_id=?", a.Space, g.ID, id); err != nil {
+				return err
 			}
+		}
+		if len(x.Added)+len(x.Reassigned) > 0 {
 			for _, m := range g.Members {
-				if _, err := tx.ExecContext(ctx, "INSERT INTO node_members(space_id,group_id,node_id,scene_role) VALUES(?,?,?,?)", a.Space, g.ID, m.ID, m.SceneRole); err != nil {
+				if _, err := tx.ExecContext(ctx, `INSERT INTO node_members(space_id,group_id,node_id,scene_role,placement_revision)
+ VALUES(?,?,?,?,?) ON CONFLICT(space_id,group_id,node_id) DO UPDATE SET
+ scene_role=excluded.scene_role,placement_revision=excluded.placement_revision
+ WHERE node_members.scene_role<>excluded.scene_role`, a.Space, g.ID, m.ID, m.SceneRole, g.Revision); err != nil {
 					return err
 				}
 			}

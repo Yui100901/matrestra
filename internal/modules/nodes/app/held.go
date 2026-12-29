@@ -14,7 +14,8 @@ import (
 
 // HeldTarget rechecks a previously frozen member without expanding the
 // current group. RequireTargets validates the whole revision at submission.
-// An addition during a run cannot join it, and a removal cannot be ignored.
+// The frozen placement must be continuous, even if the same node and role
+// have returned to the group before the next poll.
 func (s *Service) HeldTarget(ctx context.Context, tx *sql.Tx, a access.Subject, snapshotID string, n api.Node) (string, error) {
 	x, err := activeSnapshot(ctx, tx, a.Space, snapshotID)
 	if err != nil {
@@ -29,15 +30,16 @@ func (s *Service) HeldTarget(ctx context.Context, tx *sql.Tx, a access.Subject, 
 		return "", access.ErrConflict
 	}
 	var role string
-	err = store.Repeated(tx).QueryRowContext(ctx, `SELECT m.scene_role FROM node_members m JOIN node_groups g ON m.space_id=g.space_id AND m.group_id=g.id
- WHERE m.space_id=? AND m.group_id=? AND m.node_id=? AND g.retired=0`, a.Space, f.Group.ID, n.ID).Scan(&role)
+	var since int64
+	err = store.Repeated(tx).QueryRowContext(ctx, `SELECT m.scene_role,m.placement_revision FROM node_members m JOIN node_groups g ON m.space_id=g.space_id AND m.group_id=g.id
+ WHERE m.space_id=? AND m.group_id=? AND m.node_id=? AND g.retired=0`, a.Space, f.Group.ID, n.ID).Scan(&role, &since)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", access.ErrDenied
 	}
 	if err != nil {
 		return "", err
 	}
-	if role != f.Group.Members[i].SceneRole {
+	if since > f.Group.Revision || role != f.Group.Members[i].SceneRole {
 		return "", access.ErrConflict
 	}
 	owner, reviewer, err := s.lookups(ctx, tx, x)
