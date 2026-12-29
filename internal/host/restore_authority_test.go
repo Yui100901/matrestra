@@ -56,7 +56,10 @@ func TestRestorePendingAuthority(t *testing.T) {
 		t.Fatal("restored email confirmation", err)
 	}
 	m.tick(t)
-	if last := m.latest(t, sender, "cancelled"); last.ID != queued.ID || len(m.sent) != count {
+	// A historical queue cannot prove the original relay did not receive it.
+	// Live cancellation is covered by TestNotificationSuspendRestart.
+	if last := m.latest(t, sender, "unknown"); last.ID != queued.ID || last.Reason != "suspended" ||
+		last.NextAt != 0 || last.CanRetry || len(m.sent) != count {
 		t.Fatal("replayed mail or lost receipt")
 	}
 
