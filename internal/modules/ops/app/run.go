@@ -62,6 +62,21 @@ func (s *Service) savePlan(ctx context.Context, tx *sql.Tx, f snapshot) (string,
 	return d.ID, nil
 }
 
+// Reserve this wave only. Aliases and different accounts for the same
+// trusted SSH host share a slot, including across space boundaries.
+func (s *Service) reserveBatch(ctx context.Context, tx *sql.Tx, r *run) error {
+	var keys []string
+	for _, i := range next(r) {
+		if i >= len(r.Frozen.Hosts) {
+			return access.ErrConflict
+		}
+		keys = append(keys, r.Frozen.Hosts[i].Binding.Trusted.Fingerprint)
+	}
+	t := r.Frozen.Actor.Trace(r.Summary.ID)
+	t.Cause = r.Cause
+	return s.Bus.SetQueuedResources(ctx, tx, t, work.Route{Module: batch.Module, Name: batch.Kind}, r.Job, keys)
+}
+
 func (s *Service) enqueue(ctx context.Context, tx *sql.Tx, r *run) error {
 	if err := sessionAvailable(ctx, tx, r); err != nil {
 		return err
@@ -74,6 +89,9 @@ func (s *Service) enqueue(ctx context.Context, tx *sql.Tx, r *run) error {
 		return err
 	}
 	r.Job, r.Summary.Status, r.Prepared = job, "running", false
+	if err := s.reserveBatch(ctx, tx, r); err != nil {
+		return err
+	}
 	return s.save(ctx, tx, r)
 }
 func (s *Service) start(ctx context.Context, tx *sql.Tx, f snapshot, due int64) (string, error) {

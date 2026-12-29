@@ -86,12 +86,15 @@ export default function CommandSession({ client, detail, servers, disabled, prev
   return <section aria-label="命令会话" className={s.stack}>
     <div className={s.actions}>
       <strong>命令会话 · {detail.definition.command} {detail.definition.preset}</strong>
-      <Tag>{state[data.status]}</Tag>
+      <Tag>{data.queued ? '本批排队中' : state[data.status]}</Tag>
       <span className={s.grow}>{data.targets.length} 台接收</span>
       {running && data.targets.length > 1 && <Button danger loading={action.busy} disabled={disabled || !pending.length}
         onClick={() => send()}>{other.length ? '停止本轮' : '停止全部'}</Button>}
     </div>
     {!!action.error && <Alert type="warning" title={action.error} />}
+    {running && data.queued && <div className={s.muted}>
+      同一台服务器每次只执行一个运维批次。等待时可以停止本机，派发前会重新核对权限。
+    </div>}
     {running && <div className={s.muted}>回显按完整行脱敏。停止请求发出后请等待主机确认，已发生的操作不会撤销。</div>}
     {data.limited && <div className={s.problem}>实时回显已达上限，结束后请核对逐机回执。</div>}
     {data.hold ? <div className={s.problem}>

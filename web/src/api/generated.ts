@@ -2706,6 +2706,7 @@ export interface OpsEcho {
   stderr?: string;
 }
 export interface OpsCommandSession {
+  queued?: boolean;
   busy?: Array<OpsSessionBusy>;
   hold?: string;
   session: string;

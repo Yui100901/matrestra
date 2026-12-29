@@ -194,6 +194,12 @@ func (s *Service) CommandSession(ctx context.Context, in api.OpsSessionQuery) (a
 		out = api.OpsCommandSession{Session: r.Summary.Session, Run: r.Summary.ID, Status: r.Summary.Status, Definition: d,
 			After: len(v.Echo), Echo: append([]api.OpsEcho{}, v.Echo[in.After:]...), Limited: v.Limited,
 			Targets: []api.OpsSessionTarget{}, Rounds: []api.OpsSessionRound{}}
+		if r.Summary.Status == "running" {
+			out.Queued, err = s.Bus.QueuedJob(ctx, tx, a.Space, r.Job)
+			if err != nil {
+				return err
+			}
+		}
 		out.Busy, out.Hold, err = sessionReservations(ctx, tx, a, out.Session, "")
 		if err != nil {
 			return err
@@ -248,6 +254,19 @@ func (s *Service) CommandStop(ctx context.Context, in api.OpsCommandStop) (api.O
 		if r.Terminal.Stop == nil {
 			r.Terminal.Stop = map[string]bool{}
 		}
+		active := r.Active
+		queued := false
+		if !r.Prepared {
+			queued, err = s.Bus.QueuedJob(ctx, tx, a.Space, r.Job)
+			if err != nil {
+				return err
+			}
+			if !queued {
+				// Claim already reserved this wave. Until preparation, leave
+				// its stopped nodes for perform so a later wave cannot use it.
+				active = next(&r)
+			}
+		}
 		for i, v := range r.Results {
 			if in.Node != "" && v.Node != in.Node || v.Status != "inflight" && v.Status != "pending" || r.Terminal.Stop[v.Node] {
 				continue
@@ -255,7 +274,7 @@ func (s *Service) CommandStop(ctx context.Context, in api.OpsCommandStop) (api.O
 			r.Terminal.Stop[v.Node] = true
 			// Stop later waves even if the current wave subsequently
 			// crosses the failure threshold and no more jobs are queued.
-			if v.Status == "pending" && !slices.Contains(r.Active, i) {
+			if v.Status == "pending" && !slices.Contains(active, i) {
 				v.Status, v.Exit = "stopped", -1
 				r.Results[i] = v
 				if err := s.event(ctx, tx, &r, v); err != nil {
@@ -271,6 +290,11 @@ func (s *Service) CommandStop(ctx context.Context, in api.OpsCommandStop) (api.O
 		}
 		if out.Accepted == 0 {
 			return nil
+		}
+		if queued {
+			if err := s.reserveBatch(ctx, tx, &r); err != nil {
+				return err
+			}
 		}
 		return s.save(ctx, tx, &r)
 	})

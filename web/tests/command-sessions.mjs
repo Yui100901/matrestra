@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { launch } from './runtime.mjs'
@@ -97,7 +98,32 @@ try {
       assert.equal((await peer.control()).commands, 2)
       assert.equal(await page.getByText(/fixture-hidden|not-public/).count(), 0)
       await noOverflow(page)
-      console.log('Command session streams, stops, resumes one server and rechecks both authorized receivers')
+      // Two independent sessions target the same trusted receiver. Stopping
+      // the waiting one must not send another command or stop its predecessor.
+      const enqueue = async () => {
+        const definition = { name: '排队核对', kind: 'command', nodes: [target.nodeId], command: 'kernel', threshold: 1, batches: [1] }
+        const { id } = await call('ops/preview', { action: 'run', session: 'new', requestId: randomUUID(), definition })
+        const { token } = await call('ops/review', { id })
+        return (await call('ops/apply', { id, token })).runId
+      }
+      await host.control('hold')
+      const owner = await enqueue()
+      const waiting = await enqueue()
+      await page.goto(url + '/console/ops?run=' + waiting)
+      await text(session, '本批排队中').waitFor()
+      await session.getByText(/派发前会重新核对权限/).waitFor()
+      const queued = await call('ops/command/session', { run: waiting, after: 0 })
+      assert.equal(queued.queued, true)
+      assert.equal(queued.echo.length, 0)
+      assert.ok(!JSON.stringify(queued).includes(owner))
+      const [stopped] = await Promise.all([page.waitForResponse('**/ops/command/stop'), button(session, '停止本机').click()])
+      assert.equal((await stopped.json()).accepted, 1)
+      assert.equal((await call('ops/command/session', { run: owner, after: 0 })).status, 'running')
+      assert.equal((await call('ops/command/stop', { run: owner })).accepted, 1)
+      await text(session, '已停止').first().waitFor()
+      assert.equal((await host.control()).commands, 3)
+      await noOverflow(page)
+      console.log('Command session streams, stops, resumes and cancels a separate queued round')
     })
   }, ['services', 'logs', 'ops'], { viewport: { width: 1440, height: 900 } })
 } finally { await browser.close() }
