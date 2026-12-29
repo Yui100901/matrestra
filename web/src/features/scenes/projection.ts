@@ -4,7 +4,13 @@ import type { FieldSpec, GraphNode, GraphPort, SceneOperation, SceneTemplate } f
 // A narrower projection stays valid when its template is widened.
 export function fitsTemplate(field: FieldSpec, all: FieldSpec[]) {
   const base = all.find(f => f.key === field.key)
-  if (!base || base.type !== field.type || base.unit !== field.unit || base.required && !field.required) return false
+  return !!base && fitsArgument(field, base)
+}
+
+// A mapping may rename its source. Every possible value must still fit
+// the destination, including the absence of an optional field.
+export function fitsArgument(field: FieldSpec, base: FieldSpec) {
+  if (base.type !== field.type || base.unit !== field.unit || base.required && !field.required) return false
   if (base.minimum != null && (field.minimum == null || field.minimum < base.minimum)) return false
   if (base.maximum != null && (field.maximum == null || field.maximum > base.maximum)) return false
   if (field.maxLength > base.maxLength) return false
@@ -25,7 +31,7 @@ export function projectionIssue(t: SceneTemplate, o: SceneOperation) {
 
 // A field reselected from the new template can have the old name but no
 // longer match the pinned graph. Keep the same port rules as domain.Graph.
-function matchesPort(port: GraphPort, field: FieldSpec) {
+export function matchesPort(port: GraphPort, field: FieldSpec) {
   if (port.name !== field.key) return false
   if (port.kind === 'text') return field.type === 'string'
   if (port.kind === 'select') return field.type === 'string' && !!field.choices?.length &&

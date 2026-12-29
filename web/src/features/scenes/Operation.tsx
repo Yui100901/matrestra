@@ -3,6 +3,7 @@ import { Alert, Button, Input, InputNumber, Select } from 'antd'
 import type { Client } from '../../api/client'
 import type { FieldSpec, GraphNode, SceneChild, SceneEffect, SceneInstance, SceneOperation, SceneRole, SceneTemplate } from '../../api/generated'
 import { useQuery } from '../../patterns/useQuery'
+import { defaultArguments, endFields } from './arguments'
 import type { useFlow } from './useFlow'
 import { Arguments, Projection } from './Parameters'
 import { current, keyOf, option, ProjectChoice, replaceAt, sources, templateFor, version, type Edit } from './common'
@@ -10,8 +11,7 @@ import s from '../../patterns/Fields.module.css'
 
 type Ends = { ends: GraphNode[]; outputs: FieldSpec[] }
 function available({ ends, outputs }: Ends, id: string) {
-  const end = ends.find(n => n.id === id)
-  return outputs.filter(f => end?.outputs?.some(p => p.name === f.key))
+  return endFields(outputs, ends.find(n => n.id === id))
 }
 
 function End({ ends, value, change }: { ends: GraphNode[]; value: string; change: (v: string) => void }) {
@@ -28,7 +28,7 @@ function Effect({ client, instance, roles, item, flow, fields, output, change }:
   const id = instance.bindings?.find(b => b.role === item.role)?.target ?? ''
   const node = useQuery(client,'nodeDetail',{ id }, !!id)
   const actions = node.data?.schema.actions?.filter(a => a.risk === 'normal' && role?.fields.includes('action.' + a.key)) ?? []
-  const inputs = actions.find(a => a.key === item.action)?.inputs ?? []
+  const selected = actions.find(a => a.key === item.action)
   const values = flow ? available(output, item.end) : fields
   return <div className={s.stack}>
     <div className={s.fields}>
@@ -39,13 +39,14 @@ function Effect({ client, instance, roles, item, flow, fields, output, change }:
       <label className={s.field}>设备动作<Select aria-label="设备动作" value={item.action || undefined} disabled={!role}
         placeholder="选择已允许的动作" options={actions.map(a => option(a.key))} onChange={action => {
           const spec = actions.find(v => v.key === action)
-          const inputs = (spec?.inputs ?? []).filter(f => values.some(v => v.key === f.key && v.type === f.type && v.unit === f.unit))
-            .map(f => ({ key: f.key, from: f.key, literalJson: '' }))
+          const inputs = defaultArguments(values, spec?.inputs ?? [])
           change({ ...item, action, inputs })
         }} /></label>
     </div>
-    {node.error && <Alert type="error" title={node.error} />}
-    <Arguments from={values} to={inputs} values={item.inputs ?? []} change={inputs => change({ ...item,inputs })} />
+    {node.error && <Alert type="error" title={node.error} action={<Button onClick={node.reload}>重新读取动作</Button>} />}
+    {item.action && id && !node.data && !node.error && <div className={s.muted}>正在读取动作参数…</div>}
+    {item.action && <Arguments from={values} to={selected && (selected.inputs ?? [])}
+      values={item.inputs ?? []} change={inputs => change({ ...item,inputs })} />}
   </div>
 }
 
@@ -74,7 +75,8 @@ function Child({ client, project, output, item, change }: {
     </div>
     {list.error && <Alert type="error" title={list.error} />}
     {!op && item.operation.key && <div className={s.muted}>已固定 {version(item.operation)}。跨项目调整时，请重新选择被调用项目。</div>}
-    {op && <Arguments from={available(output,item.end)} to={op.inputs ?? []} values={item.inputs ?? []} change={inputs => change({ ...item,inputs })} />}
+    {(op || item.operation.key && !list.data && !list.error) &&
+      <Arguments from={available(output,item.end)} to={op && (op.inputs ?? [])} values={item.inputs ?? []} change={inputs => change({ ...item,inputs })} />}
   </div>
 }
 

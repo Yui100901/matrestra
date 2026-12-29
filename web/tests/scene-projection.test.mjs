@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { checkArguments, defaultArguments, endFields } from '../src/features/scenes/arguments.ts'
 import test from 'node:test'
 import { fitsTemplate, graphProjectionIssue, projectionIssue } from '../src/features/scenes/projection.ts'
 
@@ -49,4 +50,73 @@ test('the selected graph validates defaults, input sources, choices and matching
   assert.equal(check(operation, { kind: 'text' }), '')
   assert.equal(check(operation, { kind: 'select', options: ['a', 'b'] }), '')
   assert.match(check(operation, { kind: 'select', options: ['b'] }), /开放输入/)
+})
+
+test('automatic and manual argument choices require the whole source domain to fit', () => {
+  const source = { ...field, maximum: 8 }
+  const mapping = { key: field.key, from: field.key, literalJson: '' }
+  assert.deepEqual(defaultArguments([source], [field]), [mapping])
+  for (const change of [{ maximum: 11 }, { maximum: null }, { minimum: -1 }, { required: false },
+    { type: 'integer' }, { unit: '' }]) {
+    const from = [{ ...source, ...change }]
+    assert.deepEqual(defaultArguments(from, [field]), [])
+    const { fields: [checked] } = checkArguments(from, [field], [mapping])
+    assert.deepEqual(checked.sources, [])
+    assert.match(checked.issue, /原引用/)
+    assert.deepEqual(checked.value, mapping)
+  }
+  const text = { key: 'style', type: 'string', maxLength: 8, choices: ['a', 'b'] }
+  assert.equal(defaultArguments([{ ...text, choices: ['a'] }], [text]).length, 1)
+  assert.deepEqual(defaultArguments([{ ...text, choices: ['c'] }], [text]), [])
+  assert.deepEqual(defaultArguments([{ ...text, maxLength: 9 }], [text]), [])
+})
+
+test('a renamed target keeps explicit compatible mappings separate from removed parameters', () => {
+  const from = [{ ...field, key: 'brightness' }]
+  const old = { key: 'brightness', from: 'brightness', literalJson: '' }
+  const current = { ...old, key: 'level' }
+  const literal = { key: 'mode', from: '', literalJson: 'true' }
+  const values = [old, current, literal]
+  const original = structuredClone(values)
+  const to = [field, { key: 'mode', type: 'boolean', required: true }]
+  assert.deepEqual(defaultArguments(from, to), [])
+  const { removed, kept, fields } = checkArguments(from, to, values)
+  assert.deepEqual(removed, [old])
+  assert.deepEqual(kept, [current, literal])
+  assert.deepEqual(fields[0].sources, from)
+  assert.ok(fields.every(f => !f.issue))
+  assert.deepEqual(values, original)
+  assert.deepEqual(checkArguments(from, [], values).removed, original)
+  assert.match(checkArguments(from, to, [old]).fields[0].issue, /请选择/)
+  assert.equal(checkArguments(from, [{ ...field, required: false }], []).fields[0].issue, '')
+})
+
+test('only matching ports on the selected exit can supply arguments', () => {
+  const output = { name: field.key, kind: field.type, required: true }
+  const exit = p => endFields([field], { outputs: [{ ...output, ...p }] })
+  assert.deepEqual(exit({ kind: 'text' }), [])
+  assert.deepEqual(exit({ name: 'elsewhere' }), [])
+  assert.equal(defaultArguments(exit({}), [field]).length, 1)
+  assert.deepEqual(defaultArguments(exit({ required: false }), [field]), [])
+  assert.equal(defaultArguments(exit({ required: false }), [{ ...field, required: false }]).length, 1)
+})
+
+test('fixed JSON values must fit the destination without type coercion', () => {
+  function accepts(target, literalJson) {
+    const input = { key: 'level', from: '', literalJson }
+    return !checkArguments([], [{ ...field, ...target }], [input]).fields[0].issue
+  }
+  const integer = { type: 'integer' }
+  for (const invalid of ['', 'null', 'true', 'NaN', '1.0', '1e0', '"1"', '-1', '11', '[]']) {
+    assert.equal(accepts(integer, invalid), false, invalid)
+  }
+  assert.ok(accepts(integer, '0') && accepts(integer, ' 10 '))
+  assert.ok(accepts({}, '1e0') && !accepts({}, '1e999'))
+  assert.ok(!accepts({ ...integer, maximum: null }, '9007199254740992'))
+  const text = { type: 'string', maxLength: 2 }
+  assert.ok(accepts(text, '""') && accepts(text, '"😀中"'))
+  assert.ok(!accepts(text, '1') && !accepts(text, '"abc"'))
+  assert.ok(!accepts({ ...text, choices: ['a'] }, '"b"'))
+  assert.ok(!accepts({ ...text, maxLength: 4096 }, JSON.stringify('中'.repeat(1365))))
+  assert.ok(accepts({ type: 'boolean' }, 'false') && !accepts({ type: 'boolean' }, '"true"'))
 })
