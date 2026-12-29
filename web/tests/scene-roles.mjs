@@ -2,13 +2,14 @@ import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
 import { api, assign, bootstrap, box, button, enable, field, member, noOverflow, text } from './live.mjs'
 import { selectSceneOption } from './scene-preview.mjs'
+import { desktop, layouts } from './scene-replay.mjs'
 import { sensorSchema } from './sensor-fixture.mjs'
 
 const browser = await launch()
 try {
   await withHost('dist-complete', async (url, code) => {
     const admin = await browser.newPage()
-    const page = await browser.newPage({ viewport: { width: 390, height: 844 } })
+    const page = await browser.newPage({ viewport: layouts[1] ?? desktop })
     const types = '/api/v1/nodes/types'
     const requests = [], saves = [], errors = [], unexpected = []
     page.setDefaultTimeout(12000)
@@ -95,7 +96,7 @@ try {
     await api(admin, url, 'iam/bindings/revoke', { id: access.id, revision: access.revision })
     await api(page, url, 'nodes/types', undefined, 403)
     requests.length = 0
-    await page.setViewportSize({ width: 320, height: 840 })
+    await page.setViewportSize(layouts[0])
     await open(true)
     await page.getByText(/查看节点类型.*nodes.types/).waitFor()
     await page.getByText(/lamp × 1 .*v1.*property.brightness/).waitFor()

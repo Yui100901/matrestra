@@ -20,6 +20,12 @@
 .toolbar h1 { font-size: 19px; margin: 0; }
 /* Keep the click wave inside the toolbar when the loading icon disappears. */
 .toolbar .preview { min-inline-size: 8em; }
+.diagnosis { min-width: 0; overflow-wrap: anywhere; }
+.diagnosis summary { cursor: pointer; font-weight: 500; }
+.diagnosis pre {
+  margin: 0; padding: 8px; background: var(--subtle); border-radius: 6px;
+  white-space: pre-wrap; font: 13px/1.6 ui-monospace, monospace; max-height: 35vh; overflow: auto;
+}
 .directory { display: grid; gap: var(--gap); grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); }
 .card { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 9px; display: grid; align-content: start; gap: 8px; }
 .card h3 { margin: 0; font-size: 16px; }

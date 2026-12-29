@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { api, assign, box, button, field, member, noOverflow, settledDialog, text } from './live.mjs'
 import { randomUUID } from 'node:crypto'
 import { selectSceneOption } from './scene-preview.mjs'
-import { sizes } from './scene-replay.mjs'
+import { layouts } from './scene-replay.mjs'
 
 const link = (p, name) => p.getByRole('link', { name, exact: true })
 const catalog = (page, url, id) => api(page, url, 'scenes/catalog', { id })
@@ -10,7 +10,7 @@ const catalog = (page, url, id) => api(page, url, 'scenes/catalog', { id })
 // The timed replay uses neither these extra data nor these extra requests.
 export async function cancelBinding(source, url) {
   const page = await source.context().newPage()
-  await page.setViewportSize(sizes[0])
+  await page.setViewportSize(layouts[0])
   const { searchParams } = new URL(source.url())
   const project = searchParams.get('project')
   const before = await catalog(page, url, project)
@@ -77,7 +77,7 @@ export async function sceneDirectory(browser, admin, source, url) {
   const { instances } = await catalog(page, url, project)
   const last = instances.filter(item => item.name.startsWith('分会场')).at(-1)
   const row = page.locator('[data-list-row="' + last.id + '"]')
-  for (const viewport of sizes) {
+  for (const viewport of layouts) {
     await page.setViewportSize(viewport)
     reads.length = 0
     await page.goto(directory)
@@ -123,7 +123,7 @@ export async function sceneDirectory(browser, admin, source, url) {
   assert.equal(await link(page, '查看流程运行').count(), 0)
   assert.deepEqual(errors, [])
 
-  const user = await browser.newPage({ viewport: sizes[0] })
+  const user = await browser.newPage({ viewport: layouts[0] })
   const reader = await member(admin, user, url, 'sceneviewer', '场景查看员')
   await assign(admin, url, reader.id, '项目查看', ['projects.read'])
   const scope = { project, environment: v.environment, node: v.id, object: v.id }
@@ -149,5 +149,5 @@ export async function sceneDirectory(browser, admin, source, url) {
   await user.goto(directory + '&scene=' + last.id)
   await text(user, '当前场景不可用，请重新选择实例。').waitFor()
   await Promise.all([page.close(), user.close()])
-  console.log('Scene list, previous template, lost update, pinned history and per-instance roles passed at 320/390/1440')
+  console.log('Scene list, previous template, lost update, pinned history and per-instance roles passed at', layouts.map(v => v.width).join('/'))
 }

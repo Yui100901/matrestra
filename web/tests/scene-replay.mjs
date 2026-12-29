@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 
-const phone = { width: 320, height: 840 }
-export const sizes = [phone, { width: 390, height: 844 }, { width: 1440, height: 900 }]
+export const desktop = { width: 1440, height: 900 }
+export const sizes = [{ width: 320, height: 840 }, { width: 390, height: 844 }, desktop]
+// Daily administration uses the desktop. Keep the original responsive
+// checks opt-in and the separate six-group #296 replay intact.
+export const layouts = process.env.MATRESTRA_SCENE_LAYOUTS === '1' ? sizes : [desktop]
 
 // Only synthetic scene traffic. Never record names, credentials, cookies,
 // proofs, response bodies or free-form parameter values.
@@ -91,6 +94,20 @@ export function trace() {
   return { watch, controls, result: async () => { await Promise.all(readings); return events } }
 }
 
+// Keep the host and fixture locations for failures before the first scene
+// request. Never copy raw exception messages, command lines or local paths.
+export function failureLocation(err) {
+  const frames = typeof err?.stack === 'string'
+    ? err.stack.match(/\b(?:runtime|scenes|scene-preview|scene-directory|scene-flow-draft|sensor-fixture|commerce|live)\.mjs:\d{1,6}\b/g) : []
+  const codes = ['EACCES', 'EADDRINUSE', 'EADDRNOTAVAIL', 'ECONNREFUSED', 'ECONNRESET', 'EBUSY', 'ENOTEMPTY', 'ENOENT', 'ETIMEDOUT']
+  const type = ['AssertionError', 'TimeoutError'].includes(err?.name) ? err.name : 'Error'
+  const code = codes.includes(err?.code) ? err.code : undefined
+  const host = err?.message === 'Host stopped during startup' ? 'startup' :
+    err?.message === 'Host did not become ready' ? 'readiness' :
+    err?.message === 'Host did not exit cleanly' ? 'shutdown' : undefined
+  return { type, code, host, at: frames?.[0], callers: frames?.slice(1, 4) ?? [] }
+}
+
 // CI runs each complete business path once. Opt in to full, fresh databases
 // for every (assembly, viewport, round) and retain the first failure as-is.
 export async function exercise(browser, paths) {
@@ -104,7 +121,7 @@ export async function exercise(browser, paths) {
   let failures = 0
   for (const tag of tags) {
     assert.ok(Object.hasOwn(paths, tag))
-    for (const viewport of rounds ? selected : [phone]) {
+    for (const viewport of rounds ? selected : [layouts[0]]) {
       for (let round = 1; round <= (rounds || 1); round++) {
         const log = rounds && trace()
         let failed
@@ -113,9 +130,7 @@ export async function exercise(browser, paths) {
           if (log && log.watch.compare) assert.equal(log.controls.length, 3, 'missing control')
         } catch (err) {
           if (!rounds) throw err
-          const frames = err.stack?.match(/(?:scenes|scene-preview|live)\.mjs:\d+/g) ?? []
-          failed = { type: ['AssertionError', 'TimeoutError'].includes(err.name) ? err.name : 'Error',
-            at: frames[0], callers: frames.slice(1, 4) }
+          failed = failureLocation(err)
           failures++
           await Promise.all(browser.contexts().map(c => c.close()))
         }

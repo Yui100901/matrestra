@@ -75,6 +75,7 @@ export function Bindings({ client, catalog, detail, draft, update }: Edit) {
   const t = templateFor(catalog.templates, v)
   const set = (patch: Partial<SceneInstance>) => update({ ...draft, instance: { ...v, ...patch } })
   const roles = t?.roles ?? []
+  const bindings = v.bindings ?? []
   const nodes = useRead(client, 'nodeList', !!roles.length)
   const links = detail.references.filter(r => r.environment === v.environment && !r.resource.retired && !r.resource.historical)
   return <div className={s.stack}>
@@ -91,20 +92,30 @@ export function Bindings({ client, catalog, detail, draft, update }: Edit) {
     </div>
     {nodes.error && <Alert type="error" title={nodes.error} />}
     {roles.map(r => {
-      const selected = (v.bindings ?? []).filter(b => b.role === r.key)
-      const rest = (v.bindings ?? []).filter(b => b.role !== r.key)
-      const eligible = links.filter(link => !rest.some(b => b.target === link.resource.id) && link.capability === r.capability && link.purposes.includes('READ') &&
+      const selected = bindings.filter(b => b.role === r.key)
+      // A device can have multiple project entries, but only one binding in the whole instance.
+      const eligible = links.filter(link => !bindings.some(b => b.target === link.resource.id && (b.role !== r.key || b.reference !== link.id)) &&
+        link.capability === r.capability && link.purposes.includes('READ') &&
         r.fields.every(f => link.fields.includes(f)) && nodes.data?.some(n => n.id === link.resource.id && !n.retired &&
           n.typeId === r.typeId && n.version === r.capability && n.revision === link.resource.revision))
+      const available = new Set(eligible.map(link => link.resource.id)).size
+      function change(refs: string[]) {
+        // Never rebuild untouched bindings from a partial or still-loading node list.
+        const next = bindings.filter(b => b.role !== r.key || refs.includes(b.reference))
+        for (const link of eligible) {
+          if (!refs.includes(link.id) || next.some(b => b.target === link.resource.id)) continue
+          next.push({ role: r.key, reference: link.id, entry: link.entry, target: link.resource.id, targetRevision: link.resource.revision })
+        }
+        set({ bindings: next })
+      }
       return <div key={r.key} className={s.field}>
         <span>{r.key} · v{r.capability} · 已绑定 {selected.length} / {r.count} 台</span>
         <Select aria-label={'绑定 ' + r.key} mode="multiple" maxCount={r.count} placeholder="选择项目中的设备引用"
           value={selected.map(b => b.reference)} loading={!nodes.data && !nodes.error}
           options={eligible.map(l => option(l.id, l.resource.name + ' · ' + l.entry))}
-          onChange={refs => set({ bindings: [...rest, ...eligible.filter(l => refs.includes(l.id)).map(l =>
-            ({ role: r.key, reference: l.id, entry: l.entry, target: l.resource.id, targetRevision: l.resource.revision }))] })} />
+          onChange={change} />
         <span className={s.muted}>{r.fields.join(' · ')}</span>
-        {nodes.data && eligible.length < r.count && <Alert type="warning" title="可选设备不足。请到项目管理核对引用、字段、设备版本和读取权限。" />}
+        {nodes.data && available < r.count && <Alert type="warning" title="可选设备不足。请到项目管理核对引用、字段、设备版本和读取权限。" />}
       </div>
     })}
   </div>

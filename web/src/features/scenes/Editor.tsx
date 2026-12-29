@@ -1,6 +1,8 @@
 import CopyableID from '../../patterns/CopyableID'
+import CopyValue from '../../patterns/CopyValue'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Button, ConfigProvider } from 'antd'
+import { Failure } from '../../api/client'
 import { newRequestId } from '../../api/requestId'
 import type { Account, SceneBinding, SceneChange, SceneImpact, SceneOperation } from '../../api/generated'
 import { useDraft } from '../../patterns/useDraft'
@@ -11,6 +13,7 @@ import { useRoleTypes } from './useRoleTypes'
 import Operation from './Operation'
 import { parkFlow } from './flowDraft'
 import { useFlow } from './useFlow'
+import { previewEvidence } from './previewEvidence'
 import { keyOf, schema, sources, templateFor, titles, version, type Data } from './common'
 import s from '../../patterns/Fields.module.css'
 import EditorModal from '../../patterns/EditorModal'
@@ -90,6 +93,8 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
   const direct = draft.action === 'template' || first || rename
   const target = data.catalog.instances.find(v => v.id === (draft.operation?.ref ?? draft.ref)?.instanceId)
   const [preview, show] = useState<{ change: SceneChange; result: SceneImpact }>()
+  const [failure, remember] = useState<{ change: SceneChange; text: string }>()
+  const sequence = useRef(0)
   // Only the exact draft the user previewed can advance to review and apply.
   const types = useRoleTypes(data.client, original.template, canReadTypes, !!draft.template?.roles?.length)
   const impact = preview?.change === draft && !types.message ? preview.result : undefined
@@ -132,22 +137,43 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
     if (!resumed && draft === original) close()
     else discard(close)
   }
+  async function readPreview(phase: 'initial' | 'recheck') {
+    const sent = { phase, sequence: ++sequence.current, sentAt: Date.now(), width: window.innerWidth, height: window.innerHeight }
+    try {
+      return await client.call('scenePreview', draft)
+    } catch (err) {
+      if (err instanceof Failure && !client.signal.aborted) {
+        const text = previewEvidence(draft, target, sent, err)
+        if (text) remember({ change: draft, text })
+      }
+      throw err
+    }
+  }
   function inspect() {
     if (blocked || impact) return
     void run(async () => {
       show(undefined)
+      remember(undefined)
       if (direct) {
         saved(await client.call('sceneApply', { change: draft, requestId: first ? requestId : undefined }))
       } else {
-        show({ change: draft, result: await client.call('scenePreview', draft) })
+        show({ change: draft, result: await readPreview('initial') })
       }
     })
   }
   const title = titles[draft.action] ?? '场景配置'
+  const diagnosis = failure && <details className={css.diagnosis}>
+    <summary>查看预览排查信息</summary>
+    <p>记录的是失败请求发出时的版本、数量和请求编号。仅在本次编辑中保留，请核对后再分享。</p>
+    <pre>{failure.text}</pre>
+    <CopyValue label="复制排查信息" value={failure.text} />
+  </details>
   const hintLine = hint && <Alert type="info" title={hint} />
   const feedback = <>
     {preview && !impact && <Alert type="warning" title="预览期间内容已修改，请按当前内容重新预览。" />}
+    {failure && failure.change !== draft && <Alert type="warning" title="上次失败对应修改前的内容，请按当前内容重新预览。" />}
     {error && <Alert type="error" title={error} />}
+    {!impact && diagnosis}
   </>
   return <>
     {stop ? !impact && <EditorModal title={title} onCancel={cancel}
@@ -176,11 +202,12 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
     {impact && <Sensitive client={client} title={titles[draft.action] ?? '复核变更'}
       danger={stop ? '停用后停止新的调用和未下发的动作，已发出的命令仍需核实。' :
         draft.action === 'bind' ? '旧绑定的操作将失效。请复核设备及需要重新发布的操作。' : '请核对本次发布的范围和版本。'}
-      unchanged={async () => JSON.stringify(await client.call('scenePreview', draft)) === JSON.stringify(impact)}
+      unchanged={async () => JSON.stringify(await readPreview('recheck')) === JSON.stringify(impact)}
       {...(impact.verification ? { verify: proof => client.call('sceneReview', { change: draft, proof }) } :
         { acknowledge: () => client.call('sceneReview', { change: draft }) })}
       submit={async token => saved(await client.call('sceneApply',{ change: draft, token }))}
-      close={() => { show(undefined); clear() }}>
+      close={() => { show(undefined); remember(undefined); clear() }}>
+      {diagnosis}
       {target && <div className={s.note}>
         <strong>实例 · {target.name}</strong> <CopyableID value={target.id} label="复制实例编号" />
         {target.bindings?.map(b => <div key={b.reference}>{binding(b)}</div>)}

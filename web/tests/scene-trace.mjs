@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { trace } from './scene-replay.mjs'
+import { failureLocation, trace } from './scene-replay.mjs'
 
 // Exercise the postmortem format even when the normal browser path has no
 // failures. Supply unexpected types, not only valid fields with sensitive values.
@@ -39,3 +39,8 @@ assert.equal(second.requestId, undefined)
 assert.equal(third.requestId, undefined)
 assert.equal(fourth.error, 'transport')
 assert.equal(fourth.invalidInput, true)
+
+const failure = failureLocation({ message: 'Host stopped during startup', code: 'EADDRINUSE', name: secret,
+  stack: secret + '/runtime.mjs:138:47\n' + secret + '/scenes.mjs:282:3' })
+assert.deepEqual(failure, { type: 'Error', code: 'EADDRINUSE', host: 'startup', at: 'runtime.mjs:138', callers: ['scenes.mjs:282'] })
+assert.ok(!JSON.stringify(failureLocation({ name: secret, code: secret, message: secret, stack: secret })).includes(secret))

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { api, assign, button, choose, enable, field, member, noOverflow, settledDialog, text } from './live.mjs'
 import { withHost } from './runtime.mjs'
 import { authenticatorCode } from './totp.mjs'
+import { desktop, layouts } from './scene-replay.mjs'
 
 async function exercise(page, url, label) {
   const post = (path, data, status) => api(page, url, path, data, status)
@@ -83,8 +84,8 @@ async function exercise(page, url, label) {
 
 export async function definitionSaves(browser) {
   await withHost('dist-flows', async (url, _, runtime) => {
-    const root = await browser.newPage({ viewport: { width: 1440, height: 900 } })
-    const editor = await browser.newPage({ viewport: { width: 390, height: 844 } })
+    const root = await browser.newPage({ viewport: desktop })
+    const editor = await browser.newPage({ viewport: layouts[1] ?? desktop })
     const errors = []
     for (const page of [root, editor]) {
       page.on('pageerror', e => errors.push(e.name))
