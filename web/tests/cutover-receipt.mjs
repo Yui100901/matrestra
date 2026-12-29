@@ -3,8 +3,7 @@ import { launch, withHost } from './runtime.mjs'
 import { api, assign, bootstrap, enable, member, noOverflow, secret, text } from './live.mjs'
 import { adminPoints, commands, licenseCommand, product } from './commerce.mjs'
 
-const browser = await launch()
-try {
+export async function checkCutoverReceipt(browser) {
   await withHost('dist-license', async (url, code) => {
     const admin = await browser.newPage()
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
@@ -56,6 +55,9 @@ try {
     await noOverflow(page)
     console.log('Cutover receipt: original deadline preserved after renewal, missing history flagged, difference in milliseconds', early)
   }, run => run('setup-code'), 'license')
-} finally {
-  await browser.close()
+}
+
+if (import.meta.main) {
+  const browser = await launch()
+  try { await checkCutoverReceipt(browser) } finally { await browser.close() }
 }
