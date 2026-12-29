@@ -1,0 +1,344 @@
+import copy
+import hashlib
+import io
+import json
+import os
+import tempfile
+import unittest
+from collections import Counter
+from pathlib import Path
+from unittest.mock import patch
+
+import sample_capacity
+from capacity import (Invalid, PERIOD, PROTOCOLS, issuance, latency_gate, ledger as check_ledger,
+                      line, manifest, ms, plan, verify)
+
+BASE = 1_700_000_000_000
+MS = 1_000_000
+
+
+def resources(at):
+    return dict(AtMS=at, CPUUS=1, ResidentBytes=2, Handles=3, HeapBytes=1, DatabaseBytes=100,
+                WALBytes=50, LogFrames=2, Checkpointed=1, WriterWaits=0, WriterWaitNS=0,
+                ReaderWaitNS=0, FailedWrites=0)
+
+
+def ledger(seats, renewals=0, clients=20):
+    return dict(Bindings=clients, Seats=seats, Activations=clients, Renewals=renewals,
+                AddedSeconds=renewals * 60, Operations=1 + renewals, WrongSeats=0)
+
+
+def fixture():
+    terms = [BASE - 1000 + 604800_000] * 20
+    header = dict(Format="matrestra-capacity-v1", Mode="short", Window="normal", Build="a" * 64,
+                  Go="go1.27.5", OS="windows", Arch="amd64", SQLite="3.54.1", Journal="wal",
+                  Broker="mochi-mqtt-v2", TLS="1.3", CPUs=8, Procs=3, Sync=2, Clients=20,
+                  Waves=3, PeriodSeconds=60, LeaseSeconds=120, InitialSeconds=604800, RenewSeconds=60,
+                  RegisterMS=BASE-1500, StartMS=BASE, Idle=resources(BASE-2000), Registered=resources(BASE-100),
+                  Ledger=ledger(0), Enrolled=[dict(Client=i, Protocol=PROTOCOLS[i % 3], SentNS=0,
+                  DoneNS=600*MS, LicenseMS=terms[i], OK=True) for i in range(20)])
+
+    def pulses(start, target):
+        return [dict(Client=i, SentNS=target+MS, DoneNS=target+20*MS, StartedMS=start+10,
+                     RefreshedMS=start+target//MS+10, ExpiresMS=start+target//MS+120010,
+                     LicenseMS=terms[i], OK=True) for i in range(20)]
+
+    rows = [header]
+    for w in range(3):
+        at = BASE + w * 60_000
+        renewals = []
+        if w:
+            renewals.append(dict(Client=w-1, Request=str(w)*32, SentNS=w*PERIOD, DoneNS=w*PERIOD+MS,
+                                 Applied=1, Replays=1, BeforeMS=terms[w-1], AfterMS=terms[w-1]+60_000))
+            terms[w-1] += 60_000
+        rows.append(dict(Window="normal", Wave=w, WallMS=at, DoneNS=w*PERIOD+30*MS,
+                         Pulses=pulses(BASE, w*PERIOD), Renewals=renewals, Ledger=ledger(20, w),
+                         Resources=resources(at+35), Unexpected=0))
+    end = dict(Complete=True, EndMS=BASE+120040, ElapsedNS=120040*MS, Waves=3,
+               Heartbeats=60, Renewals=2, Replays=2)
+    checks = dict(Clients=20, Denied=3, Recovery=[], Competition=["accepted", "accepted", "quota"],
+                  HotLedger=ledger(2, clients=3), Complete=True)
+    for i, name in enumerate(("broker", "gateway-reopen")):
+        at = end["EndMS"] + 100 * (i + 1)
+        recovered = pulses(at, 0)
+        if name == "broker":
+            for row in recovered:
+                if row["Client"] % 3 != 2:
+                    row["StartedMS"] = BASE + 10
+        checks["Recovery"].append(dict(Window=name, StartMS=at, RestoredNS=30*MS, Affected=(6, 20)[i],
+                                       Unexpected=0, Persistent=ledger(20, 2), After=ledger(20, 2),
+                                       Pulses=recovered))
+    return rows, end, checks
+
+
+def mixed_fixture():
+    rows, end, _ = fixture()
+    rows[0].update(Mode="mixed", Window="mixed", Waves=4)
+    last = copy.deepcopy(rows[-1])
+    last.update(Wave=3, WallMS=BASE+180000, DoneNS=3*PERIOD+30*MS, Ledger=ledger(20, 3),
+                Resources=resources(BASE+180035))
+    for p in last["Pulses"]:
+        p["SentNS"] += PERIOD
+        p["DoneNS"] += PERIOD
+        p["RefreshedMS"] += 60000
+        p["ExpiresMS"] += 60000
+    last["Pulses"][2]["LicenseMS"] += 60000
+    last["Renewals"][0].update(Client=2, Request="3"*32, SentNS=3*PERIOD, DoneNS=3*PERIOD+MS)
+    rows.append(last)
+    end.update(EndMS=BASE+180040, ElapsedNS=180040*MS, Waves=4, Heartbeats=80, Renewals=3, Replays=3)
+    for index, w in enumerate(rows[1:]):
+        target = index * PERIOD
+
+        def operations(count, offset):
+            return [dict(Client=i, Reference=f"{index * 100 + offset + i:032x}", SentNS=target+MS,
+                         DoneNS=target+10*MS, Accepted=True, Replayed=True, Settled=True) for i in range(count)]
+
+        readers = [dict(Reader=i, SentNS=target+MS, DoneNS=target+2*MS, Redacted=True)
+                   for i in range(5 if index == 3 else 0)]
+        w.update(Window="mixed", Mix=dict(Properties=operations(20 if index else 0, 0),
+                                         Commands=operations(3 if index >= 2 else 0, 30),
+                                         Readers=readers, Collections=int(bool(readers))))
+    return rows, end
+
+
+class CapacityTest(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.normal = self.root / "normal-20.jsonl"
+        self.controls = self.root / "controls-20.json"
+
+    def save(self, rows, end, checks):
+        # Recompute the digest after tampering to exercise business checks too.
+        raw = b"".join((json.dumps(row) + "\n").encode() for row in rows)
+        end["SHA256"] = checks["NormalSHA256"] = hashlib.sha256(raw).hexdigest()
+        self.normal.write_bytes(raw + (json.dumps(end) + "\n").encode())
+        self.controls.write_bytes((json.dumps(checks) + "\n").encode())
+
+    def test_real_time_plan_includes_both_endpoints(self):
+        for clients, waves, beats in [(10000, 4321, 43210000), (30000, 1441, 43230000)]:
+            target = plan(clients, "soak")
+            self.assertEqual((target["waves"], target["heartbeats"], target["renewals"]),
+                             (waves, beats, 2160000))
+        with self.assertRaises(Invalid):
+            plan(100, "soak")
+
+    def test_wrapper_isolates_mixture_and_preserves_failed_directories(self):
+        target = self.root / "sample"
+        with patch.dict(os.environ, MATRESTRA_CAPACITY_DIR="old", MATRESTRA_CAPACITY_MIX_DIR="old"), \
+                patch("sample_capacity.subprocess.run") as execute, patch("sample_capacity.verify") as inspect:
+            inspect.return_value = {"reports": [{"clients": 20}]}
+            sample_capacity.run(target, 40, False, mixed_only=True)
+            self.assertEqual(execute.call_count, 2)
+            child = execute.call_args
+            self.assertIn("-test.run=^TestCapacityMixedSample$", child.args[0])
+            env = child.kwargs["env"]
+            self.assertNotIn("MATRESTRA_CAPACITY_DIR", env)
+            self.assertEqual(env["MATRESTRA_CAPACITY_MIX_DIR"], str(target / "mixed"))
+            self.assertEqual(env["MATRESTRA_CAPACITY_MAX"], "20")
+            self.assertEqual(env["GOPROXY"], "off")
+            inspect.assert_called_once_with(target / "mixed", "mixed")
+            with self.assertRaises(FileExistsError):
+                sample_capacity.run(target, 40, False)
+            execute.reset_mock()
+            with self.assertRaisesRegex(Invalid, "missing requested tier"):
+                sample_capacity.run(self.root / "incomplete", 100, True)
+            self.assertEqual(execute.call_count, 2)
+            self.assertFalse((self.root / "incomplete" / "short.json").exists())
+
+    def test_large_issuance_receipts_are_not_renewals(self):
+        for size in (10000, 30000):
+            batches = size // 1000
+            first = ledger(0, clients=size)
+            with self.assertRaises(Invalid):
+                issuance(first, size)
+            first["Operations"] = batches
+            issued = issuance(first, size)
+            wave = ledger(size, size // 20, size)
+            wave["Operations"] += issued - 1
+            check_ledger(wave, size, size, size // 20, 60, issued)
+            wave["Operations"] += 1
+            with self.assertRaises(Invalid):
+                check_ledger(wave, size, size, size // 20, 60, issued)
+
+    def test_soak_header_rejects_partial_registration_and_missing_resource_counters(self):
+        # Only static registration records, no network clients or simulated
+        # completion. An otherwise valid header is not evidence of any wave.
+        for size in (10000, 30000):
+            h = fixture()[0][0]
+            goal = plan(size, "soak")
+            h.update(Mode="soak", Clients=size, Waves=goal["waves"], Ledger=ledger(0, clients=size))
+            h["Ledger"]["Operations"] = size // 1000
+            h["Enrolled"] = [dict(h["Enrolled"][i % 3], Client=i) for i in range(size)]
+            self.assertEqual(manifest(h, "soak"), goal)
+            h["Registered"]["Handles"] = -1
+            with self.assertRaisesRegex(Invalid, "missing resource counter"):
+                manifest(h, "soak")
+            h["Registered"]["Handles"] = 3
+            h["Enrolled"].pop()
+            with self.assertRaisesRegex(Invalid, "incomplete"):
+                manifest(h, "soak")
+
+    def test_recovery_limit_is_inclusive(self):
+        rows, end, checks = fixture()
+        last = checks["Recovery"][-1]
+        last["RestoredNS"] = PERIOD
+        last["Pulses"][-1]["DoneNS"] = PERIOD
+        self.save(rows, end, checks)
+        report = verify(self.root, "short")["reports"][0]
+        self.assertEqual(report["controls"]["recovery"]["gateway-reopen"]["recovered_ms"], 60000)
+
+    def test_sample_is_not_a_soak(self):
+        self.save(*fixture())
+        report = verify(self.root, "short")
+        self.assertFalse(report["deployment_approved"])
+        self.assertEqual(report["evidence"], "short-only")
+        summary = report["reports"][0]
+        self.assertEqual(summary["heartbeats"], 60)
+        self.assertEqual((summary["renewals"], summary["retries"], summary["added_seconds"]), (2, 2, 120))
+        self.assertEqual([p["clients"] for p in summary["protocols"].values()], [7, 7, 6])
+        self.assertEqual(summary["controls"]["quota_denials"], 1)
+        with self.assertRaises(Invalid):
+            verify(self.root, "soak")
+        self.controls.unlink()
+        tiny = self.normal.read_bytes()
+        self.normal.unlink()
+        for size in (10000, 30000):
+            (self.root / f"normal-{size}.jsonl").write_bytes(tiny)
+        with self.assertRaisesRegex(Invalid, "profile"):
+            verify(self.root, "soak")
+
+    def test_mixture_requires_each_layer_and_all_three_command_receipts(self):
+        fixture_rows, end = mixed_fixture()
+
+        def write(rows):
+            self.save(rows, end, {})
+            self.controls.unlink()
+            self.normal.replace(self.root / "mixed-20.jsonl")
+
+        write(fixture_rows)
+        summary = verify(self.root, "mixed")["reports"][0]
+        self.assertEqual(summary["heartbeats"], 80)
+        self.assertEqual(set(summary["by_wave"][2]["mix"]["commands"]), set(PROTOCOLS))
+        self.assertEqual(summary["by_wave"][3]["mix"]["readers"], 5)
+        # An intentionally denied preview can leave every SDK receipt green
+        # while incrementing the shared SQLite failure counter. Reproduce the
+        # interrupted first mixed run independently of the completion marker.
+        case = copy.deepcopy(fixture_rows)
+        case[3]["Resources"]["FailedWrites"] = 1
+        write(case)
+        with self.assertRaisesRegex(Invalid, "unexpected database write failure"):
+            verify(self.root, "mixed")
+        # Three slow MQTT TLS heartbeats in one wave fail its P95 even
+        # though the pooled 80-heartbeat sample would satisfy both limits.
+        case = copy.deepcopy(fixture_rows)
+        wave = case[2]
+        for i in (2, 5, 14):
+            wave["Pulses"][i]["DoneNS"] = PERIOD + 1051 * MS
+        wave["DoneNS"] = PERIOD + 1474 * MS
+        wave["Resources"]["AtMS"] = BASE + 61480
+        write(case)
+        with self.assertRaisesRegex(Invalid, "heartbeat latency limit"):
+            verify(self.root, "mixed")
+        write(fixture_rows)
+        path = self.root / "mixed-20.jsonl"
+        path.write_bytes(b"".join(path.read_bytes().splitlines(keepends=True)[:4]))
+        with self.assertRaisesRegex(Invalid, "incomplete record"):
+            verify(self.root, "mixed")
+        for name, edit in [
+            ("wrong layer", lambda m: m.update(Properties=[])),
+            ("missing command", lambda m: m["Commands"].pop()),
+            ("reused operation", lambda m: m["Commands"][1].update(Reference=m["Commands"][0]["Reference"])),
+            ("unsettled", lambda m: m["Commands"][2].update(Settled=False)),
+            ("property replay missing", lambda m: m["Properties"][1].update(Replayed=False)),
+            ("duplicate collection", lambda m: m.update(Collections=2)),
+            ("unredacted", lambda m: m["Readers"][1].update(Redacted=False)),
+        ]:
+            with self.subTest(name=name), self.assertRaises(Invalid):
+                case = copy.deepcopy(fixture_rows)
+                edit(case[-1]["Mix"])
+                write(case)
+                verify(self.root, "mixed")
+
+    def test_inclusive_latency_limits_and_nearest_rank(self):
+        latency_gate(Counter({1000: 95, 3000: 4, 4000: 1}))
+        for counts in (Counter({1000: 94, 1001: 6}), Counter({1000: 98, 3001: 2})):
+            with self.assertRaises(Invalid):
+                latency_gate(counts)
+        self.assertEqual(ms(1000 * MS + 1), 1001)
+
+    def test_mutations_with_valid_digests(self):
+        valid = fixture()
+        for name, edit in [
+            ("missing wave", lambda r, e, c: r.pop(2)),
+            ("order", lambda r, e, c: r[3].update(Wave=1)),
+            ("interruption", lambda r, e, c: e.update(Complete=False)),
+            ("short clock", lambda r, e, c: e.update(EndMS=BASE+119999)),
+            ("accelerated", lambda r, e, c: r[2].update(WallMS=BASE+2)),
+            ("wrong period", lambda r, e, c: r[0].update(PeriodSeconds=1)),
+            ("mixed outage", lambda r, e, c: r[1].update(Window="broker")),
+            ("duration", lambda r, e, c: r[1].update(DoneNS=PERIOD)),
+            ("failure", lambda r, e, c: r[1].update(Unexpected=1)),
+            ("wrong transport", lambda r, e, c: r[0]["Enrolled"][2].update(Protocol="https")),
+            ("TLS downgrade", lambda r, e, c: r[0].update(TLS="1.2")),
+            ("short lease", lambda r, e, c: r[0].update(LeaseSeconds=60)),
+            ("registration failed", lambda r, e, c: r[0]["Enrolled"][1].update(OK=False)),
+            ("premature seat", lambda r, e, c: r[0]["Ledger"].update(Seats=1)),
+            ("lost seat", lambda r, e, c: r[2]["Ledger"].update(Seats=19)),
+            ("oversold", lambda r, e, c: c["HotLedger"].update(Seats=3)),
+            ("replaced binding", lambda r, e, c: r[2]["Ledger"].update(WrongSeats=1)),
+            ("duplicate heartbeat", lambda r, e, c: r[2]["Pulses"][1].update(Client=0)),
+            ("rejected pulse", lambda r, e, c: r[2]["Pulses"][0].update(OK=False)),
+            ("lease reset", lambda r, e, c: r[2]["Pulses"][0].update(StartedMS=BASE+60010)),
+            ("expired", lambda r, e, c: r[2]["Pulses"][0].update(ExpiresMS=BASE+60010)),
+            ("wrong renewal slot", lambda r, e, c: r[3]["Renewals"][0].update(Client=0)),
+            ("missing renewal", lambda r, e, c: r[2].update(Renewals=[])),
+            ("duplicate request", lambda r, e, c: r[3]["Renewals"][0].update(Request="1"*32)),
+            ("double effect", lambda r, e, c: r[3]["Renewals"][0].update(Applied=2)),
+            ("wrong extension", lambda r, e, c: r[3]["Renewals"][0].update(AfterMS=BASE)),
+            ("wrong ledger", lambda r, e, c: r[3]["Ledger"].update(AddedSeconds=60)),
+            ("missing retry", lambda r, e, c: e.update(Replays=1)),
+            ("suppressed retry", lambda r, e, c: (r[3]["Renewals"][0].update(Replays=0), e.update(Replays=1))),
+            ("bad total", lambda r, e, c: e.update(Heartbeats=59)),
+            ("boolean as count", lambda r, e, c: r[1].update(Unexpected=False)),
+            ("wrong WAL", lambda r, e, c: r[2]["Resources"].update(Checkpointed=3)),
+            ("resource reset", lambda r, e, c: r[1]["Resources"].update(CPUUS=0)),
+            ("failed commit", lambda r, e, c: r[1]["Resources"].update(FailedWrites=1)),
+            ("extra field", lambda r, e, c: r[2]["Pulses"][0].update(token="never-print")),
+            ("control incomplete", lambda r, e, c: c.update(Complete=False)),
+            ("wrong expected denial", lambda r, e, c: c.update(Denied=2)),
+            ("wrong recovery group", lambda r, e, c: c["Recovery"][0].update(Affected=20)),
+            ("recovery failed", lambda r, e, c: c["Recovery"][0].update(Unexpected=1)),
+            ("recovery after 60s", lambda r, e, c: c["Recovery"][1].update(RestoredNS=PERIOD+1)),
+            ("lost on reopen", lambda r, e, c: c["Recovery"][1]["Persistent"].update(Seats=19)),
+            ("unexpected release", lambda r, e, c: c["Recovery"][0]["Pulses"][0].update(StartedMS=BASE+100)),
+            ("old session after reconnect", lambda r, e, c: c["Recovery"][0]["Pulses"][2].update(StartedMS=BASE+10)),
+            ("license change", lambda r, e, c: c["Recovery"][1]["Pulses"][0].update(LicenseMS=BASE+999999999)),
+            ("missing next pulse", lambda r, e, c: c["Recovery"][0]["Pulses"].pop()),
+            ("overlapping controls", lambda r, e, c: c["Recovery"][1].update(StartMS=BASE)),
+            ("wrong quota", lambda r, e, c: c.update(Competition=["accepted"]*3)),
+        ]:
+            with self.subTest(name=name), self.assertRaises(Invalid):
+                case = copy.deepcopy(valid)
+                edit(*case)
+                self.save(*case)
+                verify(self.root, "short")
+
+    def test_integrity_boundaries(self):
+        self.save(*fixture())
+        original = self.normal.read_bytes()
+        for replacement in [original[:-1], original+b"{}\n", original.replace(b'"Waves": 3', b'"Waves":3', 1)]:
+            self.normal.write_bytes(replacement)
+            with self.assertRaises(Invalid):
+                verify(self.root, "short")
+        self.normal.write_bytes(original)
+        self.controls.unlink()
+        with self.assertRaises(Invalid):
+            verify(self.root, "short")
+
+    def test_rejects_shadowed_fields_and_does_not_echo_malformed_input(self):
+        for raw in (b'{"OK":false,"OK":true}\n', b'{"key":"never-print"\n'):
+            with self.assertRaises(Invalid) as failure:
+                line(io.BytesIO(raw))
+            self.assertNotIn("never-print", str(failure.exception))

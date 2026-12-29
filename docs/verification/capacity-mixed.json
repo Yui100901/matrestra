@@ -1,0 +1,237 @@
+{
+  "mode": "mixed",
+  "evidence": "short-only",
+  "deployment_approved": false,
+  "reports": [
+    {
+      "clients": 20,
+      "seconds": 180,
+      "waves": 4,
+      "heartbeats": 80,
+      "renewals": 3,
+      "build": "2c5f1164c8c627eea79a8d01f4a52753767ae40dc529929d203cb5f3f95205f6",
+      "sha256": "6e80f512831bea196169a97dd3fc691c7e2fd1a5a6d24f28843d42e34d2cca86",
+      "start_ms": 1798515993569,
+      "end_ms": 1798516173938,
+      "config_sha256": "963fff48ed713124ea8845e43064c533aab0e95a1929c63f1c3d1fc0cd170910",
+      "retries": 3,
+      "added_seconds": 180,
+      "unexpected": 0,
+      "longest_gap_ms": 60285,
+      "longest_wave_ms": 373,
+      "latency": {
+        "count": 80,
+        "p50_ms": 105,
+        "p95_ms": 311,
+        "p99_ms": 327
+      },
+      "protocols": {
+        "https": {
+          "clients": 7,
+          "count": 28,
+          "p50_ms": 104,
+          "p95_ms": 236,
+          "p99_ms": 244
+        },
+        "wss": {
+          "clients": 7,
+          "count": 28,
+          "p50_ms": 49,
+          "p95_ms": 238,
+          "p99_ms": 262
+        },
+        "mqtts": {
+          "clients": 6,
+          "count": 24,
+          "p50_ms": 128,
+          "p95_ms": 324,
+          "p99_ms": 327
+        }
+      },
+      "registration": {
+        "count": 20,
+        "p50_ms": 287,
+        "p95_ms": 433,
+        "p99_ms": 443
+      },
+      "registration_writer_wait_ms": 2991,
+      "peak_rss_bytes": 264667136,
+      "peak_handles": 265,
+      "peak_heap_bytes": 107841296,
+      "peak_log_frames": 901,
+      "peak_checkpointed_frames": 0,
+      "cpu_ms": 2640,
+      "database_growth_bytes": 307200,
+      "peak_wal_bytes": 4181832,
+      "writer_wait_ms": 11315,
+      "writer_waits": 277,
+      "reader_wait_ms": 0,
+      "by_wave": [
+        {
+          "wave": 0,
+          "wave_ms": 143,
+          "seats": 20,
+          "renewals": 0,
+          "retries": 0,
+          "writer_wait_ms": 577,
+          "count": 20,
+          "p50_ms": 64,
+          "p95_ms": 128,
+          "p99_ms": 141,
+          "mix": {
+            "readers": 0,
+            "collections": 0
+          }
+        },
+        {
+          "wave": 1,
+          "wave_ms": 271,
+          "seats": 20,
+          "renewals": 1,
+          "retries": 1,
+          "writer_wait_ms": 2041,
+          "count": 20,
+          "p50_ms": 104,
+          "p95_ms": 200,
+          "p99_ms": 264,
+          "mix": {
+            "properties": {
+              "https": {
+                "count": 7,
+                "p50_ms": 93,
+                "p95_ms": 203,
+                "p99_ms": 203
+              },
+              "wss": {
+                "count": 7,
+                "p50_ms": 164,
+                "p95_ms": 196,
+                "p99_ms": 196
+              },
+              "mqtts": {
+                "count": 6,
+                "p50_ms": 253,
+                "p95_ms": 261,
+                "p99_ms": 261
+              }
+            },
+            "readers": 0,
+            "collections": 0
+          }
+        },
+        {
+          "wave": 2,
+          "wave_ms": 373,
+          "seats": 20,
+          "renewals": 1,
+          "retries": 1,
+          "writer_wait_ms": 2506,
+          "count": 20,
+          "p50_ms": 128,
+          "p95_ms": 211,
+          "p99_ms": 324,
+          "mix": {
+            "properties": {
+              "https": {
+                "count": 7,
+                "p50_ms": 138,
+                "p95_ms": 250,
+                "p99_ms": 250
+              },
+              "wss": {
+                "count": 7,
+                "p50_ms": 188,
+                "p95_ms": 311,
+                "p99_ms": 311
+              },
+              "mqtts": {
+                "count": 6,
+                "p50_ms": 326,
+                "p95_ms": 358,
+                "p99_ms": 358
+              }
+            },
+            "commands": {
+              "https": {
+                "count": 1,
+                "p50_ms": 286,
+                "p95_ms": 286,
+                "p99_ms": 286
+              },
+              "wss": {
+                "count": 1,
+                "p50_ms": 318,
+                "p95_ms": 318,
+                "p99_ms": 318
+              },
+              "mqtts": {
+                "count": 1,
+                "p50_ms": 373,
+                "p95_ms": 373,
+                "p99_ms": 373
+              }
+            },
+            "readers": 0,
+            "collections": 0
+          }
+        },
+        {
+          "wave": 3,
+          "wave_ms": 361,
+          "seats": 20,
+          "renewals": 1,
+          "retries": 1,
+          "writer_wait_ms": 3202,
+          "count": 20,
+          "p50_ms": 212,
+          "p95_ms": 323,
+          "p99_ms": 327,
+          "mix": {
+            "properties": {
+              "https": {
+                "count": 7,
+                "p50_ms": 155,
+                "p95_ms": 186,
+                "p99_ms": 186
+              },
+              "wss": {
+                "count": 7,
+                "p50_ms": 173,
+                "p95_ms": 290,
+                "p99_ms": 290
+              },
+              "mqtts": {
+                "count": 6,
+                "p50_ms": 276,
+                "p95_ms": 341,
+                "p99_ms": 341
+              }
+            },
+            "commands": {
+              "https": {
+                "count": 1,
+                "p50_ms": 302,
+                "p95_ms": 302,
+                "p99_ms": 302
+              },
+              "wss": {
+                "count": 1,
+                "p50_ms": 307,
+                "p95_ms": 307,
+                "p99_ms": 307
+              },
+              "mqtts": {
+                "count": 1,
+                "p50_ms": 357,
+                "p95_ms": 357,
+                "p99_ms": 357
+              }
+            },
+            "readers": 5,
+            "collections": 1
+          }
+        }
+      ]
+    }
+  ]
+}

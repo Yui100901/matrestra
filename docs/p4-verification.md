@@ -1,5 +1,7 @@
 # P4 项目构建与发布验收
 
+> 本文保留 B1 和 U3 旧构建的验收清单和实测结果。独立生产审批仅适用于当时的版本，当前文件部署和原件恢复使用[项目执行图](production-releases.md)。
+
 [计价服务模拟验收（#302）](pilot-release.md)记录容量预检、双机停批、原件回滚、丢回执对账和部署详情复查。
 
 [规划 #1](https://github.com/Yui100901/matrestra/issues/1) · [审批与回滚 #41](https://github.com/Yui100901/matrestra/issues/41) · [交接与撤回 #43](https://github.com/Yui100901/matrestra/issues/43) · [逐项记录](verification/p4.json) · [逐作业复跑](jenkins-migration.md)
@@ -139,7 +141,7 @@ git worktree remove out/p4-receipts/ui
 
 [执行图浏览器测试](../web/tests/engine.mjs)在 engine 和 complete 分别核对空图、模板、未保存退出、切换路由后返回、首访与刷新样式、键盘移动、画布滚动、发布、试算和真实运行。另对深链加载失败后刷新恢复做断言。每包 16 组窗口和原生缩放组合，各测属性和发布预检，共 64 次布局核验。320 CSS 像素下另测放大操作。仅事件入口、未知步骤和冲突后另存用精简包单独复测。
 
-[交付浏览器测试](../web/tests/delivery.mjs)验证两个真实临时 Git 仓库、向导、只读与窄屏、迁移阻断、空触发草稿及无密钥继承。[审批页](../internal/host/release_console_test.go)另以两套会话从申请走到历史原件回滚。两套主机程序还分别通过构建、原件管理、部署、上游触发和审批回滚的实机用例。服务端反例含不同人越权、同人自批、并发消费、凭据与策略变化、撤权、过期、基线漂移、缺件、内容损坏和重启后未知回执，详见[测试](../internal/host/production_release_test.go)。
+[交付浏览器测试](https://github.com/Yui100901/matrestra/blob/a9b6288883764fc81c72f155c2c11b69905ab96f/web/tests/delivery.mjs)验证两个真实临时 Git 仓库、向导、只读与窄屏、迁移阻断、空触发草稿及无密钥继承。[审批页](https://github.com/Yui100901/matrestra/blob/a9b6288883764fc81c72f155c2c11b69905ab96f/internal/host/release_console_test.go)另以两套会话从申请走到历史原件回滚。两套主机程序还分别通过构建、原件管理、部署、上游触发和审批回滚的实机用例。服务端反例含不同人越权、同人自批、并发消费、凭据与策略变化、撤权、过期、基线漂移、缺件、内容损坏和重启后未知回执，详见[测试](https://github.com/Yui100901/matrestra/blob/2278d593ce93fded39efb618a4a6b52b1dc99dec/internal/host/production_release_test.go)。
 
 ## 故障、复跑和未测范围
 
