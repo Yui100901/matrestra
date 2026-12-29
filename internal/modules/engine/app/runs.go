@@ -214,7 +214,7 @@ func (s *Service) persist(ctx context.Context, tx *sql.Tx, x *execution) error {
 	outcome := "failed"
 	if x.Status == "success" {
 		// Pinned computations cannot fan out through unrelated upstream rules.
-		if x.State.Invocation == "" {
+		if x.State.Invocation == "" && x.Source != retrySource && x.State.RetryOf == nil {
 			if err := s.downstream(ctx, tx, x); err != nil {
 				return err
 			}
@@ -268,21 +268,26 @@ func (s *Service) Progress(ctx context.Context, ref api.RunRef) (api.RunDetail, 
 		if _, err := s.settings(ctx, tx, a, p.Plan.Draft, x.Entry); err != nil {
 			return err
 		}
-		out = api.RunDetail{Run: x.GraphRun, Steps: x.State.Steps, Attempts: []api.StepAttempt{}}
+		out = api.RunDetail{Run: x.GraphRun, Steps: slices.Clone(x.State.Steps), Attempts: []api.StepAttempt{}, RetryOf: x.State.RetryOf}
+		if x.State.RetryOf != nil {
+			// Input snapshots are not successful or skipped executions in this retry.
+			out.Steps = slices.DeleteFunc(out.Steps, func(st api.RunStep) bool { return st.Node == x.Entry || st.Status == "skipped" })
+		}
 		for i, st := range out.Steps {
 			if !slices.ContainsFunc(p.Plan.Draft.Nodes, func(n api.GraphNode) bool { return n.ID == st.Node && n.Type == "engine.end" }) {
 				out.Steps[i].Outputs = []api.GraphValue{}
 			}
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT job,node,iteration,generation,recovery,status,input_digest,started_at,finished_at
-   FROM engine_attempts WHERE space_id=? AND run_id=? ORDER BY rowid`, a.Space, ref.ID)
+		rows, err := tx.QueryContext(ctx, `SELECT job,node,iteration,generation,recovery,status,input_digest,started_at,finished_at,
+   COALESCE((SELECT r.id FROM engine_runs r WHERE r.space_id=a.space_id AND r.source='DEPLOY_RETRY' AND r.request_key=a.job AND r.graph_id=?),'')
+   FROM engine_attempts a WHERE space_id=? AND run_id=? ORDER BY a.rowid`, x.GraphID, a.Space, ref.ID)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var op api.StepAttempt
-			if err := rows.Scan(&op.Operation, &op.Node, &op.Iteration, &op.Generation, &op.Recovery, &op.Status, &op.InputDigest, &op.StartedAt, &op.FinishedAt); err != nil {
+			if err := rows.Scan(&op.Operation, &op.Node, &op.Iteration, &op.Generation, &op.Recovery, &op.Status, &op.InputDigest, &op.StartedAt, &op.FinishedAt, &op.RetryRunID); err != nil {
 				return err
 			}
 			out.Attempts = append(out.Attempts, op)
@@ -291,6 +296,9 @@ func (s *Service) Progress(ctx context.Context, ref api.RunRef) (api.RunDetail, 
 			return err
 		}
 		out.CanAbandon, err = s.canAbandon(ctx, tx, a, &x, out.Attempts)
+		if err == nil && p.Available {
+			s.retryCandidates(ctx, tx, a, x, p.Plan, out.Attempts)
+		}
 		return err
 	})
 	return out, err

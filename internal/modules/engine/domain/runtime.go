@@ -18,7 +18,8 @@ var ErrInput = errors.New("invalid graph input")
 // Execution stores just the mutable state. The execution plan is read from
 // the immutable version, never from the draft or a caller's projection.
 type Execution struct {
-	Invocation string `json:"invocation,omitempty"`
+	RetryOf    *api.DeployRetryRef `json:"retryOf,omitempty"`
+	Invocation string              `json:"invocation,omitempty"`
 	Steps      []api.RunStep
 }
 type Dispatch struct {
@@ -245,6 +246,10 @@ func (x *Execution) Accept(plan api.GraphPlan, d Dispatch, res Result) error {
 		} else {
 			st.Outputs = outputs
 		}
+	}
+	if x.RetryOf != nil {
+		// The result belongs to a single deployment, never to its successors.
+		return nil
 	}
 	if st.Status == "success" && st.Iteration < d.Node.Repeat {
 		st.Status = "pending"
