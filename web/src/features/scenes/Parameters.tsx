@@ -1,7 +1,7 @@
 import { createContext, useContext, useLayoutEffect } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import type { FieldSpec, SceneArgument } from '../../api/generated'
-import { checkArguments } from './arguments'
+import { checkArguments, parameterLimit } from './arguments'
 import { option, replaceAt, schema } from './common'
 import { fitsTemplate } from './projection'
 import s from '../../patterns/Fields.module.css'
@@ -16,7 +16,7 @@ function field(type: string, key = '', required = true): FieldSpec {
 export function Parameters({ label, specs, change }: Props) {
   return <div className={s.stack}>
     <div className={s.actions}><strong>{label}</strong>
-      <Button size="small" disabled={specs.length >= 32} onClick={() => change([...specs, field('integer')])}>添加{label}</Button>
+      <Button size="small" disabled={specs.length >= parameterLimit} onClick={() => change([...specs, field('integer')])}>添加{label}</Button>
     </div>
     {specs.map((f, i) => {
       const edit = (patch: Partial<FieldSpec>) => change(replaceAt(specs, i, { ...f, ...patch }))
@@ -85,8 +85,8 @@ function useArgumentIssue(blocked: boolean) {
 export function Arguments({ from, to, values, change }: {
   from: FieldSpec[]; to?: FieldSpec[]; values: SceneArgument[]; change: (items: SceneArgument[]) => void
 }) {
-  const { removed, kept, fields } = checkArguments(from, to ?? [], values)
-  useArgumentIssue(!to || removed.length > 0 || fields.some(f => !!f.issue))
+  const { removed, kept, fields, issue, excluded } = checkArguments(from, to ?? [], values)
+  useArgumentIssue(!to || !!issue || removed.length > 0 || fields.some(f => !!f.issue))
   if (!to) return null
   const controls = fields.map(({ field: f, value, sources, issue, literal }) => {
     const others = values.filter(v => v.key !== f.key)
@@ -108,8 +108,10 @@ export function Arguments({ from, to, values, change }: {
     </div>
   })
   return <>
+    {issue && <Alert type="warning" title={issue} />}
+    {!issue && !!excluded.length && <div className={s.muted}>已省略 {excluded.length} 个使用场景保留名称的选填参数。</div>}
     {!!removed.length && <Alert type="warning" title="目标已移除以下参数，请核对原映射。" description={<div className={s.stack}>
-      {removed.map(v => <div className={s.wrap} key={v.key}>{v.key} ← {v.from || v.literalJson}</div>)}
+      {removed.map(v => <div className={s.wrap} key={v.key}>{v.key} ← {v.from || '固定值'}</div>)}
       <div><Button onClick={() => change(kept)}>移除失效的参数映射</Button></div>
     </div>} />}
     {controls}

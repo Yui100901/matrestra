@@ -10,6 +10,7 @@ import { useAction } from '../../patterns/useAction'
 import Sensitive from '../../patterns/Sensitive'
 import { Bindings, Template } from './Bindings'
 import { ArgumentIssues } from './Parameters'
+import { templateFieldIssue } from './arguments'
 import { useRoleTypes } from './useRoleTypes'
 import Operation from './Operation'
 import { parkFlow } from './flowDraft'
@@ -55,6 +56,10 @@ export function Summary({ change }: { change: SceneChange }) {
 
 function incomplete({ catalog }: Data, { action, instance, operation, template }: SceneChange, target?: SceneInstance) {
   if (template && !template.name.trim()) return '请填写模板名称。'
+  if (template) {
+    const issue = templateFieldIssue(template.inputs ?? [], '输入参数') || templateFieldIssue(template.outputs ?? [], '输出字段')
+    if (issue) return issue
+  }
   if (template?.roles?.some(r => !r.key.trim() || !r.typeId || !r.fields.length)) {
     return '请为每个设备角色填写标识，选择设备类型和至少一项能力。'
   }

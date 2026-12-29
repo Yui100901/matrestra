@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { checkArguments, defaultArguments, endFields } from '../src/features/scenes/arguments.ts'
+import { checkArguments, defaultArguments, endFields, templateFieldIssue } from '../src/features/scenes/arguments.ts'
 import test from 'node:test'
 import { fitsTemplate, graphProjectionIssue, projectionIssue } from '../src/features/scenes/projection.ts'
 
@@ -81,12 +81,13 @@ test('a renamed target keeps explicit compatible mappings separate from removed 
   const to = [field, { key: 'mode', type: 'boolean', required: true }]
   assert.deepEqual(defaultArguments(from, to), [])
   const { removed, kept, fields } = checkArguments(from, to, values)
-  assert.deepEqual(removed, [old])
+  assert.deepEqual(removed, [{ key: old.key, from: old.from }])
   assert.deepEqual(kept, [current, literal])
   assert.deepEqual(fields[0].sources, from)
   assert.ok(fields.every(f => !f.issue))
   assert.deepEqual(values, original)
-  assert.deepEqual(checkArguments(from, [], values).removed, original)
+  // Removed mapping warnings may name the field but never repeat a literal.
+  assert.deepEqual(checkArguments(from, [], values).removed, original.map(({ key, from }) => ({ key, from })))
   assert.match(checkArguments(from, to, [old]).fields[0].issue, /请选择/)
   assert.equal(checkArguments(from, [{ ...field, required: false }], []).fields[0].issue, '')
 })
@@ -119,4 +120,39 @@ test('fixed JSON values must fit the destination without type coercion', () => {
   assert.ok(!accepts({ ...text, choices: ['a'] }, '"b"'))
   assert.ok(!accepts({ ...text, maxLength: 4096 }, JSON.stringify('中'.repeat(1365))))
   assert.ok(accepts({ type: 'boolean' }, 'false') && !accepts({ type: 'boolean' }, '"true"'))
+})
+
+test('optional reserved device keys may be skipped but cannot be mapped or imported', () => {
+  for (const key of ['password', 'passwd', 'app_token', 'clientsecret', 'authorization', 'api_key',
+    'apikey', 'credential', 'private_key', 'privatekey', '1key', 'x'.repeat(49)]) {
+    const target = { ...field, key }
+    assert.match(templateFieldIssue([target], '输入参数'), /名称/)
+    assert.deepEqual(defaultArguments([target], [target]), [])
+    assert.match(checkArguments([], [target], []).issue, /必填参数/)
+    const optional = { ...target, required: false }
+    const mapped = defaultArguments([field], [field, optional])
+    const checked = checkArguments([field], [field, optional], mapped)
+    assert.equal(checked.issue, '')
+    assert.deepEqual(checked.excluded, [optional])
+    assert.deepEqual(checked.kept, mapped)
+    assert.deepEqual(checked.fields.map(v => v.field), [field])
+  }
+  for (const key of ['token_count', 'auth', 'key', 'x'.repeat(48)]) {
+    assert.equal(templateFieldIssue([{ ...field, key }], '输出字段'), undefined)
+  }
+})
+
+test('32 is a per-target mapping limit, not a limit on available action inputs', () => {
+  const targets = Array.from({ length: 100 }, (_, i) => ({ ...field, key: 'f' + i, required: false }))
+  const args = targets.slice(0, 33).map(({ key }) => ({ key, from: 'level', literalJson: '' }))
+  const first = targets.slice(0, 32).map(f => ({ ...f, required: true }))
+  assert.equal(templateFieldIssue(first, '输入参数'), undefined)
+  assert.match(templateFieldIssue([...first, targets[32]], '输出字段'), /32/)
+  const accepted = checkArguments([field], [...first, ...targets.slice(32)], args.slice(0, 32))
+  assert.equal(accepted.issue, '')
+  assert.ok(accepted.fields.every(f => !f.issue))
+  const excess = checkArguments([field], targets, args)
+  assert.match(excess.issue, /最多映射 32/)
+  assert.deepEqual(excess.kept, args)
+  assert.match(checkArguments([], [...first, { ...targets[32], required: true }], []).issue, /必填参数超过/)
 })

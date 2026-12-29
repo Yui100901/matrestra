@@ -1,6 +1,18 @@
 import type { FieldSpec, GraphNode, SceneArgument } from '../../api/generated'
 import { fitsArgument, matchesPort } from './projection.ts'
 
+// Device payloads permit up to 100 keys. Scene schemas and mappings have
+// their own limit and must use public keys (scenes/domain/schema.go).
+export const parameterLimit = 32
+const publicKey = (key: string) => /^[a-z][a-z0-9_]{0,47}$/.test(key) &&
+  !/(password|passwd|token|secret|authorization|api_?key|credential|private_?key)$/.test(key)
+
+export function templateFieldIssue(fields: FieldSpec[], label: string) {
+  if (fields.length > parameterLimit) return label + '最多允许 ' + parameterLimit + ' 项，请移除多余字段。'
+  const invalid = fields.findIndex(f => !publicKey(f.key))
+  if (invalid !== -1) return label + (invalid + 1) + '名称须以小写字母开头，只含小写字母、数字或下划线，最长 48 位，不可使用场景保留名称。'
+}
+
 // domain.EndFields narrows the public projection to this particular exit.
 export function endFields(outputs: FieldSpec[], end?: GraphNode) {
   return outputs.flatMap(f => {
@@ -10,7 +22,7 @@ export function endFields(outputs: FieldSpec[], end?: GraphNode) {
 }
 
 export function defaultArguments(from: FieldSpec[], to: FieldSpec[]) {
-  return to.filter(f => from.some(v => v.key === f.key && fitsArgument(v, f)))
+  return to.filter(f => publicKey(f.key) && from.some(v => v.key === f.key && fitsArgument(v, f)))
     .map(f => ({ key: f.key, from: f.key, literalJson: '' }))
 }
 
@@ -28,8 +40,20 @@ function validLiteral(f: FieldSpec, raw: string, v: unknown) {
 }
 
 export function checkArguments(from: FieldSpec[], to: FieldSpec[], values: SceneArgument[]) {
-  const removed = values.filter(v => !to.some(f => f.key === v.key))
-  const fields = to.map(field => {
+  const targets = to.filter(f => publicKey(f.key))
+  const excluded = to.filter(f => !publicKey(f.key))
+  const kept: SceneArgument[] = []
+  const removed: Pick<SceneArgument, 'key' | 'from'>[] = []
+  for (const v of values) {
+    if (targets.some(f => f.key === v.key)) kept.push(v)
+    else removed.push({ key: v.key, from: v.from })
+  }
+  // Only mapped parameters count. An action with many optional fields
+  // remains usable, including when it has optional reserved names.
+  const issue = excluded.some(f => f.required) ? '必填参数使用了场景保留名称，无法映射，请选择其他动作。' :
+    targets.filter(f => f.required).length > parameterLimit ? '必填参数超过 ' + parameterLimit + ' 项，无法全部映射，请选择其他动作。' :
+    values.length > parameterLimit ? '每个目标最多映射 ' + parameterLimit + ' 个参数，请清除多余的选填映射。' : ''
+  const fields = targets.map(field => {
     const value = values.find(v => v.key === field.key)
     const sources = from.filter(v => fitsArgument(v, field))
     let issue = '', literal = value?.literalJson ?? ''
@@ -45,5 +69,5 @@ export function checkArguments(from: FieldSpec[], to: FieldSpec[], values: Scene
     }
     return { field, value, sources, issue, literal }
   })
-  return { removed, kept: values.filter(v => !removed.includes(v)), fields }
+  return { removed, kept, fields, issue, excluded }
 }
