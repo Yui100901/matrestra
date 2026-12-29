@@ -16,6 +16,19 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
+func recoverySchemas(t *testing.T, bundles []module.Bundle) []store.Schema {
+	t.Helper()
+	var schemas []store.Schema
+	for _, b := range bundles {
+		d, err := module.Parse(b.Manifest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		schemas = append(schemas, store.Schema{Definition: d, Files: b.Migrations})
+	}
+	return schemas
+}
+
 // Keep the original timeline available until the test has created a real
 // post-snapshot change. Only the isolated sibling runs the resume hooks.
 func recoverySnapshot(t *testing.T, h *lab) func() *lab {
@@ -23,14 +36,7 @@ func recoverySnapshot(t *testing.T, h *lab) func() *lab {
 	ctx := t.Context()
 	root := t.TempDir()
 	src := filepath.Join(root, "snapshot")
-	var schemas []store.Schema
-	for _, b := range h.bundles {
-		d, err := module.Parse(b.Manifest)
-		if err != nil {
-			t.Fatal(err)
-		}
-		schemas = append(schemas, store.Schema{Definition: d, Files: b.Migrations})
-	}
+	schemas := recoverySchemas(t, h.bundles)
 	started := time.Now()
 	if err := h.db.Backup(ctx, src, h.key, schemas, store.Settings{Listen: "127.0.0.1:7331"}); err != nil {
 		t.Fatal(err)
@@ -49,17 +55,28 @@ func recoverySnapshot(t *testing.T, h *lab) func() *lab {
 		if err := store.Restore(ctx, src, dest, h.key, schemas); err != nil {
 			t.Fatal(err)
 		}
-		db, err := store.Open(ctx, dest, h.key)
-		if err != nil {
-			t.Fatal(err)
+		restored := &lab{key: h.key, bundles: h.bundles, now: h.now}
+		restored.reopen = func() {
+			t.Helper()
+			if restored.db != nil {
+				if err := restored.db.Close(); err != nil {
+					t.Fatal(err)
+				}
+			}
+			db, err := store.Open(ctx, dest, restored.key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { db.Close() })
+			restored.db = db
+			restored.bus = work.New(db)
+			restored.bus.Now = func() time.Time { return restored.now }
+			restored.bus.BeforeResume = expireRestored(restored.bundles)
 		}
-		t.Cleanup(func() { db.Close() })
-		if frozen, err := db.Frozen(ctx); err != nil || !frozen {
+		restored.reopen()
+		if frozen, err := restored.db.Frozen(ctx); err != nil || !frozen {
 			t.Fatal("restore not isolated", err)
 		}
-		restored := &lab{db: db, bus: work.New(db), key: h.key, bundles: h.bundles, now: h.now}
-		restored.bus.Now = func() time.Time { return restored.now }
-		restored.bus.BeforeResume = expireRestored(restored.bundles)
 		t.Logf("restore and open isolated %s", time.Since(started))
 		return restored
 	}
@@ -90,6 +107,16 @@ func attachRecovered(t *testing.T, h *roleLab, r *lab) {
 	}
 	manager.CanSummarize = h.s.CanSummarize
 	h.Manager = manager
+}
+
+func recoveryDDL(t *testing.T, r *lab, query string) {
+	t.Helper()
+	if err := r.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, query)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func TestRecoverySnapshotOutstandingRequest(t *testing.T) {
@@ -146,17 +173,8 @@ func TestRecoverySnapshotConsumedApproval(t *testing.T) {
 	h.effectCount(t, "notes.release", 2)
 	r := restore()
 	ctx := t.Context()
-	ddl := func(query string) {
-		t.Helper()
-		if err := r.db.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
-			_, err := tx.ExecContext(ctx, query)
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-	}
 	// Fail the last write. Expiration, unfreeze and audit must commit together.
-	ddl(`CREATE TRIGGER fail_resume BEFORE INSERT ON audit_records WHEN NEW.action='reconcile.resume'
+	recoveryDDL(t, r, `CREATE TRIGGER fail_resume BEFORE INSERT ON audit_records WHEN NEW.action='reconcile.resume'
  BEGIN SELECT RAISE(ABORT,'resume interrupted'); END`)
 	report, err := r.bus.Report(ctx)
 	if err != nil || r.bus.Resume(ctx, report.Instance) == nil {
@@ -166,7 +184,7 @@ func TestRecoverySnapshotConsumedApproval(t *testing.T) {
 	if err := r.db.Read().QueryRowContext(ctx, "SELECT count(*) FROM sample_reviews WHERE expires_at=0").Scan(&n); err != nil || n != 0 {
 		t.Fatal("partial expiration", err)
 	}
-	ddl("DROP TRIGGER fail_resume")
+	recoveryDDL(t, r, "DROP TRIGGER fail_resume")
 	resumeRecovered(t, r)
 	if err := r.db.Read().QueryRowContext(ctx, "SELECT count(*) FROM sample_reviews WHERE id=? AND state='consumed' AND revision=? AND expires_at=?", consumed.ID, consumed.Revision, consumed.ExpiresAt).Scan(&n); err != nil || n != 1 {
 		t.Fatal("lost consumed decision", err)

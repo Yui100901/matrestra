@@ -317,6 +317,17 @@ func (m *Manager) Apply(ctx context.Context, token string) (string, error) {
 		state = Disabled
 		if enable {
 			state = Enabled
+			if b := m.compiled[id]; b.Retainable && b.BeforeReinstall != nil {
+				archived, err := m.bus.DB.ArchivedAt(ctx, tx, id, view.Revision)
+				if err != nil {
+					return err
+				}
+				if archived {
+					if err := b.BeforeReinstall(ctx, tx); err != nil {
+						return err
+					}
+				}
+			}
 			// Resume on the next interval, not at an overdue trigger.
 			if _, err := tx.ExecContext(ctx, "UPDATE schedules SET next_at=?+interval_ms WHERE module=?", now, id); err != nil {
 				return err

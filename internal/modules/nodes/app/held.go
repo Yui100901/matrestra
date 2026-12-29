@@ -16,7 +16,7 @@ import (
 // current group. RequireTargets validates the whole revision at submission.
 // An addition during a run cannot join it, and a removal cannot be ignored.
 func (s *Service) HeldTarget(ctx context.Context, tx *sql.Tx, a access.Subject, snapshotID string, n api.Node) (string, error) {
-	x, err := loadSnapshot(store.Repeated(tx).QueryRowContext(ctx, `SELECT frozen,requester,reviewer,coalesce(approved_at,0) FROM node_snapshots WHERE space_id=? AND id=?`, a.Space, snapshotID))
+	x, err := activeSnapshot(ctx, tx, a.Space, snapshotID)
 	if err != nil {
 		return "", err
 	}
@@ -93,7 +93,7 @@ func (s *Service) lookups(ctx context.Context, tx *sql.Tx, x snapshot) (access.G
 // already approved fixed plan. Check the entire source revision, including
 // excluded members. No new member can be introduced by the scheduler.
 func (s *Service) CheckFrozen(ctx context.Context, tx *sql.Tx, a access.Subject, id string) error {
-	x, err := loadSnapshot(tx.QueryRowContext(ctx, `SELECT frozen,requester,reviewer,coalesce(approved_at,0) FROM node_snapshots WHERE space_id=? AND id=?`, a.Space, id))
+	x, err := activeSnapshot(ctx, tx, a.Space, id)
 	if err != nil {
 		return err
 	}

@@ -10,6 +10,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 )
 
 func (s *Service) Freeze(ctx context.Context, g api.NodeGroup) (api.FrozenGroup, error) {
@@ -150,9 +151,13 @@ func (x snapshot) eligible(a access.Subject, id string, review bool) bool {
 	return x.Owner == a
 }
 
+func activeSnapshot(ctx context.Context, tx *sql.Tx, space, id string) (snapshot, error) {
+	return loadSnapshot(store.Repeated(tx).QueryRowContext(ctx, `SELECT frozen,requester,reviewer,coalesce(approved_at,0)
+ FROM node_snapshots WHERE space_id=? AND id=? AND cancelled_at IS NULL`, space, id))
+}
+
 func (s *Service) inspectSnapshot(ctx context.Context, tx *sql.Tx, a access.Subject, id string, review bool) (snapshot, error) {
-	x, err := loadSnapshot(tx.QueryRowContext(ctx, `SELECT frozen,requester,reviewer,coalesce(approved_at,0)
- FROM node_snapshots WHERE space_id=? AND id=? AND cancelled_at IS NULL`, a.Space, id))
+	x, err := activeSnapshot(ctx, tx, a.Space, id)
 	if err != nil {
 		return x, err
 	}

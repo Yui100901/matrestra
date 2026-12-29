@@ -17,5 +17,6 @@ var files embed.FS
 var page []byte
 
 var Bundle = module.Bundle{Space: &spaceHooks, Retainable: true, Manifest: manifest, Migrations: files, Page: page,
+	BeforeResume: expireRestoredTargets, BeforeReinstall: expireRestoredTargets,
 	Objects: &module.ObjectProvider{ScopeOnly: true, Read: "nodes.read", List: app.Targets},
 }

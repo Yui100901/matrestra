@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"database/sql"
 	"encoding/json"
+	"errors"
 
 	"github.com/Yui100901/matrestra/internal/platform/module"
 	"github.com/Yui100901/matrestra/internal/platform/store/dbgen"
@@ -79,6 +80,33 @@ func (db *DB) ArchiveSchema(ctx context.Context, tx *sql.Tx, b module.Bundle) er
 	return err
 }
 
+func (db *DB) verifiedArchive(id string, raw []byte, signature sql.NullString) (archived, error) {
+	if !signature.Valid || !hmac.Equal([]byte(signature.String), []byte(mac(db.archiveKey, "schema-v1", raw))) {
+		return archived{}, ErrMigration
+	}
+	var entry archived
+	if json.Unmarshal(raw, &entry) != nil || entry.Definition.ID != id || len(entry.Checksums) == 0 {
+		return archived{}, ErrMigration
+	}
+	return entry, nil
+}
+
+// ArchivedAt distinguishes the first activation of a retained module from
+// later transitions. Keep the signed record even after its revision is stale.
+func (db *DB) ArchivedAt(ctx context.Context, tx *sql.Tx, id string, revision int64) (bool, error) {
+	var raw []byte
+	var signature sql.NullString
+	err := tx.QueryRowContext(ctx, "SELECT record,signature FROM module_archives WHERE module=?", id).Scan(&raw, &signature)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	entry, err := db.verifiedArchive(id, raw, signature)
+	return err == nil && entry.Revision == revision, err
+}
+
 func (db *DB) archives(ctx context.Context, installed map[string][]step) (map[string]archived, error) {
 	out := map[string]archived{}
 	var present int
@@ -104,12 +132,9 @@ func (db *DB) archives(ctx context.Context, installed map[string][]step) (map[st
 		if _, ok := installed[id]; ok {
 			continue
 		}
-		if !signature.Valid || !hmac.Equal([]byte(signature.String), []byte(mac(db.archiveKey, "schema-v1", raw))) {
-			return nil, ErrMigration
-		}
-		var entry archived
-		if json.Unmarshal(raw, &entry) != nil || entry.Definition.ID != id || len(entry.Checksums) == 0 {
-			return nil, ErrMigration
+		entry, err := db.verifiedArchive(id, raw, signature)
+		if err != nil {
+			return nil, err
 		}
 		revision, err := disabledRevision(ctx, db.writer, id)
 		if err != nil || revision != entry.Revision {
