@@ -8,14 +8,40 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/fields"
 )
 
-// A single action has exactly one real endpoint. Fan-out is explicit in a
-// bound flow, including the particular end node that must have succeeded.
-func Operation(t api.SceneTemplate, i api.SceneInstance, o api.SceneOperation) bool {
+type OperationIssue int
+
+const (
+	ValidOperation OperationIssue = iota
+	InvalidOperation
+	InvalidInputs
+	InvalidOutputs
+	MissingFlowTarget
+)
+
+func CheckOperation(t api.SceneTemplate, i api.SceneInstance, o api.SceneOperation) OperationIssue {
 	if o.Ref.InstanceID != i.ID || o.Ref.Version < 1 || !public(o.Ref.Key) || !fields.Name(o.Name) || o.BindingRevision != i.Revision ||
 		o.Disabled || o.TimeoutSeconds < 1 || o.TimeoutSeconds > 3600 || o.Concurrency < 1 || o.Concurrency > 64 || o.MaxExpanded < 1 || o.MaxExpanded > 128 ||
-		len(o.Children) > 16 || len(o.Effects) > 32 || !Subset(t.Inputs, o.Inputs) || !Subset(t.Outputs, o.Outputs) {
-		return false
+		len(o.Children) > 16 || len(o.Effects) > 32 {
+		return InvalidOperation
 	}
+	if !Subset(t.Inputs, o.Inputs) {
+		return InvalidInputs
+	}
+	if !Subset(t.Outputs, o.Outputs) {
+		return InvalidOutputs
+	}
+	if o.Kind == "flow" && (o.GraphID == "" || o.GraphVersion < 1 || o.Entry == "") {
+		return MissingFlowTarget
+	}
+	if !validEndpoints(t, o) {
+		return InvalidOperation
+	}
+	return ValidOperation
+}
+
+// A single action has exactly one real endpoint. Fan-out is explicit in a
+// bound flow, including the particular end node that must have succeeded.
+func validEndpoints(t api.SceneTemplate, o api.SceneOperation) bool {
 	if (o.Source == "FLOW_CALL") != (o.CallerProject != "") || (o.Source == "RESOURCE_EVENT") != (o.Trigger != nil) {
 		return false
 	}
@@ -37,16 +63,11 @@ func Operation(t api.SceneTemplate, i api.SceneInstance, o api.SceneOperation) b
 	default:
 		return false
 	}
-	switch o.Kind {
-	case "action":
+	if o.Kind == "action" {
 		if o.GraphID != "" || o.GraphVersion != 0 || len(o.Effects) != 1 || len(o.Children) > 0 || o.Entry != o.Effects[0].Action || o.Effects[0].End != "" {
 			return false
 		}
-	case "flow":
-		if o.GraphID == "" || o.GraphVersion < 1 || o.Entry == "" {
-			return false
-		}
-	default:
+	} else if o.Kind != "flow" {
 		return false
 	}
 	used := map[string]bool{}

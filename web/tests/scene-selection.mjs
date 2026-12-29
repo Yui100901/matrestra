@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
 import { acknowledge, api, assign, bootstrap, box, button, enable, field, member, settledDialog, settledMenu, text } from './live.mjs'
 import { requireSelection, selectSceneOption } from './scene-preview.mjs'
-import { previewFailures } from './scene-failure.mjs'
+import { previewFailures, proxyFailures } from './scene-failure.mjs'
 import { checkProjection } from './scene-projection.mjs'
 import { layouts } from './scene-replay.mjs'
 import { commands } from './commerce.mjs'
@@ -35,6 +35,11 @@ async function scene(browser, url, code, devices) {
     } } })
     return url + '/console/scenes?project=' + id + '&scene=' + instance.id
   }
+  const viewer = devices ? undefined : await browser.newPage()
+  if (viewer) {
+    const reader = await member(admin, viewer, url, 'viewer', '查看员')
+    await assign(admin, url, reader.id, '只读查看', ['projects.read', 'scenes.read'])
+  }
   await admin.close()
   const steps = [], errors = []
   page.on('pageerror', e => errors.push(e.name))
@@ -51,6 +56,11 @@ async function scene(browser, url, code, devices) {
     assert.ok(draft && JSON.stringify(steps[2].postDataJSON().change) === draft && steps[3].postData() === draft,
       'preview, review and failed recheck must all describe the same change')
     steps.length = 0
+    if (!devices) {
+      await proxyFailures(page)
+      assert.deepEqual(steps.map(r => new URL(r.url()).pathname.split('/').at(-1)), ['preview','preview','preview'])
+      steps.length = 0
+    }
     await button(page, '预览变更').click()
     await settledDialog(page)
     await acknowledge(page, '/scenes/review')
@@ -64,7 +74,7 @@ async function scene(browser, url, code, devices) {
     assert.deepEqual(errors, [])
     return original
   }
-  return { page, project, environment, save, post, detail, instance, confirm }
+  return { page, project, environment, save, post, detail, instance, confirm, viewer }
 }
 
 // Keep one handler until every held response is delivered. Expiring the route on

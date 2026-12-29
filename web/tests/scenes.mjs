@@ -3,6 +3,7 @@ import { launch, withHost } from './runtime.mjs'
 import { acknowledge, api, assign, bootstrap, box, button, enable, field, member, newProjectFrom, noOverflow, saveProject, settledDialog, text } from './live.mjs'
 import { delayedPreview, pinnedEntry, requireSelection, selectSceneOption } from './scene-preview.mjs'
 import { cancelBinding, sceneDirectory } from './scene-directory.mjs'
+import { checkChangedRole } from './scene-role-upgrade.mjs'
 import { exercise, layouts } from './scene-replay.mjs'
 import { checkFlowDraft, setupFlowReaders } from './scene-flow-draft.mjs'
 import './scene-trace.mjs'
@@ -163,6 +164,7 @@ async function fixture(browser, url, code, tag, viewport, watch) {
       await assign(admin, url, viewer.id, '仅管理项目', ['projects.read', 'projects.manage', 'projects.link'])
       await blockedRemoval(restricted, url, project.id, false)
       await restricted.close()
+      await checkChangedRole(page, url, project.id, request, save)
     }
     assert.deepEqual(errors,[])
     await context.close()

@@ -13,8 +13,8 @@ import { useRoleTypes } from './useRoleTypes'
 import Operation from './Operation'
 import { parkFlow } from './flowDraft'
 import { useFlow } from './useFlow'
-import { previewEvidence } from './previewEvidence'
-import { projectionIssue } from './projection'
+import { previewEvidence, previewHint, type Attempt } from './previewEvidence'
+import { projectionIssue, roleIssue } from './projection'
 import { keyOf, schema, sources, templateFor, titles, version, type Data } from './common'
 import s from '../../patterns/Fields.module.css'
 import EditorModal from '../../patterns/EditorModal'
@@ -67,16 +67,16 @@ function incomplete({ catalog }: Data, { action, instance, operation, template }
       if (count !== role.count) return `请为角色 ${role.key} 绑定 ${role.count} 台设备，当前已选 ${count} 台。`
     }
   }
-  if (operation && (!operation.name.trim() || !operation.ref.key.trim())) return '请填写操作名称和标识。'
-  if (operation && target) {
-    const current = templateFor(catalog.templates, target)
-    const issue = current && projectionIssue(current, operation)
-    if (issue) return issue
+  if (action !== 'publish') return
+  if (!operation || !target || target.disabled || target.revision !== operation.bindingRevision) {
+    return '实例不可用或绑定已变化，请取消编辑并刷新场景。'
   }
-  if (operation?.kind === 'action' && (!operation.effects?.length || operation.effects.some(e => !e.role || !e.action))) {
-    return '请先选择动作角色与设备动作。'
-  }
-  if (action === 'publish' && operation?.kind === 'flow') {
+  const current = templateFor(catalog.templates, target)
+  if (!current) return '当前实例的绑定模板不可见，请取消编辑并刷新场景。'
+  if (!operation.name.trim() || !operation.ref.key.trim()) return '请填写操作名称和标识。'
+  const issue = projectionIssue(current, operation) || roleIssue(current, operation)
+  if (issue) return issue
+  if (operation.kind === 'flow') {
     if (!operation.graphId || operation.graphVersion < 1) return '请选择固定流程和流程版本。'
     if (!operation.entry) return '请选择与调用来源匹配的固定入口。'
   }
@@ -99,12 +99,13 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
   const direct = draft.action === 'template' || first || rename
   const target = data.catalog.instances.find(v => v.id === (draft.operation?.ref ?? draft.ref)?.instanceId)
   const [preview, show] = useState<{ change: SceneChange; result: SceneImpact }>()
-  const [failure, remember] = useState<{ change: SceneChange; text: string }>()
+  const [failure, remember] = useState<{ change: SceneChange; text: string; hint: string; review: boolean }>()
   const sequence = useRef(0)
+  const lastPreview = useRef<string | null>(null)
   // Only the exact draft the user previewed can advance to review and apply.
   const types = useRoleTypes(data.client, original.template, canReadTypes, !!draft.template?.roles?.length)
-  const impact = preview?.change === draft && !types.message ? preview.result : undefined
   const hint = types.message ? undefined : incomplete(data, draft, target)
+  const impact = preview?.change === draft && !types.message && !hint ? preview.result : undefined
   const availability = useFlow(data, account, draft.operation)
   const blocked = !!types.message || !!hint || !!availability.issue
   const { busy, run, error, clear } = useAction()
@@ -143,17 +144,24 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
     if (!resumed && draft === original) close()
     else discard(close)
   }
-  async function readPreview(phase: 'initial' | 'recheck') {
-    const sent = { phase, sequence: ++sequence.current, sentAt: Date.now(), width: window.innerWidth, height: window.innerHeight }
+  async function attempt<T>(phase: Attempt['phase'], send: () => Promise<T>) {
+    if (phase === 'initial') lastPreview.current = null
+    else remember(undefined)
+    if (phase !== 'review') sequence.current++
+    const sent = { phase, sequence: sequence.current, previewRequestId: lastPreview.current,
+      sentAt: Date.now(), width: window.innerWidth, height: window.innerHeight }
     try {
-      return await client.call('scenePreview', draft)
+      return await send()
     } catch (err) {
-      if (err instanceof Failure && !client.signal.aborted) {
+      if (err instanceof Failure && !client.signal.aborted && (phase !== 'review' || [400, 409].includes(err.status))) {
         const text = previewEvidence(draft, target, sent, err)
-        if (text) remember({ change: draft, text })
+        if (text) remember({ change: draft, text, hint: previewHint(draft, sent, err), review: phase === 'review' })
       }
       throw err
     }
+  }
+  function readPreview(phase: 'initial' | 'recheck') {
+    return attempt(phase, () => client.call('scenePreview', draft, undefined, undefined, id => { lastPreview.current = id }))
   }
   function inspect() {
     if (blocked || impact) return
@@ -169,8 +177,9 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
   }
   const title = titles[draft.action] ?? '场景配置'
   const diagnosis = failure && <details className={css.diagnosis}>
-    <summary>查看预览排查信息</summary>
-    <p>记录的是失败请求发出时的版本、数量和请求编号。仅在本次编辑中保留，请核对后再分享。</p>
+    <summary>{failure.review ? '查看复核排查信息' : '查看预览排查信息'}</summary>
+    {failure.hint && <p>{failure.hint}</p>}
+    <p>记录预览或复核失败时的版本、数量和请求编号。仅在本次编辑中保留，请核对后再分享。</p>
     <pre>{failure.text}</pre>
     <CopyValue label="复制排查信息" value={failure.text} />
   </details>
@@ -209,8 +218,8 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
       danger={stop ? '停用后停止新的调用和未下发的动作，已发出的命令仍需核实。' :
         draft.action === 'bind' ? '旧绑定的操作将失效。请复核设备及需要重新发布的操作。' : '请核对本次发布的范围和版本。'}
       unchanged={async () => JSON.stringify(await readPreview('recheck')) === JSON.stringify(impact)}
-      {...(impact.verification ? { verify: proof => client.call('sceneReview', { change: draft, proof }) } :
-        { acknowledge: () => client.call('sceneReview', { change: draft }) })}
+      {...(impact.verification ? { verify: proof => attempt('review', () => client.call('sceneReview', { change: draft, proof })) } :
+        { acknowledge: () => attempt('review', () => client.call('sceneReview', { change: draft })) })}
       submit={async token => saved(await client.call('sceneApply',{ change: draft, token }))}
       close={() => { show(undefined); remember(undefined); clear() }}>
       {diagnosis}

@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict'
-import { acknowledge, box, button, choose, noOverflow, settledDialog, text } from './live.mjs'
+import { acknowledge, box, button, choose, noOverflow, settledDialog, text, verifyCopy } from './live.mjs'
 import { requireSelection, selectSceneOption } from './scene-preview.mjs'
 
-async function checkResponse(response, status) {
+async function checkResponse(response, status, check) {
   assert.equal(response.status(), status)
+  assert.equal(response.headers()['x-matrestra-scene-check'], check)
   const id = response.headers()['x-request-id']
   assert.ok(/^[A-Z2-7]{26}$/.test(id))
   if (status !== 200) {
     const error = await response.json()
-    assert.equal(error.code, status === 409 ? 'conflict' : 'invalid_input')
+    assert.deepEqual(Object.keys(error).sort(), ['code', 'requestId'])
+    assert.equal(error.code, { 400: 'invalid_input', 403: 'permission_denied', 409: 'conflict' }[status])
     assert.ok(error.requestId === id)
   }
   return id
@@ -16,7 +18,7 @@ async function checkResponse(response, status) {
 
 // A republished operation uses the new binding revision but begins with the old
 // field list. Exercise a real template upgrade, including a concurrent rebind.
-export async function checkProjection({ page, post, project, environment }, url) {
+export async function checkProjection({ page, post, project, environment, viewer }, url) {
   const projectId = project.id
   const inputs = [{ key: 'flag', type: 'boolean', required: true },
     { key: 'level', type: 'number', required: true, minimum: 0, maximum: 10 }]
@@ -72,29 +74,45 @@ export async function checkProjection({ page, post, project, environment }, url)
   assert.deepEqual([clean.bindingRevision, clean.ref.version, clean.graphVersion, clean.inputs, clean.outputs],
     [2, 2, 1, [], []])
   // Isolated read-only controls. Hold the graph, entry and operation version fixed.
-  for (const [bindingRevision, input, output, status] of [
-    [1, [], [], 409], [2, inputs, [], 400], [2, [], outputs, 400], [2, [], [], 200],
+  const preview = (actor, operation) => actor.request.post(url + '/api/v1/scenes/preview', {
+    data: { action: 'publish', operation }, maxRedirects: 0,
+  })
+  for (const [bindingRevision, input, output, status, check] of [
+    [1, [], [], 409], [2, inputs, [], 400, 'template_inputs'], [2, [], outputs, 400, 'template_outputs'], [2, [], [], 200],
   ]) {
     const operation = { ...clean, bindingRevision, inputs: input, outputs: output }
-    const response = await page.request.post(url + '/api/v1/scenes/preview', {
-      data: { action: 'publish', operation }, maxRedirects: 0,
-    })
+    const response = await preview(page, operation)
     console.log('scene projection control', bindingRevision, input.length, output.length, status,
-      await checkResponse(response, status))
+      await checkResponse(response, status, check))
+    if (check) await checkResponse(await preview(viewer, operation), 403)
   }
+  await viewer.close()
 
   // Another editor changes the binding after the preview. No request mutation.
   const third = await define({ ...second, inputs: [{ key: 'flag', type: 'number', required: true },
     { ...inputs[1], maximum: 20 }, { key: 'extra', type: 'boolean' }],
     outputs: [...outputs, { key: 'unused', type: 'boolean' }] })
   await update({ action: 'bind', instance: { ...current.instance, templateVersion: third.version } })
+  const incompatible = { ...clean, bindingRevision: 3, inputs: [third.inputs[0]] }
+  await checkResponse(await preview(page, incompatible), 400, 'graph_contract')
   const [conflict] = await Promise.all([
     page.waitForResponse('**/api/v1/scenes/review'), button(dialog, '确认执行').click(),
   ])
-  console.log('scene projection stale review 409', await checkResponse(conflict, 409))
+  const reviewId = await checkResponse(conflict, 409)
+  const previewId = await checkResponse(await requests[0].response(), 200)
+  console.log('scene projection stale review 409', reviewId)
   assert.ok(JSON.stringify(conflict.request().postDataJSON().change) === requests[0].postData(),
     'stale review must use the original preview')
   await dialog.getByText(/内容已被修改/).waitFor()
+  const panel = dialog.locator('details').filter({ hasText: '查看复核排查信息' })
+  await text(panel, '查看复核排查信息').click()
+  const raw = await panel.locator('pre').innerText()
+  const info = JSON.parse(raw)
+  assert.deepEqual([info.path, info.phase, info.status, info.code, info.validation, info.sequence],
+    ['scenes/review', 'review', 409, 'conflict', null, 1])
+  assert.ok(info.requestId === reviewId && info.previewRequestId === previewId && info.requestIdSource === 'matched')
+  assert.ok(!raw.includes(instance.id) && !raw.includes(id) && !raw.includes(name) && !raw.includes('flag'))
+  await verifyCopy(page, '复制排查信息', raw, panel)
   assert.ok(await button(dialog, '确认执行').isDisabled())
   await button(dialog, '取消').click()
   await dialog.waitFor({ state: 'hidden' })

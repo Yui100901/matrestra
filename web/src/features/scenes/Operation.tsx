@@ -5,6 +5,7 @@ import type { FieldSpec, GraphNode, SceneChild, SceneEffect, SceneInstance, Scen
 import { useQuery } from '../../patterns/useQuery'
 import type { useFlow } from './useFlow'
 import { Arguments, Projection } from './Parameters'
+import { actionRoles } from './projection'
 import { current, keyOf, option, ProjectChoice, replaceAt, sources, templateFor, version, type Edit } from './common'
 import s from '../../patterns/Fields.module.css'
 
@@ -20,8 +21,9 @@ function End({ ends, value, change }: { ends: GraphNode[]; value: string; change
   </label>
 }
 
-function Effect({ client, instance, roles, item, flow, fields, output, change }: {
+function Effect({ client, instance, roles, used, item, flow, fields, output, change }: {
   client: Client; instance: SceneInstance; roles: SceneRole[]; item: SceneEffect; flow: boolean
+  used: Set<string>
   fields: FieldSpec[]; output: Ends; change: (v: SceneEffect) => void
 }) {
   const role = roles.find(r => r.key === item.role)
@@ -34,7 +36,9 @@ function Effect({ client, instance, roles, item, flow, fields, output, change }:
     <div className={s.fields}>
       {flow && <End ends={output.ends} value={item.end} change={end => change({ ...item, end, inputs: [] })} />}
       <label className={s.field}>设备角色<Select aria-label="动作角色" value={item.role || undefined}
-        placeholder="选择角色" options={roles.filter(r => (flow || r.count === 1) && r.fields.some(f => f.startsWith('action.'))).map(r => option(r.key,r.key + ' · ' + r.count + ' 台'))}
+        placeholder="选择角色" options={actionRoles(roles, flow).map(r => ({
+          ...option(r.key, r.key + ' · ' + r.count + ' 台'), disabled: item.role !== r.key && used.has(r.key),
+        }))}
         onChange={role => change({ ...item, role, action: '', inputs: [] })} /></label>
       <label className={s.field}>设备动作<Select aria-label="设备动作" value={item.action || undefined} disabled={!role}
         placeholder="选择已允许的动作" options={actions.map(a => option(a.key))} onChange={action => {
@@ -98,7 +102,7 @@ function Trigger({ roles, operation: o, change }: {
 
 const blankEffect = (end = ''): SceneEffect => ({ role: '', action: '', end, inputs: [] })
 export function fresh(v: SceneInstance, t: SceneTemplate, devices: boolean): SceneOperation {
-  const direct = devices && t.roles?.some(r => r.count === 1 && r.fields.some(f => f.startsWith('action.')))
+  const direct = devices && actionRoles(t.roles ?? [], false).length > 0
   return {
     ref: { instanceId: v.id, key: '', version: 1 }, name: '', bindingRevision: v.revision,
     disabled: false, source: 'API', callerProject: '', trigger: null, kind: direct ? 'action' : 'flow',
@@ -112,12 +116,14 @@ export default function Operation({ client, catalog, draft, update, detail, avai
   prepare?: () => void
 }) {
   const o = draft.operation!
-  const instance = catalog.instances.find(i => i.id === o.ref.instanceId)!
-  const t = templateFor(catalog.templates,instance)!
+  const instance = catalog.instances.find(i => i.id === o.ref.instanceId)
+  const t = instance && templateFor(catalog.templates, instance)
+  if (!instance || !t) return null
   const flow = o.kind === 'flow'
   const { versions, entries, ends, issue, guide, loading, pending, retry } = availability
   const output = { ends, outputs: o.outputs ?? [] }
   const effects = o.effects ?? []
+  const used = new Set(effects.map(e => e.role))
   const children = o.children ?? []
   const roles = t.roles ?? []
   const kinds = [catalog.devices && option('action','单台动作'),catalog.flows && option('flow','固定流程')].filter(v => !!v)
@@ -167,7 +173,7 @@ export default function Operation({ client, catalog, draft, update, detail, avai
       <Projection label="开放输出" all={t.outputs ?? []} specs={output.outputs} change={outputs => set({ outputs })} />
     </div>
     {effects.map((item,i) => <div className={s.note} key={i}>
-      <Effect client={client} instance={instance} roles={roles} item={item} flow={flow} fields={o.inputs ?? []} output={output}
+      <Effect client={client} instance={instance} roles={roles} used={used} item={item} flow={flow} fields={o.inputs ?? []} output={output}
         change={value => set({ effects: replaceAt(effects,i,value), entry: flow ? o.entry : value.action })} />
       {flow && <Button size="small" danger onClick={() => set({ effects: effects.filter((_,j) => i !== j) })}>移除动作</Button>}
     </div>)}
@@ -176,7 +182,8 @@ export default function Operation({ client, catalog, draft, update, detail, avai
       <Button size="small" danger onClick={() => set({ children: children.filter((_,j) => i !== j) })}>移除子操作</Button>
     </div>)}
     {flow && <div className={s.actions}>
-      {roles.length > 0 && <Button disabled={!ends.length} onClick={() => set({ effects: [...effects,blankEffect(ends[0]?.id)] })}>添加角色动作</Button>}
+      {roles.length > 0 && <Button disabled={!ends.length || effects.length >= actionRoles(roles, true).length}
+        onClick={() => set({ effects: [...effects,blankEffect(ends[0]?.id)] })}>添加角色动作</Button>}
       <Button disabled={!ends.length} onClick={() => set({ children: [...children,{ end: ends[0]?.id ?? '', operation: { instanceId: '', key: '', version: 0 }, inputs: [] }] })}>添加子操作</Button>
     </div>}
     <div className={s.fields}>
