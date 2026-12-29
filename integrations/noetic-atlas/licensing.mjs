@@ -100,7 +100,12 @@ export function attachLicensing(app, terminal) {
   app.addHook('onClose', close)
   return Object.freeze({
     enroll: enrollment => serial(() => call('enroll', { enrollment }), true),
-    connect: () => serial(() => call('connect'), true),
+    connect: () => serial(() => {
+      // Connect replaces the session. Its first seat needs an explicit
+      // acquire, even if a tick from the old session is already queued.
+      pause()
+      return call('connect')
+    }, true),
     renew: () => serial(() => call('renew'), true),
     activate: (key, requestId) => serial(() => {
       pause()

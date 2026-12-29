@@ -71,3 +71,65 @@ test('a rejected renewal stops the 60 second timer until explicit acquisition', 
   await gate.close()
   assert.equal(heartbeats, 3)
 })
+
+test('a new session cannot inherit the previous seat timer, including a queued tick', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let seated = false, heartbeats = 0, batches = 0
+  const { gate, hit } = setup(async op => {
+    if (op === 'connect') seated = false
+    if (op === 'heartbeat') {
+      heartbeats++
+      seated = true
+      return { code: 'ok', seatUntil: Date.now() + 120000 }
+    }
+    if (op === 'authorize' && !seated) return { code: 'business_denied' }
+    return { code: 'ok', idleUntil: Date.now() + 10000 }
+  })
+  t.after(() => gate.close())
+  const processBatch = () => hit('/api/content-quality/scans/:id/process', 'POST')
+  const batch = () => gate.runScan(() => ++batches)
+  assert.equal(await gate.connect(), 'ok')
+  assert.equal(await gate.acquire(), 'ok')
+  assert.equal(await batch(), 1)
+
+  // The timer fires while connect is already queued on the terminal.
+  const reconnect = gate.connect()
+  t.mock.timers.tick(60000)
+  assert.equal(await reconnect, 'ok')
+  assert.equal((await hit('/api/content-quality/overview')).status, undefined)
+  assert.equal(heartbeats, 1)
+  t.mock.timers.tick(120000)
+  assert.equal((await processBatch()).status, 403)
+  await assert.rejects(batch(), { code: 'LICENSE_DENIED' })
+  assert.equal(batches, 1)
+  assert.equal(heartbeats, 1)
+
+  assert.equal(await gate.acquire(), 'ok')
+  assert.equal(await gate.renew(), 'ok') // Same session, keep the new timer.
+  t.mock.timers.tick(60000)
+  assert.equal((await processBatch()).status, undefined)
+  assert.equal(await batch(), 2)
+  assert.equal(heartbeats, 3)
+})
+
+test('an interrupted reconnect leaves the old timer stopped', async t => {
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  let heartbeats = 0, interrupted = false
+  const { gate } = setup(async op => {
+    if (op === 'connect' && interrupted) throw Error('connection lost')
+    if (op === 'heartbeat') {
+      heartbeats++
+      return { code: 'ok', seatUntil: Date.now() + 120000 }
+    }
+    return { code: 'ok' }
+  })
+  t.after(() => gate.close())
+  assert.equal(await gate.connect(), 'ok')
+  assert.equal(await gate.acquire(), 'ok')
+  interrupted = true
+  assert.equal(await gate.connect(), 'unavailable')
+  t.mock.timers.tick(60000)
+  interrupted = false
+  assert.equal(await gate.connect(), 'ok')
+  assert.equal(heartbeats, 1)
+})
