@@ -129,11 +129,13 @@ func acceptReceipt(d *deployment, r runner.Receipt, err error) {
 		d.Status, d.Phase, d.Reason = "failed", "aborted", "not_active"
 		return
 	}
-	if d.Phase == "sending" && r.State == "staged" && r.Actual == d.Before {
+	if !d.Restored && d.Phase == "sending" && r.State == "staged" && r.Actual == d.Before {
 		d.Status, d.Phase, d.Reason = "running", "staged", ""
 		return
 	}
-	if d.Phase == "switching" && r.Actual == domain.Expected(d.ID, d.Artifact) {
+	// A historical phase can precede the actual switch. Only an exact match
+	// of the host's slot, platform and artifact can attest it during review.
+	if (d.Phase == "switching" || d.Restored) && r.Actual == domain.Expected(d.ID, d.Artifact) {
 		switch r.State {
 		case "healthy":
 			d.Status, d.Phase, d.Reason, d.Healthy = "success", "confirmed", "", true

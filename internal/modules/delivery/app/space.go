@@ -40,6 +40,33 @@ func DrainSpace(ctx context.Context, tx *sql.Tx, space string, now int64) error 
  (SELECT id FROM delivery_external_jobs WHERE space_id=?)`, space); err != nil {
 		return err
 	}
+	return stopDeployments(ctx, tx, space, now, false)
+}
+
+// A restored queue may predate a successful switch on the original timeline.
+// Keep the original phase and physical reservation until a host observation
+// resolves the operation, even when the saved phase precedes the first send.
+func BeforeResume(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx, "DELETE FROM delivery_plans"); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, "UPDATE delivery_receipts SET result='inactive' WHERE result='queued'"); err != nil {
+		return err
+	}
+	spaces, err := spaceIDs(tx.QueryContext(ctx, "SELECT DISTINCT space_id FROM delivery_deployments WHERE status='running'"))
+	if err != nil {
+		return err
+	}
+	now := time.Now().UnixMilli()
+	for _, space := range spaces {
+		if err := stopDeployments(ctx, tx, space, now, true); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func stopDeployments(ctx context.Context, tx *sql.Tx, space string, now int64, restored bool) error {
 	ids, err := spaceIDs(tx.QueryContext(ctx, "SELECT id FROM delivery_deployments WHERE space_id=? AND status='running'", space))
 	if err != nil {
 		return err
@@ -49,10 +76,11 @@ func DrainSpace(ctx context.Context, tx *sql.Tx, space string, now int64) error 
 		if err != nil {
 			return err
 		}
-		// Queued and staged have no unconfirmed remote write. Keep the physical
-		// target reserved for every ambiguous transfer or switch.
-		switch d.Phase {
-		case "queued", "staged":
+		switch {
+		case restored:
+			d.Status, d.Reason, d.Restored = "review", "restored", true
+		case d.Phase == "queued" || d.Phase == "staged":
+			// A live space drain still knows no remote write is in flight.
 			d.Status, d.Phase, d.Reason = "failed", "blocked", "space_paused"
 		default:
 			d.Status, d.Reason = "review", "space_paused"

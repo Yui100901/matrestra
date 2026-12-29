@@ -19,11 +19,16 @@ var page []byte
 //go:embed migrations/*.sql
 var files embed.FS
 
-func disable(ctx context.Context, tx *sql.Tx) error {
+func clearDispatch(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, "DELETE FROM action_previews"); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, "DELETE FROM action_dispatch"); err != nil {
+	_, err := tx.ExecContext(ctx, "DELETE FROM action_dispatch")
+	return err
+}
+
+func disable(ctx context.Context, tx *sql.Tx) error {
+	if err := clearDispatch(ctx, tx); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, "UPDATE action_targets SET state='cancelled',reason='disabled' WHERE state='queued'")
@@ -31,10 +36,12 @@ func disable(ctx context.Context, tx *sql.Tx) error {
 }
 
 func restore(ctx context.Context, tx *sql.Tx) error {
-	if err := disable(ctx, tx); err != nil {
+	if err := clearDispatch(ctx, tx); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, "UPDATE action_targets SET state='unknown',reason='restored' WHERE state IN ('sent','received')")
+	// A queued command could have been delivered after the snapshot. Preserve
+	// the saved attempt count and require a finding instead of claiming cancellation.
+	_, err := tx.ExecContext(ctx, "UPDATE action_targets SET state='unknown',reason='restored' WHERE state IN ('queued','sent','received')")
 	return err
 }
 
