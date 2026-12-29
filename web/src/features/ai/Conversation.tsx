@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { Alert, Button, Checkbox, Input, Tag } from 'antd'
 import type { AssistantAsk, AssistantCitation, AssistantContext, AssistantSession, AssistantSource, AssistantTurn } from '../../api/generated'
+import { requestId, states } from './conversationState'
 import { blankPlan, DraftOptions, DraftReport } from './Drafts'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { useListPosition, type ListMemory } from '../../patterns/visits'
@@ -14,12 +15,6 @@ import s from '../../patterns/Fields.module.css'
 const attempts: Record<string, string> = {
   ok: '已收到答复', timeout: '超时', quota: '额度不足', unavailable: '暂时不可用',
   denied: '访问被拒绝', stopped: '已停止', invalid: '响应无效', interrupted: '已中断',
-}
-const states: Record<string, string> = {
-  draft_ready: '草稿预览', draft_blocked: '草稿需核对',
-  restricted: '来源已变化或失去权限，历史内容已隐藏', answered: '已回答', running: '问答进行中，请稍后刷新会话', interrupted: '本轮已中断，未采纳答复',
-  timeout: '本轮预算已用完', exhausted: '所有候选模型均不可用', model_denied: '模型拒绝访问，请核对授权',
-  model_invalid: '模型响应无效，已停止切换', unconfigured: '请先配置并启用模型',
 }
 
 const names: Record<string, string> = { project: '项目', node: '设备', run: '运行', log: '日志源' }
@@ -49,7 +44,6 @@ function Turn({ turn, submitted, children }: { turn: AssistantTurn; submitted: b
 // Retain only its locator on the same in-memory navigation entry.
 const returns = new WeakMap<ListMemory, { owner: string; id: string }>()
 const empty: AssistantSession = { id: '', revision: 0, turns: [] }
-const requestId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
 
 type Props = Context & {
   submitted: string[]

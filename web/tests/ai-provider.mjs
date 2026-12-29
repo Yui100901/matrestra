@@ -4,6 +4,7 @@ import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:https'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { checkModelDock } from './ai-dock.mjs'
 import { certificate, withHost } from './runtime.mjs'
 import { api, assign, bootstrap, button, enable, field, member, noOverflow, secret, text } from './live.mjs'
 
@@ -21,7 +22,7 @@ export async function checkProvider(browser, installed) {
       const body = Buffer.concat(parts).toString()
       assert.ok(req.headers.authorization === 'Bearer ' + key && !body.includes(key))
       calls.push(req.url)
-      if (calls.length > 2) { res.writeHead(403); res.end(); return }
+      if (calls.length === 3) { res.writeHead(403); res.end(); return }
       if (req.url === '/first') { res.writeHead(429); res.end(); return }
       res.setHeader('Content-Type', 'application/json')
       res.end(JSON.stringify({ choices: [{ finish_reason: 'stop', message: {
@@ -83,6 +84,7 @@ export async function checkProvider(browser, installed) {
       await text(page, label).waitFor()
       await page.getByRole('link', { name: '查看已有执行图' }).click()
       await page.getByRole('heading', { name: '执行图', exact: true }).waitFor()
+      await checkModelDock(page, url, calls)
       await page.close()
       await admin.close()
       console.log('Model authorization, session recovery and manual fallback passed')
