@@ -10,11 +10,11 @@ import s from '../../patterns/Fields.module.css'
 export type BroadcastRequest = { definition: OpsDefinition; requestId: string; targets: OpsCandidate[]; session?: string }
 
 // Both entry points must confirm the exact set, order and revision the operator saw.
-export function matchesCommand(plan: OpsPreview, request: BroadcastRequest) {
+export function matchesCommand(plan: OpsPreview, request: Pick<BroadcastRequest, 'definition' | 'targets'>) {
   const d = request.definition
-  return plan.requiresConfirmation && plan.action === 'run' && plan.definition.kind === 'command' &&
+  return plan.requiresConfirmation && plan.action === 'run' && plan.definition.kind === 'command' && d.kind === 'command' &&
     plan.definition.command === d.command && (plan.definition.preset || '') === (d.preset || '') &&
-    !plan.definition.cron && !plan.definition.missed && plan.definition.threshold === d.threshold &&
+    !plan.definition.cron && !plan.definition.missed && !d.cron && !d.missed && plan.definition.threshold === d.threshold &&
     plan.definition.batches.length === d.batches.length && plan.definition.batches.every((v, i) => v === d.batches[i]) &&
     !plan.excluded?.length && plan.targets.length === request.targets.length && plan.targets.length === d.nodes.length &&
     plan.definition.nodes.length === d.nodes.length && plan.targets.every((v, i) => v.node === d.nodes[i] &&

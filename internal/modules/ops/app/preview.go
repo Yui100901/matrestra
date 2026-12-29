@@ -436,7 +436,16 @@ func (s *Service) Preview(ctx context.Context, ch api.OpsChange) (api.OpsPreview
 	if err != nil {
 		return api.OpsPreview{}, err
 	}
-	return p.preview(), nil
+	out := p.preview()
+	if ch.Session != "" {
+		// The request key is already mandatory for a command session. Use the
+		// same scoped identity as the eventual write, without reserving a run.
+		out.ExpectedRunID, err = access.CreationID(f.Actor, "ops.run", ch.RequestID)
+		if err != nil {
+			return api.OpsPreview{}, err
+		}
+	}
+	return out, nil
 }
 
 func (s *Service) match(ctx context.Context, tx *sql.Tx, a access.Subject, p confirmation) error {
