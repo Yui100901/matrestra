@@ -138,11 +138,15 @@ func (s *Service) Detail(ctx context.Context, ref api.LicenseRef) (api.LicenseDe
 		// Read the original event independently of the most recent 100.
 		// A missing event must not hide the legacy record or let a renewal
 		// stand in for the first deadline.
+		// Legacy SQLite tables are not STRICT. An unreadable numeric value
+		// must suppress the receipt, not break the entire detail page. Use
+		// the same check if that first event is still in the recent list.
+		const readableIssue = "typeof(e.at)='integer' AND typeof(e.expires_at)='integer' AND typeof(e.duration_seconds)='integer'"
 		var issued api.LicenseEvent
 		err = tx.QueryRowContext(ctx, `SELECT c.reference,c.stopped_at,c.offline_until,c.expires_at,
  COALESCE(e.at,0),COALESCE(e.expires_at,0),COALESCE(e.duration_seconds,0)
  FROM license_cutovers c LEFT JOIN license_events e
- ON e.space_id=c.space_id AND e.license_id=c.license_id AND e.revision=1 AND e.action='licenses.issue'
+ ON e.space_id=c.space_id AND e.license_id=c.license_id AND e.revision=1 AND e.action='licenses.issue' AND `+readableIssue+`
  WHERE c.space_id=? AND c.license_id=?`, a.Space, v.ID).
 			Scan(&old.Reference, &old.StoppedAt, &old.OfflineUntil, &old.ExpiresAt, &issued.At, &issued.ExpiresAt, &issued.DurationSeconds)
 		if err == nil {
@@ -166,8 +170,9 @@ func (s *Service) Detail(ctx context.Context, ref api.LicenseRef) (api.LicenseDe
 		}
 		out.GraceEnabled = product.Grace
 		out.Events = []api.LicenseEvent{}
-		rows, err := tx.QueryContext(ctx, `SELECT action,subject,revision,at,expires_at,duration_seconds FROM license_events
- WHERE space_id=? AND license_id=? ORDER BY revision DESC LIMIT 100`, a.Space, v.ID)
+		rows, err := tx.QueryContext(ctx, `SELECT action,subject,revision,at,expires_at,duration_seconds FROM license_events e
+ WHERE space_id=? AND license_id=? AND (? OR revision<>1 OR (`+readableIssue+`))
+ ORDER BY revision DESC LIMIT 100`, a.Space, v.ID, out.Cutover == nil)
 		if err != nil {
 			return err
 		}

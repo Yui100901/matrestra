@@ -101,7 +101,8 @@ func TestLicenseCutoverReceiptAfterRenewals(t *testing.T) {
 	// An incomplete history still presents the old inventory, but never
 	// substitutes a later deadline for the unavailable first event.
 	for _, stmt := range []string{
-		"UPDATE license_events SET action='licenses.renew' WHERE space_id=? AND license_id=? AND revision=1",
+		"UPDATE license_events SET duration_seconds='broken' WHERE space_id=? AND license_id=? AND revision=1",
+		"UPDATE license_events SET duration_seconds=3600,action='licenses.renew' WHERE space_id=? AND license_id=? AND revision=1",
 		"DELETE FROM license_events WHERE space_id=? AND license_id=? AND revision=1",
 	} {
 		if err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
@@ -114,6 +115,25 @@ func TestLicenseCutoverReceiptAfterRenewals(t *testing.T) {
 		if view.CutoverReceipt != nil || view.Cutover == nil || *view.Cutover != *c.Cutover || view.License.ExpiresAt != v.ExpiresAt {
 			t.Fatal("incomplete issue event was not distinguished")
 		}
+	}
+}
+
+func TestLicenseCutoverUnreadableFirstEvent(t *testing.T) {
+	h := licenseFixture(t)
+	c := h.cutover()
+	id := h.writeLicense(t, c).IDs[0]
+	v := h.alter(t, h.license(t, id), "renew", 30)
+	// SQLite can retain a text value in an INTEGER column of a legacy table.
+	if err := h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE license_events SET expires_at='broken' WHERE space_id=? AND license_id=? AND revision=1", h.space, id)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	view := h.seats(t, id, 0)
+	if view.CutoverReceipt != nil || view.Cutover == nil || *view.Cutover != *c.Cutover ||
+		view.License.ExpiresAt != v.ExpiresAt || len(view.Events) != 1 || view.Events[0].Revision != 2 {
+		t.Fatal("malformed first issue should leave the inventory and renewal visible")
 	}
 }
 

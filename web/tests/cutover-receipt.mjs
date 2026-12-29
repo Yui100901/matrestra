@@ -37,22 +37,42 @@ export async function checkCutoverReceipt(browser) {
     await text(page, '旧许可转入记录').waitFor()
     const deadline = page.locator('dl > div').filter({ has: text(page, '首次转入截止') })
     await text(deadline, new Date(license.expiresAt).toISOString()).waitFor()
-    await page.getByText(/后续变更已调整截止时间/).waitFor()
+    await page.getByText(/当前截止与首次转入截止不同/).waitFor()
     await text(page, early ? '提前 ' + early + ' 毫秒' : '与旧合同一致（0 毫秒）').waitFor()
     await noOverflow(page)
     // An older server or incomplete issue history must not turn the
     // renewed deadline into an apparent original receipt.
-    await page.route('**/licenses/detail', async route => {
-      const response = await route.fetch()
-      const json = await response.json()
-      delete json.cutoverReceipt
-      await route.fulfill({ response, json })
-    })
-    await page.reload()
-    await text(page, '无法核对首次转入截止').waitFor()
-    await text(page, cutover.reference).waitFor()
-    assert.equal(await deadline.count(), 0)
-    await noOverflow(page)
+    const routePattern = '**/licenses/detail'
+    async function alteredDetail(alter) {
+      await page.route(routePattern, async route => {
+        const response = await route.fetch()
+        const json = await response.json()
+        alter(json)
+        await route.fulfill({ response, json })
+      }, { times: 1 })
+      await page.reload()
+      await text(page, cutover.reference).waitFor()
+    }
+    for (const broken of [false, true]) {
+      await alteredDetail(json => {
+        delete json.cutoverReceipt
+        if (broken) json.cutover.expiresAt = 8640000000000001
+      })
+      await text(page, '无法核对首次转入截止').waitFor()
+      if (broken) await text(page, '时间异常，请核对台账').waitFor()
+      assert.equal(await deadline.count(), 0)
+      await noOverflow(page)
+    }
+    for (const expiresAt of [0, 8640000000000001]) {
+      await alteredDetail(json => {
+        json.license.expiresAt = expiresAt
+        if (!expiresAt) json.license.activatedAt = 0
+      })
+      await text(page, '当前许可时间异常，请核对台账').waitFor()
+      await text(deadline, new Date(license.expiresAt).toISOString()).waitFor()
+      assert.equal(await page.getByText(/1970-|Invalid Date|当前截止与首次转入截止不同/).count(), 0)
+      await noOverflow(page)
+    }
     console.log('Cutover receipt: original deadline preserved after renewal, missing history flagged, difference in milliseconds', early)
   }, run => run('setup-code'), 'license')
 }
