@@ -36,7 +36,7 @@ const markers = {
   mqtt: ['/api/v1/mqtt/test'],
   actions: ['预检单台动作','投递与回执详情'],
   notifications: ['邮件通道设置', '发送验证码'],
-  ai: ['检查适配器', '等待检查', '/api/v1/ai/status'],
+  ai: ['检查适配器', '等待检查', '/api/v1/ai/status', '展开 AI 助手', '侧栏问答'],
   telemetry: ['设备观测','记录期望值'], events: ['告警窗口','我的订阅','event_windows','event_subscriptions'], notices: ['本节点通知'],
   containers: ['管理启停和应用迁移', '停写并打包'],
   delivery: ['锁定提交','产物登记'],
@@ -69,6 +69,8 @@ for (const [folder, name] of builds) {
     const expected = path.startsWith('/api/v1/device-tls') ? installed.has('https') || installed.has('wss') : !owner || installed.has(owner)
     assert.equal(shipped, expected, folder + ' path ' + path)
   }
+  assert.equal(chunks.some(code => code.includes('怎样给多台服务器发送命令？')),
+    installed.has('ai') && installed.has('ops'), folder + ' unexpected assistant guide set')
   for (const [owner, values] of Object.entries(markers)) {
     for (const value of values) {
       assert.equal(chunks.some(code => code.includes(value)), installed.has(owner), folder + ' includes ' + value)

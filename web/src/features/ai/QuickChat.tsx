@@ -7,12 +7,11 @@ import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { useRead } from '../../patterns/useRead'
 import { useQuery } from '../../patterns/useQuery'
 import { useAction } from '../../patterns/useAction'
-import { requestId, states } from './conversationState'
+import { requestId, states, type Guides } from './conversationState'
 import s from './AssistantDock.module.css'
 
-type Props = Context & { open: boolean }
+type Props = Context & { open: boolean; guides?: Guides }
 type Reply = { question: string; answer: string }
-type Help = Reply & { match: RegExp }
 const empty = { id: '', revision: 0 }
 const unavailable: Record<string, string> = {
   offline: '尚未配置外部模型', disabled: '模型尚未启用', stale: '模型目录已变更', invalid: '模型配置不可用',
@@ -20,22 +19,11 @@ const unavailable: Record<string, string> = {
 
 // These are local instructions, never generated answers. In particular, a
 // help search must not silently become a prompt if a model is enabled later.
-function useHelp(account: Context['account']) {
+function useHelp(account: Context['account'], guides?: Guides) {
   const { links } = useNavigation()
   const can = (id: string) => links.some(link => link.id === id)
   const allowed = (point: string) => account.permissions.includes(point) || account.scoped.includes(point)
-  const hasTerminal = links.some(link => link.id === 'ops' && 'ServerTerminal' in link)
-  const help: Help[] = []
-  if (can('servers') && can('ops') && allowed('ops.command') && allowed('ssh.use')) help.push({
-    question: '怎样给多台服务器发送命令？', match: /多台|群控|群体|批量|终端|广播|命令|服务器/,
-    answer: hasTerminal
-      ? '到「服务器」勾选目标，选择「模拟终端」。点快捷命令填入，预检广播后核对目标并确认。只操作一台时，先在对应窗口选「只发本机」。可用命令由授权清单决定。'
-      : '到「服务器」勾选目标，选择「群体控制」。在分批运维中核对目标和授权命令，预检广播后确认。',
-  })
-  if (can('servers')) help.push({
-    question: 'SSH 连不上，先检查什么？', match: /ssh|连接|主机|指纹|凭据/i,
-    answer: '在「服务器」核对地址、端口、登录账号和凭据授权。通过独立渠道比对主机指纹，再测试连接。指纹改变时，先确认主机是否重装或换钥。',
-  })
+  const help = guides?.(links, allowed) ?? []
   if (can('engine') && (allowed('engine.read') || allowed('engine.create'))) help.push({
     question: '离线时如何预览执行图？', match: /离线|模板|草稿|流程|执行图/,
     answer: '打开「完整助手」，在「问答与草稿」选择「使用离线模板」，填写需求后生成并检查。预览不会自动发布或执行。',
@@ -47,7 +35,7 @@ function useHelp(account: Context['account']) {
   return help
 }
 
-export default function QuickChat({ client, account, open, accessCheck, interrupted, reconnect }: Props) {
+export default function QuickChat({ client, account, open, accessCheck, interrupted, reconnect, guides }: Props) {
   const [ref, follow] = useState(empty)
   const [question, edit] = useState('')
   const [pending, remember] = useState<AssistantAsk>()
@@ -55,7 +43,7 @@ export default function QuickChat({ client, account, open, accessCheck, interrup
   const [search, query] = useState('')
   const [local, show] = useState<Reply[]>([])
   const { run, busy, error, clear } = useAction()
-  const help = useHelp(account)
+  const help = useHelp(account, guides)
   const thread = useRef<HTMLDivElement>(null)
   const composer = useRef<HTMLDivElement>(null)
   const scope = JSON.stringify([accessCheck, reconnect])

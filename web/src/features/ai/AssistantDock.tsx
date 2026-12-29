@@ -3,13 +3,14 @@ import { DoubleRightOutlined, RobotOutlined } from '@ant-design/icons'
 import { Button, Spin } from 'antd'
 import { PageLink } from '../../patterns/Navigation'
 import type { Context } from '../account/Workspace'
+import type { Guides } from './conversationState'
 import s from './AssistantDock.module.css'
 
 const QuickChat = lazy(() => import('./QuickChat'))
 
 // Keep this outside the page's navigation entry. Closing the drawer should not
 // navigate, unmount an editor or copy either draft to URL/browser storage.
-export default function AssistantDock(props: Context & { onPage: boolean }) {
+export default function AssistantDock(props: Context & { onPage: boolean; guides?: Guides }) {
   const [opened, set] = useState(false)
   const [visited, mount] = useState(false)
   const launcher = useRef<HTMLButtonElement>(null)

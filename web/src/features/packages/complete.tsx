@@ -1,6 +1,7 @@
 import { withMQTT } from './with-mqtt'
 import { mail } from './notifications'
 import { assistant } from './ai'
+import { serverHelp } from '../ai/serverHelp'
 import { features as commercial } from './license'
 import { batches } from './iot'
 import { telemetry, actions } from './sensors'
@@ -16,4 +17,4 @@ import { delivery } from './delivery'
 import { scenes } from './scenes'
 import type { Entry } from './core'
 
-export const features: Entry[] = withMQTT(withSSH([...commercial, ...telemetry, ...actions, ...batches, ...assistant, ...delivery, ...containers, ...ops, ...logs, ...engine, ...services, ...projects, ...scenes, ...vault, ...mail]))
+export const features: Entry[] = withMQTT(withSSH([...commercial, ...telemetry, ...actions, ...batches, ...assistant(serverHelp), ...delivery, ...containers, ...ops, ...logs, ...engine, ...services, ...projects, ...scenes, ...vault, ...mail]))
