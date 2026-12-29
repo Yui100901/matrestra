@@ -1,3 +1,5 @@
+import { ImageProductSelect } from '../engine/ImageProductFields'
+import { recordImage } from '../engine/imageProducts'
 import { lazy, Suspense, useState } from 'react'
 import { Alert, Button, Checkbox, Input, Radio, Select, Tag } from 'antd'
 import { BranchesOutlined, CodeOutlined, DeploymentUnitOutlined, HistoryOutlined, PlayCircleOutlined, PlusOutlined } from '@ant-design/icons'
@@ -64,7 +66,7 @@ type NewProps = Props & {
 function NewChain({ client, scope, project, account, steps, services, targetId, profileId, hasRepository, defaultParallel, saved, cancel }: NewProps) {
   const { profiles, targets, canReadArtifacts } = scope
   const { params } = useNavigation()
-  const initialRecipe = params.get('recipe') === 'FIRST_RELEASE' ? 'FIRST_RELEASE' :
+  const initialRecipe = params.get('recipe') === 'DEPLOY_IMAGE' ? 'DEPLOY_IMAGE' : params.get('recipe') === 'FIRST_RELEASE' ? 'FIRST_RELEASE' :
     targetId ? params.get('recipe') === 'HISTORY_DEPLOY' ? 'HISTORY_DEPLOY' : 'BUILD_DISTRIBUTE' :
     params.get('recipe') === 'BUILD_IMAGE' ? params.has('artifact') ? 'HISTORY_IMAGE' : 'BUILD_IMAGE' : profileId ? 'BUILD_ONLY' : 'SIMPLE'
   const initialProfile = profileId ? profiles.find(v => v.id === profileId) : profiles.length === 1 ? profiles[0] : undefined
@@ -93,6 +95,7 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
   const [paths, setPaths] = useState(defaultDockerfile)
   const [host, chooseHost] = useState<string>()
   const [after, follow] = useState<DockerAction>()
+  const [registration, register] = useState<string>()
   const [options, configure] = useState(() => settings())
   const [requestId] = useState(newRequestId)
   const { run, error, busy } = useAction()
@@ -140,7 +143,11 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
   const form = operation && { ...options, action: operation, source: image ? 'previous' as const : options.source }
   const expanded = form && dockerPreset({ draft: template, index: template.edges.length - 1, catalog: steps,
     host: docker, project: project.id, form, expose: true, reader })
-  const draft = runtimeChoices(expanded?.draft ?? template,
+  const planned = expanded?.draft ?? template
+  const needsRecord = image && !!registration
+  const recorded = needsRecord && docker && steps.some(s => s.type === 'containers.record' && s.version === 1)
+    ? recordImage(planned, project.id, docker, registration) : undefined
+  const draft = runtimeChoices(recorded ?? planned,
     runtimeBuild && build, runtimeDeploy && deploy)
   for (const n of draft.nodes) {
     if (n.type === 'engine.start') {
@@ -153,14 +160,14 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
     }
     if (n.type === 'engine.wait') n.inputs = [{ name: 'seconds', value: '1' }]
   }
-  const dirty = !!primary || !!moreProducts.length || !!exports.length || !!after || workspace || !!workspaceArtifact || directoryRecipe || paths !== defaultDockerfile ||
+  const dirty = !!registration || !!primary || !!moreProducts.length || !!exports.length || !!after || workspace || !!workspaceArtifact || directoryRecipe || paths !== defaultDockerfile ||
     runtimeBuild || runtimeDeploy || name != null || recipe !== initialRecipe || product != null || hasRepository !== repo ||
     profileItem !== initialProfile || destination !== initialTarget || !!lock || !!history || !!sources.length || !!host || !!extra.length
   const discard = useDraft(dirty)
   const needsBuild = build && !profileItem && !runtimeBuild
   const needsTarget = deploy && !destination && !runtimeDeploy
   const needsProduct = build && (deploy || image) && !selected
-  const allowed = !bundleInvalid && !badPaths && !!label.trim() && available[recipe] && (!expanded || !!expanded.draft) && draft.nodes.length <= 256 && !busy
+  const allowed = (!needsRecord || !!recorded) && !bundleInvalid && !badPaths && !!label.trim() && available[recipe] && (!expanded || !!expanded.draft) && draft.nodes.length <= 256 && !busy
   function save(preflight: boolean) {
     if (!allowed) return
     void run(async () => {
@@ -212,7 +219,11 @@ function NewChain({ client, scope, project, account, steps, services, targetId, 
           options={targets.map(v => ({ value: v.id, label: targetLabel(v, scope) }))}
           onChange={v => { sendTo(v || ''); output(undefined); add([]); resize(undefined) }} /></div>}
       </div>
+      {image && steps.some(s => s.type === 'containers.record' && s.version === 1) &&
+        <ImageProductSelect client={client} projectId={project.id} value={registration} change={register} disabled={busy} />}
+      {needsRecord && <div className={s.note}>{after === 'push' ? '构建并推送成功后同时登记镜像与私库摘要。' : '构建并核对本机镜像后登记版本，可在后续执行链复用。'}</div>}
       {form && expanded && <DockerPresetFields client={client} project={scope} busy={busy} form={form} host={docker}
+        version={standalone ? params.get('imageVersion') || undefined : undefined}
         result={expanded} built={image} update={next => configure({ ...next, source: image ? options.source : next.source })} />}
       {!!recommended.length && <div className={s.note}>
         <strong>服务关联产物 · {recommended.join('、')}</strong>
@@ -336,7 +347,7 @@ export default function ProjectChains(props: Props) {
     params.getAll('project').length !== 1 || params.get('project') !== project.id ||
     [...params.keys()].some(k=>!['project','tab','panel','recipe'].includes(k)))
   const [creating, start] = useState(!invalidFirst && (params.has('profileId') ||
-    (params.has('targetId') || params.get('recipe') === 'BUILD_IMAGE' || firstRequested) && canReadArtifacts))
+    (params.has('targetId') || params.get('recipe') === 'BUILD_IMAGE' || params.get('recipe') === 'DEPLOY_IMAGE' || firstRequested) && canReadArtifacts))
   const profileId = params.getAll('profileId').length === 1 ? params.get('profileId')! : ''
   const targetId = params.getAll('targetId').length === 1 ? params.get('targetId')! : ''
   const chain = !invalidFirst && params.getAll('chain').length === 1 ? params.get('chain')! : ''
@@ -395,7 +406,11 @@ export default function ProjectChains(props: Props) {
     renderResource: (port, value, change, busy, executable, onlyRepository, directory) => (port.kind === 'repository' || port.kind === 'artifact' && canReadArtifacts) &&
       <ProjectChainsInputs client={client} projectId={project.id} port={port} value={value} change={change} busy={busy} executable={executable} onlyRepository={onlyRepository} directory={directory} /> }
   const keys = ['chain', 'targetId', 'profileId'].filter(key => params.has(key))
-  const invalid = invalidFirst || params.has('attempt') && (!pinned || !params.has('version') || params.getAll('attempt').length !== 1 ||
+  const invalidImage = (params.has('imageVersion') || params.get('recipe') === 'DEPLOY_IMAGE') &&
+    (!canReadArtifacts || params.get('recipe') !== 'DEPLOY_IMAGE' || params.getAll('imageVersion').length !== 1 ||
+      !/^[A-Z2-7]{26}$/.test(params.get('imageVersion') ?? '') || params.getAll('project').length !== 1 ||
+      params.get('project') !== project.id || [...params.keys()].some(k => !['project', 'tab', 'panel', 'recipe', 'imageVersion'].includes(k)))
+  const invalid = invalidFirst || invalidImage || params.has('attempt') && (!pinned || !params.has('version') || params.getAll('attempt').length !== 1 ||
     !/^[A-Z2-7]{26}$/.test(params.get('attempt')!)) ||
     params.has('serviceTarget') && (!canReadArtifacts || !!keys.length || params.getAll('serviceTarget').length !== 1 ||
     params.has('recipe') || !/^[A-Z2-7]{26}$/.test(serviceTarget)) ||
@@ -434,6 +449,7 @@ export default function ProjectChains(props: Props) {
       q.delete('recipe')
       q.delete('docker')
       q.delete('artifact')
+      q.delete('imageVersion')
       q.delete('step')
       q.delete('run')
       q.delete('attempt')

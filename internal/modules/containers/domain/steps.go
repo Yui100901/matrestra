@@ -34,6 +34,8 @@ func Steps() []api.StepSpec {
 	add("dockerfile", "从目录原件构建 Dockerfile 镜像", image,
 		api.GraphPort{Name: "artifact", Label: "目录产物", Kind: "artifact", Required: true},
 		text("context", "上下文目录"), text("dockerfile", "Dockerfile 相对路径"))
+	add("record", "登记构建镜像版本", image, text("product", "镜像产物名称@修订"), image,
+		api.GraphPort{Name: "manifest", Label: "同次推送的私库摘要", Kind: "text"})
 	add("push", "推送固定镜像到私库", manifest, image, text("tag", "发布标签"))
 	add("pull", "按摘要拉取私库镜像", image, manifest)
 	add("export", "导出镜像", archive, image)
@@ -70,7 +72,7 @@ func Outputs(o api.ContainerOperation) []api.GraphValue {
 		return []api.GraphValue{{Name: "release", Value: o.ID}}
 	case "deploy":
 		return []api.GraphValue{{Name: "container", Value: o.ContainerID}}
-	case "pull", "build", "dockerfile", "import":
+	case "pull", "build", "dockerfile", "import", "record":
 		return []api.GraphValue{{Name: "image", Value: o.Image}}
 	}
 	return nil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/containers/domain"
@@ -49,6 +50,14 @@ func (s *Service) planStep(ctx context.Context, tx *sql.Tx, t contract.Task, kin
 		if err = s.prepareCompose(ctx, tx, t, &o, args); err != nil {
 			return d, err
 		}
+	case "record":
+		o.Name, _, _ = strings.Cut(args["product"], "@")
+		o.Image, o.Manifest = args["image"], args["manifest"]
+		r, e := s.imageProduct(ctx, tx, t, o, args)
+		if e != nil {
+			return d, e
+		}
+		o.Registration = &r
 	case "dockerfile":
 		return s.planDockerfile(ctx, tx, t, o, p, args)
 	case "build":
@@ -126,6 +135,9 @@ func (s *Service) stepGuard(t contract.Task, o operation) Guard {
 		if _, err = s.authorized(ctx, tx, live); err != nil {
 			return err
 		}
+		if o.Kind == "record" {
+			return s.guardImageProduct(ctx, tx, t, live)
+		}
 		if o.Kind == "compose" {
 			return s.guardCompose(ctx, tx, t, live)
 		}
@@ -147,6 +159,8 @@ func (s *Service) executeImage(ctx context.Context, c Engine, d *step, guard Gua
 	platform := o.Host.Platform
 	var err error
 	switch o.Kind {
+	case "record":
+		return nil, inspectRegistration(ctx, c, o)
 	case "compose":
 		return nil, s.dispatchCompose(ctx, c, o, false)
 	case "build":
@@ -271,6 +285,9 @@ func (s *Service) RunStep(ctx context.Context, t contract.Task, kind string) (ap
 				return err
 			}
 			d.op = live
+			if kind == "record" {
+				return s.finish(ctx, tx, t.Actor, &d.op, "failed", "image_not_recorded", nil)
+			}
 			if kind == "export" {
 				return s.finish(ctx, tx, t.Actor, &d.op, "failed", "export_failed", nil)
 			}
@@ -302,6 +319,11 @@ func (s *Service) LookupStep(ctx context.Context, t contract.Task, kind string) 
 		}
 		if o.Kind != kind || o.Binding.Actor != t.Actor || o.RunID != t.Run.ID {
 			return access.ErrDenied
+		}
+		if o.State == "running" && kind == "record" {
+			if err = s.finish(ctx, tx, t.Actor, &o, "failed", "image_not_recorded", nil); err != nil {
+				return err
+			}
 		}
 		if o.State == "running" {
 			if err = s.finish(ctx, tx, t.Actor, &o, "review", "lost_receipt", nil); err != nil {
