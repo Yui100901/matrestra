@@ -47,6 +47,10 @@ foreach ($w in $waves | Where-Object { $null -ne $_.Wave }) {
 - **混合窗口**。四波依次运行授权首跳、叠加 20 台受许可属性上报、再叠加三协议各一台的群控收执、再加入五个独立账号同时拉取同一日志源。每个属性和动作结果均重交一次，验证属性去重、群控每项仅一次投递、后续拉取为空、每项最终成功。日志由本地合成适配器提供两行，要求五个订阅合并为一次采集且敏感行脱敏。批量复核、入队和订阅建立在波次前完成，波内统计领取指令、回执、补交和日志读取。全程没有物理执行器。
 - **资源**。登记前后的空闲快照和每波末采集进程累计 CPU、常驻内存、Windows 句柄或 Linux 文件描述符、Go 堆、数据库和 WAL 字节数、SQLite 日志与已检查点帧数、读写池等待时长和写失败计数。`wal_checkpoint(NOOP)` 只读取状态。峰值是采样点最大值，CPU 与内存包括测试客户端和 Broker。累计等待是各请求等待时间之和，可以超过单波墙钟时间。不可用指标记为 -1，正式窗口要求完整计数。
 
+离线核验按登记、波次和阶梯的先后顺序检查时间。登记后快照不得早于最后一份登记响应，每波资源快照不得晚于下一波开始。下一档的空闲快照也须在上一档最后一个计时窗口结束后采集。同一毫秒内的先后不作推断。
+
+正常窗口和 Broker 重启期间未重连的终端，除核对 SDK 成功间隔外，还按服务端时间核对租约连续性。原起点须保持不变，刷新时间不能倒退，并且须早于上一份租约的截止时间。恰好到期时已不能沿用旧租约。重新证明身份的终端另查新会话首跳。
+
 ## 原始记录与判定
 
 `short/normal-N.jsonl` 和 `mixed/mixed-20.jsonl` 的首行固定可执行文件摘要、版本、配置、登记和初始账目。每波一行，按轮内编号记录脱敏租约和续期摘要。最后一行包括 `Complete`、结束时间、实时时长、各项总计和此前全部原始字节的 SHA-256。`short/controls-N.json` 以同一摘要关联独立故障及拒绝结果。短样本只有两部分都完整才能通过离线核验。混合与正常目录不得拼接。工具只把摘要、数值、受控分类和业务引用的截断摘要写入证据，原始凭据、绑定编号、日志内容和异常正文不进入结果。
@@ -159,6 +163,40 @@ go test -p 1 -count=3 -timeout 180s -trimpath -buildvcs=false -tags complete -v 
 | Broker | 1 | 1,060 ms | 1,055 ms | 1,056 ms |
 
 六个窗口均在 60 秒内恢复，重连前两条原租约保持不变，补跳后两席与 SDK 回执一致。每轮首次续期加时 60 秒，两次重启后均重交同一请求并收到原回执，同号改动一秒均返回 HTTP 409。停机后独立对账均为三次激活、三个绑定、两个有效席位、一条续期事件，商业期限只增加 60 秒。这里只验证回环小样本的普通重启，未施加持续背景负载。
+
+#### 保存和复核独立进程记录
+
+默认只输出测试日志。要保存可复核的记录，在单独的 PowerShell 终端从仓库根目录执行以下命令。每轮指定一个新的绝对文件名，已有文件会被拒绝。再次运行时另取新目录，保留所有中断记录。
+
+```powershell
+$env:CGO_ENABLED = '0'
+$env:GOMAXPROCS = '2'
+$env:GOPROXY = 'off'
+$dir = New-Item -ItemType Directory -Path ./restart-01 -ErrorAction Stop
+$exe = Join-Path $dir.FullName 'recovery.test.exe'
+go test -p 1 -tags complete -trimpath -buildvcs=false -c -o $exe ./internal/host
+if ($LASTEXITCODE) { throw 'Build failed' }
+foreach ($i in 1..3) {
+    $file = Join-Path $dir.FullName "restart-$i.jsonl"
+    $env:MATRESTRA_CAPACITY_RESTART_FILE = $file
+    & $exe '-test.v' '-test.count=1' '-test.run=^TestCapacityProcessRecovery$' '-test.timeout=180s'
+    if ($LASTEXITCODE) { throw 'Recovery test failed' }
+    python -B tools/capacity.py --restart $file
+    if ($LASTEXITCODE) { throw 'Evidence rejected' }
+}
+```
+
+每份 JSONL 依次记录基线、主服务重启、Broker 重启及最终对账。前三行逐行落盘，末行附前三行原始字节的 SHA-256。以截断摘要关联席位身份和续期请求，凭据及原始编号不写入文件。复核时可单独运行 `python -B tools/capacity.py --restart 文件名`。核验范围包括正常退出、重新订阅、重连前原租约、第三席拒绝、逐台重连时序、两份心跳和功能授权、续期重交与最终账本。60 秒限时算到最后一份功能授权返回，按纳秒判定。
+
+2026-12-29 在 Windows 用同一测试程序复跑三轮，构建 SHA-256 为 `ccd03c94c367225479887b31b736c7b9d6f1970ece4fb9bea59c936718e86eed`。三份记录均通过独立复核。下表耗时向上取整到毫秒。
+
+| 轮次 | 主服务 | Broker | 记录正文 SHA-256 |
+| ---: | ---: | ---: | --- |
+| 1 | 257 ms | 1,046 ms | `bff50a3466b6427ac5c4b009752aaa9a88173b1e3f0594129dc76b4ab631652d` |
+| 2 | 227 ms | 1,040 ms | `9d7de6c32b61b0397e2677211a5a34757d9643018f34dc9bc042342d7a063378` |
+| 3 | 293 ms | 1,050 ms | `66f8657fd1ded116857a52d9449f39a9979e7c117104ebcd556c38bebc55f150` |
+
+摘要只能检查记录完整性。结果标为 `loopback-process-only`，只适用于三台回环客户端，不计入授权阶梯、混合窗口或正式长稳。
 
 ### 三协议心跳与交付、节点组审批共用 SQLite
 

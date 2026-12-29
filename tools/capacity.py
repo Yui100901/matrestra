@@ -125,15 +125,19 @@ def latency_gate(counts):
     check(percentile(counts, 95) <= 1000 and percentile(counts, 99) <= 3000, "heartbeat latency limit")
 
 
+def build_identity(m, names):
+    check(type(m["Build"]) is str and re.fullmatch("[0-9a-f]{64}", m["Build"]), "invalid build digest")
+    for k in names:
+        check(type(m[k]) is str and re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", m[k]), "invalid configuration")
+
+
 def manifest(m, mode):
     fields(m, "CPUs Procs Sync Clients Waves PeriodSeconds LeaseSeconds InitialSeconds RenewSeconds RegisterMS StartMS",
            "Format Mode Window Build Go OS Arch SQLite Journal Broker TLS Idle Registered Enrolled Ledger")
     window = "mixed" if mode == "mixed" else "normal"
     check(m["Format"] == "matrestra-capacity-v1" and m["Mode"] == mode and m["Window"] == window,
           "wrong evidence profile or window")
-    check(type(m["Build"]) is str and re.fullmatch("[0-9a-f]{64}", m["Build"]), "invalid build digest")
-    for k in ("Go", "OS", "Arch", "SQLite", "Broker"):
-        check(type(m[k]) is str and re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", m[k]), "invalid configuration")
+    build_identity(m, ("Go", "OS", "Arch", "SQLite", "Broker"))
     check(m["CPUs"] > 0 and m["Procs"] > 0 and m["Journal"] == "wal" and m["Sync"] == 2 and
           m["TLS"] == "1.3" and m["PeriodSeconds"] == 60 and m["LeaseSeconds"] == 120 and
           m["InitialSeconds"] > 120 and m["RenewSeconds"] > 0, "configuration mismatch")
@@ -150,7 +154,8 @@ def manifest(m, mode):
         fields(r, "Client SentNS DoneNS LicenseMS", "Protocol OK")
         check(r["Client"] == i and r["Protocol"] == PROTOCOLS[i % 3] and r["OK"] is True,
               "registration identity, protocol or response")
-        check(r["SentNS"] <= r["DoneNS"] and m["RegisterMS"] + r["DoneNS"] // 1_000_000 <= m["StartMS"] + 100,
+        check(r["SentNS"] <= r["DoneNS"] and
+              m["RegisterMS"] + r["DoneNS"] // 1_000_000 <= m["Registered"]["AtMS"],
               "registration interval")
         activation = r["LicenseMS"] - m["InitialSeconds"] * 1000
         check(m["RegisterMS"] + r["SentNS"] // 1_000_000 - 100 <= activation <=
@@ -168,6 +173,14 @@ def beat(b, i, start_ms, target, done):
     check(0 < b["StartedMS"] <= refreshed and refreshed + 120_000 == b["ExpiresMS"] <= b["LicenseMS"],
           "invalid 120-second lease")
     return ms(b["DoneNS"] - b["SentNS"])
+
+
+def continuity(previous, current):
+    # Receipt times are from the same server clock. At expiry the binding
+    # needs a new lease even if consecutive SDK responses are <120 s apart.
+    check(current["StartedMS"] == previous["StartedMS"] and
+          previous["RefreshedMS"] <= current["RefreshedMS"] < previous["ExpiresMS"],
+          "broken lease continuity")
 
 
 def renewals(rows, wave, size, done, terms, seconds, seen):
@@ -220,10 +233,11 @@ def mixture(mix, index, done, references):
     return dict(**report, readers=readers, collections=mix["Collections"])
 
 
-def normal(stream, mode, seen):
+def normal(stream, mode, seen, earliest=0):
     digest = hashlib.sha256()
     m = line(stream, digest)
     goal = manifest(m, mode)
+    check(m["Idle"]["AtMS"] >= earliest, "tier overlap before registration")
     size = goal["clients"]
     terms = [r["LicenseMS"] for r in m["Enrolled"]]
     previous = None
@@ -244,6 +258,7 @@ def normal(stream, mode, seen):
         check(target <= done < target + PERIOD, "wave did not finish within 60 seconds")
         wall = w["WallMS"] - m["StartMS"]
         check(target // 1_000_000 - 100 <= wall <= done // 1_000_000 + 100, "invalid wave wall clock")
+        check(last["AtMS"] <= w["WallMS"], "previous snapshot follows wave start")
         longest_wave = max(longest_wave, done - target)
         array(w["Pulses"], size)
         changes, replayed = renewals(w["Renewals"], index, size, done, terms, m["RenewSeconds"], seen)
@@ -267,8 +282,8 @@ def normal(stream, mode, seen):
                 check(b["StartedMS"] == b["RefreshedMS"], "seat existed before first heartbeat")
             else:
                 gap = b["DoneNS"] - previous[i]["DoneNS"]
-                check(0 < gap < 2 * PERIOD and b["StartedMS"] == previous[i]["StartedMS"],
-                      "success gap or broken seat continuity")
+                check(0 < gap < 2 * PERIOD, "heartbeat success gap")
+                continuity(previous[i], b)
                 longest_gap = max(longest_gap, gap)
         previous = w["Pulses"]
         for i, renewal in changes.items():
@@ -279,7 +294,8 @@ def normal(stream, mode, seen):
         resources(w["Resources"], last, required=mode == "soak")
         writer_ns = w["Resources"]["WriterWaitNS"] - last["WriterWaitNS"]
         last = w["Resources"]
-        check(last["AtMS"] + 100 >= m["StartMS"] + done // 1_000_000, "resources precede wave")
+        check(last["AtMS"] >= w["WallMS"] and last["AtMS"] + 100 >= m["StartMS"] + done // 1_000_000,
+              "resources precede wave")
         for key in peak:
             peak[key] = max(peak[key], last[key])
         if mode != "soak":
@@ -358,7 +374,7 @@ def controls(stream, result, seconds, terms, previous):
             beat(b, i, r["StartMS"], 0, r["RestoredNS"])
             check(b["LicenseMS"] == terms[i], "license term changed on recovery")
             if window == "broker" and i % 3 != 2:
-                check(b["StartedMS"] == previous[i]["StartedMS"], "unaffected seat was released")
+                continuity(previous[i], b)
             else:
                 # The persistent ledger was read before a fresh Connect.
                 # Re-proving identity invalidates the old session. Its first
@@ -376,6 +392,103 @@ def controls(stream, result, seconds, terms, previous):
     result["controls"] = dict(recovery=summary_rows, foreign_denials=row["Denied"], quota_denials=1,
                               hot_bindings=3, hot_seats=2)
     return last
+
+
+def restart_holders(row, expected_term, previous=None):
+    check(row["Denied"] == ["seat_quota", "business_denied"], "third client was not refused")
+    array(row["Holders"], 2)
+    refs = set()
+    lower = row["Reconnected"][-1]["DoneNS"] if previous else 0
+    done = row["RestoredNS"] if previous else row["DoneNS"]
+    for j, holder in enumerate(row["Holders"]):
+        fields(holder, "AuthorizedNS", "Reference Beat Authorized")
+        ref, b = holder["Reference"], holder["Beat"]
+        check(type(ref) is str and re.fullmatch("[0-9a-f]{32}", ref) and ref not in refs,
+              "invalid or duplicate holder")
+        refs.add(ref)
+        beat(b, j + 1, row["StartMS"], lower, done)
+        lower = holder["AuthorizedNS"]
+        check(b["DoneNS"] <= lower <= done and b["LicenseMS"] == expected_term and
+              holder["Authorized"] is True, "invalid holder entitlement")
+        if previous is not None:
+            old = previous[j]
+            check(ref == old["Reference"], "holder replaced on restart")
+            stored = row["Stored"][j]
+            fields(stored, "StartedMS RefreshedMS ExpiresMS", "Reference")
+            check(stored["Reference"] == ref and all(stored[k] == old["Beat"][k]
+                  for k in ("StartedMS", "RefreshedMS", "ExpiresMS")), "stored lease changed")
+            check(old["Beat"]["RefreshedMS"] <= row["StartMS"] and
+                  row["StartMS"] + row["QuotaNS"] // 1_000_000 < stored["ExpiresMS"], "expired stored lease")
+            check(b["RefreshedMS"] <= row["EndMS"] < b["ExpiresMS"], "expired recovered lease")
+            if row["Window"] == "broker" and j == 0:
+                continuity(old["Beat"], b)
+                continue
+        check(row["StartMS"] <= b["StartedMS"] == b["RefreshedMS"], "invalid first heartbeat")
+    if previous is not None:
+        check(lower == done, "recovery ends outside last authorization")
+
+
+def restart(stream):
+    """Verify the independent three-client process test, never a soak tier."""
+    digest = hashlib.sha256()
+    base = line(stream, digest)
+    fields(base, "StartMS DoneNS LicenseMS Revision Bindings Seats",
+           "Format Build Go OS Arch Broker TLS Protocols Holders Denied Renewal")
+    build_identity(base, ("Go", "OS", "Arch", "Broker"))
+    check(base["Format"] == "matrestra-restart-v1" and base["TLS"] == "1.3" and
+          base["Protocols"] == list(PROTOCOLS) and base["Bindings"] == 3 and base["Seats"] == 0 and
+          base["StartMS"] > 0 and base["DoneNS"] > 0 and base["Revision"] > 0, "invalid restart baseline")
+    restart_holders(base, base["LicenseMS"])
+    original = base["Renewal"]
+    fields(original, "Revision LicenseMS Conflict", "Repeated Request")
+    check(type(original["Request"]) is str and re.fullmatch("[0-9a-f]{32}", original["Request"]) and
+          original["Repeated"] is False and original["Conflict"] == 0 and
+          original["Revision"] == base["Revision"] + 1 and original["LicenseMS"] == base["LicenseMS"] + 60_000,
+          "invalid original renewal")
+    measured = base["DoneNS"]
+    last = base["StartMS"] + measured // 1_000_000
+    previous = base["Holders"]
+    windows = {}
+    for target, clients in (("host", [0, 1, 2]), ("broker", [2])):
+        w = line(stream, digest)
+        fields(w, "StartMS StoppedNS SubscribedNS CheckedNS QuotaNS RestoredNS EndMS ExitCode Bindings Seats",
+               "Window Reconnected Stored Renewal Denied Holders")
+        array(w["Reconnected"], len(clients))
+        check(w["Window"] == target and w["ExitCode"] == 0, "wrong process or unsuccessful exit")
+        check(last <= w["StartMS"] and 0 < w["StoppedNS"] <= w["SubscribedNS"] <= w["CheckedNS"] <=
+              w["QuotaNS"] <= w["RestoredNS"] <= PERIOD and
+              w["StartMS"] + w["RestoredNS"] // 1_000_000 <= w["EndMS"], "invalid restart timeline")
+        ready = w["CheckedNS"]
+        for c, i in zip(w["Reconnected"], clients):
+            fields(c, "Client SentNS DoneNS")
+            check(c["Client"] == i and ready <= c["SentNS"] <= c["DoneNS"] <= w["RestoredNS"],
+                  "wrong client or reconnect interval")
+            check(c["DoneNS"] <= w["QuotaNS"] if i == 0 else c["SentNS"] >= w["QuotaNS"],
+                  "quota not checked before holder reconnect")
+            ready = c["DoneNS"]
+        check(w["Bindings"] == 3 and w["Seats"] == 2, "wrong post-restart occupancy")
+        array(w["Stored"], 2)
+        restart_holders(w, original["LicenseMS"], previous)
+        receipt = w["Renewal"]
+        fields(receipt, "Revision LicenseMS Conflict", "Repeated Request")
+        check(receipt["Repeated"] is True and receipt == dict(original, Repeated=True, Conflict=409),
+              "renewal replay or changed-request rejection mismatch")
+        windows[target] = dict(affected=len(clients), recovered_ms=ms(w["RestoredNS"]),
+                               persistent_seats=len(w["Stored"]), restored_seats=w["Seats"])
+        measured += w["RestoredNS"]
+        previous, last = w["Holders"], w["EndMS"]
+    end = line(stream)
+    fields(end, "EndMS ElapsedNS", "Complete Ledger SHA256")
+    check(end["Complete"] is True and not stream.read(1) and end["SHA256"] == digest.hexdigest(),
+          "incomplete restart evidence or checksum mismatch")
+    check(measured <= end["ElapsedNS"] and last <= end["EndMS"] <= time.time_ns() // 1_000_000 + 1000 and
+          end["EndMS"] < min(h["Beat"]["ExpiresMS"] for h in previous) and
+          abs(end["EndMS"] - base["StartMS"] - end["ElapsedNS"] // 1_000_000) <= 1000,
+          "inconsistent restart completion time")
+    ledger(end["Ledger"], 3, 2, 1, 60)
+    return dict(mode="restart", evidence="loopback-process-only", deployment_approved=False,
+                build=base["Build"], sha256=end["SHA256"], start_ms=base["StartMS"], end_ms=end["EndMS"],
+                recovery=windows, renewals=1, added_seconds=60, replays=2, changed_request_conflicts=2)
 
 
 def verify(directory, mode):
@@ -400,8 +513,8 @@ def verify(directory, mode):
         with closing(sqlite3.connect("")) as seen:
             seen.execute("CREATE TABLE requests(digest BLOB PRIMARY KEY) WITHOUT ROWID")
             with (directory / f"{window}-{n}.jsonl").open("rb") as stream:
-                result, seconds, terms, previous = normal(stream, mode, seen)
-        check(n == result["clients"] and result["start_ms"] >= last, "tier mismatch or overlap")
+                result, seconds, terms, previous = normal(stream, mode, seen, last)
+        check(n == result["clients"], "tier mismatch")
         if reports:
             check(result["config_sha256"] == reports[-1]["config_sha256"], "mixed binaries or configurations")
         last = result["end_ms"]
@@ -418,12 +531,16 @@ def main():
     choice = parser.add_mutually_exclusive_group(required=True)
     choice.add_argument("--short", type=Path, metavar="DIR", help="verify the isolated local sample directory")
     choice.add_argument("--mixed", type=Path, metavar="DIR", help="verify the independent four-wave local mixture")
+    choice.add_argument("--restart", type=Path, metavar="FILE", help="verify a three-client process restart record")
     choice.add_argument("--soak", type=Path, metavar="DIR", help="require both full real-time normal windows")
     choice.add_argument("--plan", action="store_true", help="show target counts without accepting evidence")
     args = parser.parse_args()
     try:
         if args.plan:
             report = dict(evidence="none", targets=[plan(n, "soak") for n in SOAK_HOURS])
+        elif args.restart:
+            with args.restart.open("rb") as stream:
+                report = restart(stream)
         else:
             mode = "short" if args.short else "mixed" if args.mixed else "soak"
             report = verify(getattr(args, mode), mode)
