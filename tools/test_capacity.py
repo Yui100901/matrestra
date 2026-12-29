@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import sample_capacity
 from capacity import (Invalid, PERIOD, PROTOCOLS, issuance, latency_gate, ledger as check_ledger,
-                      line, manifest, ms, plan, verify)
+                      line, manifest, ms, normal, plan, verify)
 
 BASE = 1_700_000_000_000
 MS = 1_000_000
@@ -188,6 +188,66 @@ class CapacityTest(unittest.TestCase):
         self.save(rows, end, checks)
         report = verify(self.root, "short")["reports"][0]
         self.assertEqual(report["controls"]["recovery"]["gateway-reopen"]["recovered_ms"], 60000)
+
+    def test_snapshots_belong_to_their_own_tier_and_wave(self):
+        rows, end, checks = fixture()
+        header = rows[0]
+        # The next tier may have a later first heartbeat yet already be
+        # consuming the previous tier's resources during registration.
+        with self.assertRaisesRegex(Invalid, "tier overlap"):
+            normal(io.BytesIO((json.dumps(header)+"\n").encode()), "short", None, header["RegisterMS"])
+        header["Registered"]["AtMS"] = header["RegisterMS"] + 10
+        self.save(rows, end, checks)
+        with self.assertRaisesRegex(Invalid, "registration interval"):
+            verify(self.root, "short")
+        header["Registered"]["AtMS"] = header["RegisterMS"] + 600
+        self.save(rows, end, checks)
+        verify(self.root, "short")  # Millisecond tie with the final response.
+        for wave in rows[1:]:
+            wave["Resources"]["AtMS"] = end["EndMS"]
+        self.save(rows, end, checks)
+        with self.assertRaisesRegex(Invalid, "previous snapshot"):
+            verify(self.root, "short")
+
+    def test_normal_lease_can_expire_before_the_success_gap_limit(self):
+        rows, end, checks = fixture()
+        w = rows[2]
+        expiry = rows[1]["Pulses"][0]["ExpiresMS"]
+        w["Pulses"][0].update(SentNS=2*PERIOD-20*MS, DoneNS=2*PERIOD-MS,
+                              RefreshedMS=expiry, ExpiresMS=expiry+120000)
+        w["DoneNS"] = 2*PERIOD-MS
+        w["Resources"]["AtMS"] = BASE+119999
+        self.save(rows, end, checks)
+        with self.assertRaisesRegex(Invalid, "lease continuity"):
+            verify(self.root, "short")
+
+    def test_unaffected_broker_lease_refresh_must_be_continuous(self):
+        for offset in (-1, 0, 5):
+            with self.subTest(milliseconds_from_expiry=offset):
+                rows, end, checks = fixture()
+                previous = rows[-1]["Pulses"][0]
+                shift = previous["ExpiresMS"] + offset - checks["Recovery"][0]["Pulses"][0]["RefreshedMS"]
+                for recovery in checks["Recovery"]:
+                    recovery["StartMS"] += shift
+                    for b in recovery["Pulses"]:
+                        b["RefreshedMS"] += shift
+                        b["ExpiresMS"] += shift
+                        if recovery["Window"] != "broker" or b["Client"] % 3 == 2:
+                            b["StartedMS"] += shift
+                self.save(rows, end, checks)
+                if offset < 0:
+                    verify(self.root, "short")
+                else:
+                    with self.assertRaisesRegex(Invalid, "lease continuity"):
+                        verify(self.root, "short")
+        rows, end, checks = fixture()
+        broker = checks["Recovery"][0]
+        broker["StartMS"] = end["EndMS"]
+        old = rows[-1]["Pulses"][0]
+        broker["Pulses"][0].update(RefreshedMS=old["RefreshedMS"]-1, ExpiresMS=old["ExpiresMS"]-1)
+        self.save(rows, end, checks)
+        with self.assertRaisesRegex(Invalid, "lease continuity"):
+            verify(self.root, "short")
 
     def test_sample_is_not_a_soak(self):
         self.save(*fixture())

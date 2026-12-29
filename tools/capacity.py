@@ -150,7 +150,8 @@ def manifest(m, mode):
         fields(r, "Client SentNS DoneNS LicenseMS", "Protocol OK")
         check(r["Client"] == i and r["Protocol"] == PROTOCOLS[i % 3] and r["OK"] is True,
               "registration identity, protocol or response")
-        check(r["SentNS"] <= r["DoneNS"] and m["RegisterMS"] + r["DoneNS"] // 1_000_000 <= m["StartMS"] + 100,
+        check(r["SentNS"] <= r["DoneNS"] and
+              m["RegisterMS"] + r["DoneNS"] // 1_000_000 <= m["Registered"]["AtMS"],
               "registration interval")
         activation = r["LicenseMS"] - m["InitialSeconds"] * 1000
         check(m["RegisterMS"] + r["SentNS"] // 1_000_000 - 100 <= activation <=
@@ -168,6 +169,14 @@ def beat(b, i, start_ms, target, done):
     check(0 < b["StartedMS"] <= refreshed and refreshed + 120_000 == b["ExpiresMS"] <= b["LicenseMS"],
           "invalid 120-second lease")
     return ms(b["DoneNS"] - b["SentNS"])
+
+
+def continuity(previous, current):
+    # Receipt times are from the same server clock. At expiry the binding
+    # needs a new lease even if consecutive SDK responses are <120 s apart.
+    check(current["StartedMS"] == previous["StartedMS"] and
+          previous["RefreshedMS"] <= current["RefreshedMS"] < previous["ExpiresMS"],
+          "broken lease continuity")
 
 
 def renewals(rows, wave, size, done, terms, seconds, seen):
@@ -220,10 +229,11 @@ def mixture(mix, index, done, references):
     return dict(**report, readers=readers, collections=mix["Collections"])
 
 
-def normal(stream, mode, seen):
+def normal(stream, mode, seen, earliest=0):
     digest = hashlib.sha256()
     m = line(stream, digest)
     goal = manifest(m, mode)
+    check(m["Idle"]["AtMS"] >= earliest, "tier overlap before registration")
     size = goal["clients"]
     terms = [r["LicenseMS"] for r in m["Enrolled"]]
     previous = None
@@ -244,6 +254,7 @@ def normal(stream, mode, seen):
         check(target <= done < target + PERIOD, "wave did not finish within 60 seconds")
         wall = w["WallMS"] - m["StartMS"]
         check(target // 1_000_000 - 100 <= wall <= done // 1_000_000 + 100, "invalid wave wall clock")
+        check(last["AtMS"] <= w["WallMS"], "previous snapshot follows wave start")
         longest_wave = max(longest_wave, done - target)
         array(w["Pulses"], size)
         changes, replayed = renewals(w["Renewals"], index, size, done, terms, m["RenewSeconds"], seen)
@@ -267,8 +278,8 @@ def normal(stream, mode, seen):
                 check(b["StartedMS"] == b["RefreshedMS"], "seat existed before first heartbeat")
             else:
                 gap = b["DoneNS"] - previous[i]["DoneNS"]
-                check(0 < gap < 2 * PERIOD and b["StartedMS"] == previous[i]["StartedMS"],
-                      "success gap or broken seat continuity")
+                check(0 < gap < 2 * PERIOD, "heartbeat success gap")
+                continuity(previous[i], b)
                 longest_gap = max(longest_gap, gap)
         previous = w["Pulses"]
         for i, renewal in changes.items():
@@ -279,7 +290,8 @@ def normal(stream, mode, seen):
         resources(w["Resources"], last, required=mode == "soak")
         writer_ns = w["Resources"]["WriterWaitNS"] - last["WriterWaitNS"]
         last = w["Resources"]
-        check(last["AtMS"] + 100 >= m["StartMS"] + done // 1_000_000, "resources precede wave")
+        check(last["AtMS"] >= w["WallMS"] and last["AtMS"] + 100 >= m["StartMS"] + done // 1_000_000,
+              "resources precede wave")
         for key in peak:
             peak[key] = max(peak[key], last[key])
         if mode != "soak":
@@ -358,7 +370,7 @@ def controls(stream, result, seconds, terms, previous):
             beat(b, i, r["StartMS"], 0, r["RestoredNS"])
             check(b["LicenseMS"] == terms[i], "license term changed on recovery")
             if window == "broker" and i % 3 != 2:
-                check(b["StartedMS"] == previous[i]["StartedMS"], "unaffected seat was released")
+                continuity(previous[i], b)
             else:
                 # The persistent ledger was read before a fresh Connect.
                 # Re-proving identity invalidates the old session. Its first
@@ -400,8 +412,8 @@ def verify(directory, mode):
         with closing(sqlite3.connect("")) as seen:
             seen.execute("CREATE TABLE requests(digest BLOB PRIMARY KEY) WITHOUT ROWID")
             with (directory / f"{window}-{n}.jsonl").open("rb") as stream:
-                result, seconds, terms, previous = normal(stream, mode, seen)
-        check(n == result["clients"] and result["start_ms"] >= last, "tier mismatch or overlap")
+                result, seconds, terms, previous = normal(stream, mode, seen, last)
+        check(n == result["clients"], "tier mismatch")
         if reports:
             check(result["config_sha256"] == reports[-1]["config_sha256"], "mixed binaries or configurations")
         last = result["end_ms"]
