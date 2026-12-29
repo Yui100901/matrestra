@@ -115,9 +115,9 @@ func (b *Bus) Reconcile(ctx context.Context, item Pending, confirmed bool) error
 				return ErrReview
 			}
 			err := tx.QueryRowContext(ctx, `SELECT space_id,id,cause FROM module_requests r
-    JOIN module_states s ON r.module=s.module WHERE r.id=? AND (s.state='draining'
+    JOIN module_states s ON r.module=s.module WHERE r.id=? AND (?<>0 OR s.state='draining'
      OR EXISTS (SELECT 1 FROM platform_space_states x WHERE x.space_id=r.space_id AND x.state='draining'))
-     AND r.received_at IS NULL AND r.abandoned_at IS NULL`, item.ID).Scan(&t.Space, &t.Target, &t.Cause)
+     AND r.received_at IS NULL AND r.abandoned_at IS NULL`, item.ID, inst.Frozen).Scan(&t.Space, &t.Target, &t.Cause)
 			if err != nil {
 				return ErrReview
 			}
@@ -157,7 +157,8 @@ func (b *Bus) Resume(ctx context.Context, instance string) error {
 		}
 		var n int
 		if err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM jobs WHERE state IN ('queued','leased','review','verify'))
-    +(SELECT count(*) FROM outbox WHERE state IN ('pending','review'))`).Scan(&n); err != nil {
+    +(SELECT count(*) FROM outbox WHERE state IN ('pending','review'))
+    +(SELECT count(*) FROM module_requests WHERE received_at IS NULL AND abandoned_at IS NULL)`).Scan(&n); err != nil {
 			return err
 		}
 		if n != 0 {

@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"embed"
 
+	"github.com/Yui100901/matrestra/internal/modules/delivery/app"
 	"github.com/Yui100901/matrestra/internal/platform/module"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
@@ -33,7 +34,14 @@ func suspendExternalJobs(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
+func beforeResume(ctx context.Context, tx *sql.Tx) error {
+	if err := suspendExternalJobs(ctx, tx); err != nil {
+		return err
+	}
+	return app.BeforeResume(ctx, tx)
+}
+
 var Bundle = module.Bundle{Space: &spaceHooks, Manifest: manifest, Migrations: files, Page: page,
-	OnDisable: suspendExternalJobs, BeforeResume: suspendExternalJobs,
+	OnDisable: suspendExternalJobs, BeforeResume: beforeResume,
 	Objects: &module.ObjectProvider{ScopeOnly: true, Read: "delivery.read", Source: "projects"},
 }

@@ -28,7 +28,8 @@ bin=out/matrestra
 "$bin" reconcile list --data ./recovered --key-file ./master.key
 "$bin" reconcile job JOB_ID confirmed --data ./recovered --key-file ./master.key
 "$bin" reconcile event MESSAGE_ID CONSUMER abandoned --data ./recovered --key-file ./master.key
+"$bin" reconcile request REQUEST_ID abandoned --data ./recovered --key-file ./master.key
 "$bin" reconcile resume INSTANCE_ID --data ./recovered --key-file ./master.key
 ```
 
-只对存在的条目执行相应命令。若实际效果仍未知，保持冻结，保留原记录。所有条目核对完毕且确认实例 ID 匹配后才可恢复，下一次定时任务从解冻时重新计时。恢复后检查授权、状态与外部目标，原库保持停用。
+只对存在的条目执行相应命令。缺少回执的模块请求 `request` 会阻止解冻，仅在实例冻结、模块排空或空间排空时允许显式放弃，不能用通用命令补写成功回执。若实际效果仍未知，保持冻结，保留原记录。所有条目核对完毕且确认实例 ID 匹配后才可恢复。平台定时器从解冻时重新计时，快照中启用的执行图规则需逐项复核并重新启用。按[恢复演练](recovery-drill.md)检查授权、状态与外部目标，原库保持停用。

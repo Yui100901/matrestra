@@ -5,6 +5,7 @@ export const states: Record<string, string> = {
 }
 export const titles: Record<string, string> = {
   issue: '签发许可', renew: '续期', shorten: '缩期', revoke: '吊销许可', restore: '恢复许可',
+  recovery_hold: '快照恢复待核对',
   ban: '封禁许可', unban: '解除封禁', archive: '归档', unarchive: '取回归档', cleanup: '清理归档',
   transfer: '换机', unbind: '解绑', limits: '调整上限', activate: '激活绑定', replace: '到期替换',
 }

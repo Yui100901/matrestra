@@ -19,6 +19,7 @@ const warnings: Record<string, string> = {
   abandon: '解除目标操作锁。现场数据与容器将原样保留。请先通过独立渠道确认旧任务已经停止。',
 }
 export const outcomes: Record<string, string> = {
+  restored: '已从历史快照恢复，无法确定原操作是否完成。请先核对实际目标，避免重复执行。',
   transfer_source_unavailable: '无法读取来源标签或核验镜像，请检查来源仓库及访问授权。',
   transfer_source_changed: '来源标签已更换摘要。请核对版本并创建新批次。',
   transfer_target_unavailable: '无法核验目标或目标镜像仍被引用，请检查目标状态和授权。',

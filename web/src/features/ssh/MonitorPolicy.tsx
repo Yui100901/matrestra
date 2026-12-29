@@ -30,10 +30,10 @@ export default function MonitorPolicy({ client }: { client: Client }) {
     await reload()
   }
   const save = () => void action.run(async () => {
-    if (!draft) return
-    const impact = await client.call('sshMonitorPreview', draft)
+    if (!policy) return
+    const impact = await client.call('sshMonitorPreview', policy)
     if (impact.samples) confirm(impact)
-    else await apply(draft)
+    else await apply(policy)
   })
   return <Panel title="空间监控策略" extra={<Button disabled={action.busy} onClick={() => {
     edit(undefined); action.clear(); report(false); void reload()
@@ -42,6 +42,8 @@ export default function MonitorPolicy({ client }: { client: Client }) {
       {(error || action.error) && <Alert type="error" title={error || action.error} />}
       {saved && <Alert type="success" title="监控策略已保存" />}
       {data && policy && <>
+        {data.retentionPaused && <Alert type="warning" showIcon title="历史快照已恢复，过期采样的自动清理已暂停"
+          description="保存策略将按当前保留设置恢复清理。可保持后台采样关闭，单独核对清理范围。"/>}
         <div className={s.actions}>后台资源采样与定时盘点
           <Switch aria-label="后台资源采样与定时盘点" disabled={action.busy} checked={policy.enabled} onChange={enabled => update({ enabled })} />
         </div>
@@ -59,7 +61,9 @@ export default function MonitorPolicy({ client }: { client: Client }) {
           </label>
         </div>
         <span>仅影响当前空间的资源采样历史，保留告警事件、巡检报告与基线。涉及清理时会先列出影响范围。</span>
-        <div className={s.actions}><Button type="primary" disabled={!changed} loading={action.busy} onClick={save}>保存监控策略</Button></div>
+        <div className={s.actions}><Button type="primary" disabled={!changed && !data.retentionPaused} loading={action.busy} onClick={save}>
+          {data.retentionPaused && !changed ? '核对并恢复清理' : '保存监控策略'}
+        </Button></div>
       </>}
       {review && <Sensitive title="确认清理资源采样历史" client={client} close={() => confirm(undefined)}
         danger="清理后的历史采样无法恢复。若影响范围已发生变化，请重新预览。"

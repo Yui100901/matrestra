@@ -13,6 +13,14 @@ var reviews = module.Reviews{
 	Create: createReview, Load: loadReview, Advance: advanceReview,
 }
 
+// A decision may already have been consumed on the original timeline.
+// Keep its history but require a fresh request after restoring a backup.
+func expireReviews(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `UPDATE sample_reviews SET expires_at=0,revision=revision+1
+ WHERE state IN ('pending','approved') AND expires_at>0`)
+	return err
+}
+
 func createReview(ctx context.Context, tx *sql.Tx, d module.Decision) error {
 	_, err := tx.ExecContext(ctx, `INSERT INTO sample_reviews
  (space_id,id,revision,target_id,target_revision,project,environment,node,object_id,requester,approver,state,expires_at)

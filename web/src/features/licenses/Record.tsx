@@ -30,8 +30,10 @@ type Props = {
 export default function LicenseRecord({ data, rights, busy, start }: Props) {
   const { license: v, events } = data
   const t = v.terms
+  const held = v.state === 'revoked' && events[0]?.action === 'licenses.recovery_hold'
   return <>
-    <Panel title={'许可 · …' + v.hint} extra={<Status tone={v.state === 'active' ? 'success' : 'neutral'}>{states[v.state]}</Status>}>
+    <Panel title={'许可 · …' + v.hint} extra={<Status tone={v.state === 'active' ? 'success' : 'neutral'}>{held ? titles.recovery_hold : states[v.state]}</Status>}>
+      {held && <Alert type="warning" showIcon title="历史快照中的许可已暂停。请先核对外部台账中的吊销、换机、续期和截止时间，确认仍有效后再恢复许可。" />}
       <Details values={[['许可标识', <CopyableID value={v.id} label="复制许可编号" />], ['修订', String(v.revision)], ['代次', String(v.generation)],
         ['授予权益', t.entitlements.join('、')], ['已购时长', duration(t.durationSeconds)],
         [data.cutover ? '转入起算' : '首次激活', at(v.activatedAt)], ['截止时间', at(v.expiresAt)],

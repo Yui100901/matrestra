@@ -24,6 +24,7 @@ import (
 // Only the public Deployment field ever crosses an HTTP boundary.
 type deployment struct {
 	api.Deployment
+	Restored        bool `json:"restored,omitempty"`
 	Graph           api.GraphRef
 	Actor           access.Subject
 	Machine         remote.Target

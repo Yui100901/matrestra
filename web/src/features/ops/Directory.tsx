@@ -22,7 +22,7 @@ export function Schedule({ plan }: { plan: OpsPlan }) {
   const d = plan.definition
   return <div className={s.muted}>
     {d.cron ? '定时 · ' + timingLabel(d.cron) + ' · ' + d.zone + (plan.nextAt ? ' · 下次 ' + zoned(plan.nextAt, d.zone) :
-      d.cron.startsWith('@once ') ? ' · 单次计划已结束' : '') : '手动执行'}
+      d.cron.startsWith('@once ') ? ' · 单次计划已结束或暂停' : ' · 已暂停，请核对并重新保存计划') : '手动执行'}
   </div>
 }
 

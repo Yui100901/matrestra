@@ -7,6 +7,8 @@ type SSHMonitorPolicy struct {
 	Enabled       bool  `json:"enabled"`
 	Concurrency   int   `json:"concurrency"`
 	RetentionDays int   `json:"retentionDays"`
+	// Read-only. A historical restore suspended the independent cleanup clock.
+	RetentionPaused bool `json:"retentionPaused,omitempty"`
 }
 
 type SSHMonitorImpact struct {

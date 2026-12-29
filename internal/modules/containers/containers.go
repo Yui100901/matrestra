@@ -4,6 +4,7 @@ package containers
 import (
 	"embed"
 
+	"github.com/Yui100901/matrestra/internal/modules/containers/app"
 	"github.com/Yui100901/matrestra/internal/platform/module"
 )
 
@@ -17,5 +18,6 @@ var migrations embed.FS
 var page []byte
 
 var Bundle = module.Bundle{Space: &spaceHooks, Manifest: manifest, Migrations: migrations, Page: page,
-	Objects: &module.ObjectProvider{ScopeOnly: true, Read: "containers.read", Source: "projects"},
+	BeforeResume: app.BeforeResume,
+	Objects:      &module.ObjectProvider{ScopeOnly: true, Read: "containers.read", Source: "projects"},
 }

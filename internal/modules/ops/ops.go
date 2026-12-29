@@ -4,6 +4,7 @@ package ops
 import (
 	"embed"
 
+	"github.com/Yui100901/matrestra/internal/modules/ops/app"
 	"github.com/Yui100901/matrestra/internal/platform/module"
 )
 
@@ -17,5 +18,6 @@ var files embed.FS
 var page []byte
 
 var Bundle = module.Bundle{Space: &spaceHooks, Manifest: manifest, Migrations: files, Page: page,
-	Objects: &module.ObjectProvider{ScopeOnly: true, Read: "ops.read", Source: "nodes"},
+	BeforeResume: app.BeforeResume,
+	Objects:      &module.ObjectProvider{ScopeOnly: true, Read: "ops.read", Source: "nodes"},
 }

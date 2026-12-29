@@ -19,6 +19,6 @@ var page []byte
 
 var Bundle = module.Bundle{Manifest: manifest, Migrations: files, Page: page,
 
-	BeforeResume: app.ClearSeats, OnDisable: app.ClearSeats,
+	BeforeResume: app.BeforeResume, OnDisable: app.ClearSeats,
 	Objects: &module.ObjectProvider{ScopeOnly: true, Read: "licenses.read", Source: "products"},
 }
