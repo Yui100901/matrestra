@@ -63,7 +63,11 @@ func (s *Service) Start(ctx context.Context, in api.StartGraph) (api.GraphRun, e
 			err = access.ErrConflict
 		}
 		if err == nil {
-			_, err = s.entryValues(ctx, tx, a, plan, in.Entry, "MANUAL", in.Inputs)
+			var inputs []api.GraphValue
+			inputs, err = s.entryValues(ctx, tx, a, plan, in.Entry, "MANUAL", in.Inputs)
+			if err == nil {
+				err = s.checkProducts(ctx, tx, a, plan, in.ID, in.Entry, inputs, "", nil)
+			}
 		}
 		if err != nil {
 			l.Reason = rejection(err)
@@ -119,6 +123,11 @@ func (s *Service) launch(ctx context.Context, tx *sql.Tx, a access.Subject, in a
 	inputs, err := s.entryValues(ctx, tx, a, p.Plan, in.Entry, source, in.Inputs)
 	if err != nil {
 		return empty, err
+	}
+	if source != "UPSTREAM" && source != "MANUAL" {
+		if err := s.checkProducts(ctx, tx, a, p.Plan, in.ID, in.Entry, inputs, "", nil); err != nil {
+			return empty, err
+		}
 	}
 	digest := domain.ValueDigest(inputs)
 	var previous string
