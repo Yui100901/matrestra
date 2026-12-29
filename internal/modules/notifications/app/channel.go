@@ -261,9 +261,17 @@ func (s *Service) Apply(ctx context.Context, in api.SMTPApply) (api.SMTP, error)
 	return out, nil
 }
 
-// Suspend is used on module disable and backup recovery. Configuration is
-// retained for inspection, but requires a new explicit review before use.
+// A queued email can still be cancelled during a live disable. An old
+// snapshot cannot establish whether the relay accepted it after the backup.
 func Suspend(ctx context.Context, tx *sql.Tx) error {
+	return suspend(ctx, tx, false)
+}
+
+func BeforeResume(ctx context.Context, tx *sql.Tx) error {
+	return suspend(ctx, tx, true)
+}
+
+func suspend(ctx context.Context, tx *sql.Tx, restored bool) error {
 	if err := work.RemoveSchedule(ctx, tx, moduleID, timerID); err != nil {
 		return err
 	}
@@ -273,7 +281,7 @@ func Suspend(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE notification_email SET pending=NULL,nonce='',expires_at=0,devices=0,services=0,revision=revision+1`); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE notification_mail SET state=CASE WHEN state='sending' THEN 'unknown' ELSE 'cancelled' END,reason='suspended',next_at=0 WHERE state IN ('queued','sending')`)
+	_, err := tx.ExecContext(ctx, `UPDATE notification_mail SET state=CASE WHEN state='sending' OR ? THEN 'unknown' ELSE 'cancelled' END,reason='suspended',next_at=0 WHERE state IN ('queued','sending')`, restored)
 	return err
 }
 
