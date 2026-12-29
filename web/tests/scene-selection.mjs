@@ -189,7 +189,11 @@ async function pin(browser, url, code) {
     await selectSceneOption(page, '固定入口', 'start')
     await reads.release(0, prior)
   } finally { await reads.close() }
+  await button(page, '添加子操作').click()
+  await requireSelection(page, '请选择已授权的子操作版本，或移除未配置的子操作。')
+  await button(page, '移除子操作').click()
   const { operation } = await confirm()
+  assert.deepEqual(operation.children, [])
   assert.ok(operation.graphId === graph.id)
   assert.equal(operation.graphVersion, 2)
   assert.equal(operation.entry, 'start')

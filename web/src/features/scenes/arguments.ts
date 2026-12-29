@@ -21,6 +21,14 @@ export function endFields(outputs: FieldSpec[], end?: GraphNode) {
   })
 }
 
+// A direct action exposes its own outputs. Flow effects do not replace
+// graph outputs. Match the four checks in scenes/app.effectChecks.
+export function actionOutputIssue(exposed: FieldSpec[], available: FieldSpec[]) {
+  const bad = exposed.find(f => !available.some(v => v.key === f.key && v.type === f.type &&
+    v.unit === f.unit && (!f.required || v.required)))
+  if (bad) return '设备动作不能提供开放输出 ' + bad.key + '，请移除该字段或选择其他动作。'
+}
+
 export function defaultArguments(from: FieldSpec[], to: FieldSpec[]) {
   return to.filter(f => publicKey(f.key) && from.some(v => v.key === f.key && fitsArgument(v, f)))
     .map(f => ({ key: f.key, from: f.key, literalJson: '' }))

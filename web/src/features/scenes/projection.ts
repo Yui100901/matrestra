@@ -22,6 +22,11 @@ export function projectionIssue(t: SceneTemplate, o: SceneOperation) {
   if (o.inputs?.some(f => !fitsTemplate(f, t.inputs ?? [])) || o.outputs?.some(f => !fitsTemplate(f, t.outputs ?? []))) {
     return '模板字段已变化，请核对并移除失效的开放字段，再按需重新选择。'
   }
+  if (o.kind === 'flow') {
+    const devices = o.effects?.reduce((count, e) => count + (t.roles?.find(r => r.key === e.role)?.count ?? 0), 0) ?? 0
+    const total = devices + (o.children?.length ?? 0)
+    if (total > o.maxExpanded) return '角色设备和子操作合计 ' + total + ' 项，超过累计展开上限，请核对数量或调整上限。'
+  }
   // Leave argument mappings intact so the editor can show the old source.
   const from = o.kind === 'flow' ? o.outputs : o.inputs
   const missing = [...o.effects ?? [], ...o.children ?? []].some(item =>
@@ -40,6 +45,15 @@ export function matchesPort(port: GraphPort, field: FieldSpec) {
 }
 
 export function graphProjectionIssue(o: SceneOperation, entry: GraphNode, ends: GraphNode[]) {
+  // A pinned reference can belong to another project. Check its shape
+  // independently of the current project's list and retain server verification.
+  if ((o.children?.length ?? 0) > 16) return '固定流程最多允许 16 个子操作，请移除多余项。'
+  if (o.children?.some(c => !c.operation.instanceId || !c.operation.key || !(c.operation.version > 0))) {
+    return '请选择已授权的子操作版本，或移除未配置的子操作。'
+  }
+  if ([...o.effects ?? [], ...o.children ?? []].some(v => !v.end || !ends.some(n => n.id === v.end))) {
+    return '动作或子操作的成功出口已不可用，请重新选择。'
+  }
   const parameters = entry.parameters ?? []
   const required = parameters.find(p => p.required && p.default == null && !p.setting &&
     !o.inputs?.some(f => f.key === p.name && f.required))

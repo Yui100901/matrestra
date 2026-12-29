@@ -3,9 +3,9 @@ import { Alert, Button, Input, InputNumber, Select } from 'antd'
 import type { Client } from '../../api/client'
 import type { FieldSpec, GraphNode, SceneChild, SceneEffect, SceneInstance, SceneOperation, SceneRole, SceneTemplate } from '../../api/generated'
 import { useQuery } from '../../patterns/useQuery'
-import { defaultArguments, endFields } from './arguments'
+import { actionOutputIssue, defaultArguments, endFields } from './arguments'
 import type { useFlow } from './useFlow'
-import { Arguments, Projection } from './Parameters'
+import { Arguments, Projection, useArgumentIssue } from './Parameters'
 import { current, keyOf, option, ProjectChoice, replaceAt, sources, templateFor, version, type Edit } from './common'
 import s from '../../patterns/Fields.module.css'
 
@@ -30,6 +30,8 @@ function Effect({ client, instance, roles, item, flow, fields, output, change }:
   const actions = node.data?.schema.actions?.filter(a => a.risk === 'normal' && role?.fields.includes('action.' + a.key)) ?? []
   const selected = actions.find(a => a.key === item.action)
   const values = flow ? available(output, item.end) : fields
+  const outputIssue = !flow && selected && actionOutputIssue(output.outputs, selected.outputs ?? [])
+  useArgumentIssue(!!outputIssue)
   return <div className={s.stack}>
     <div className={s.fields}>
       {flow && <End ends={output.ends} value={item.end} change={end => change({ ...item, end, inputs: [] })} />}
@@ -45,6 +47,7 @@ function Effect({ client, instance, roles, item, flow, fields, output, change }:
     </div>
     {node.error && <Alert type="error" title={node.error} action={<Button onClick={node.reload}>重新读取动作</Button>} />}
     {item.action && id && !node.data && !node.error && <div className={s.muted}>正在读取动作参数…</div>}
+    {outputIssue && <Alert type="warning" title={outputIssue} />}
     {item.action && <Arguments from={values} to={selected && (selected.inputs ?? [])}
       values={item.inputs ?? []} change={inputs => change({ ...item,inputs })} />}
   </div>
@@ -73,7 +76,7 @@ function Child({ client, project, output, item, change }: {
           }} />
       </label>
     </div>
-    {list.error && <Alert type="error" title={list.error} />}
+    {list.error && <Alert type="error" title={list.error} action={<Button onClick={list.reload}>重新读取子操作</Button>} />}
     {!op && item.operation.key && <div className={s.muted}>已固定 {version(item.operation)}。跨项目调整时，请重新选择被调用项目。</div>}
     {(op || item.operation.key && !list.data && !list.error) &&
       <Arguments from={available(output,item.end)} to={op && (op.inputs ?? [])} values={item.inputs ?? []} change={inputs => change({ ...item,inputs })} />}

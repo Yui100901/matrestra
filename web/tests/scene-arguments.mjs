@@ -46,9 +46,9 @@ async function fixture(browser, url, code) {
       binding: { role: 'lamp', target: node.id, targetRevision: node.revision, reference: link.id, entry } }
   }
   const apply = (change, token) => post('scenes/apply', { change, token })
-  async function bind(name, maximum, device, previous) {
+  async function bind(name, maximum, device, previous, outputs = []) {
     const { template } = await apply({ action: 'template', template: {
-      ...previous?.template, name, projectId, roles: [device.role], inputs: [input('brightness', maximum)], outputs: [],
+      ...previous?.template, name, projectId, roles: [device.role], inputs: [input('brightness', maximum)], outputs,
     } })
     const change = { action: 'bind', instance: { ...previous?.instance, name, projectId, environment,
       templateId: template.id, templateVersion: template.version, bindings: [device.binding] } }
@@ -100,10 +100,14 @@ async function exercise(browser, url, code) {
       operation.effects[0].role, operation.effects[0].action], ['publish', 'action', version, template.inputs[0].maximum, 'lamp', 'dim'])
     assert.deepEqual(operation.effects[0].inputs, [mapping])
     // Read-only controls while this version is still publishable. Each is
-    // identical to the accepted preview except for the proposed mapping.
-    for (const inputs of invalid) {
+    // identical to the accepted preview except for the proposed input or output.
+    assert.equal(operation.outputs?.length ?? 0, 0)
+    const controls = invalid.map(inputs => ({ inputs, outputs: [] }))
+    if (template.outputs?.length) controls.push({ inputs: [mapping], outputs: template.outputs })
+    for (const { inputs, outputs } of controls) {
       const data = structuredClone(original)
       data.operation.effects[0].inputs = inputs
+      data.operation.outputs = outputs
       const control = await page.request.post(url + '/api/v1/scenes/preview', { data, maxRedirects: 0 })
       assert.equal(control.status(), 400)
       const issue = await control.json(), id = control.headers()['x-request-id']
@@ -131,7 +135,7 @@ async function exercise(browser, url, code) {
   const a = await lamp('灯具甲', 'brightness', 100)
   const b = await lamp('灯具乙', 'level', 100)
   const c = await lamp('灯具丙', 'level', 90)
-  const wide = await bind('范围对照', 110, a)
+  const wide = await bind('范围对照', 110, a, undefined, [input('reported', 100)])
   assert.ok(await preview.isDisabled(), 'a wider source must not be mapped automatically')
   await requireSelection(page, '请选择 brightness 的取值方式。')
   await selectFixed('brightness')
@@ -142,6 +146,8 @@ async function exercise(browser, url, code) {
     invalid.push([{ ...fixed('brightness'), literalJson }])
   }
   await field(page, 'brightness固定值').fill('55')
+  await requireSelection(page, '设备动作不能提供开放输出 reported，请移除该字段或选择其他动作。')
+  await box(page, '开放输出').press('Backspace')
   await publish(wide, 1, fixed('brightness'), invalid)
 
   // Compatible inputs still map automatically. Change only the target
@@ -178,7 +184,7 @@ async function exercise(browser, url, code) {
   await field(page, 'level固定值').fill('55')
   await publish(third, 3, fixed('level'), [[source('level')]])
   assert.deepEqual(errors, [])
-  assert.deepEqual([accepted.size, rejected.size], [16, 6])
+  assert.deepEqual([accepted.size, rejected.size], [16, 7])
   await page.close()
   console.log('Scene arguments at', desktop.width, 'passed with', accepted.size, 'HTTP 200 responses and',
     rejected.size, 'isolated HTTP 400 controls')

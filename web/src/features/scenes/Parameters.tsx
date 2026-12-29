@@ -73,7 +73,7 @@ export function Projection({ label, specs, change, all }: Props & { all: FieldSp
 // preview blocked while any mounted mapping is incomplete, even on a slow read.
 export const ArgumentIssues = createContext<((delta: number) => void) | null>(null)
 
-function useArgumentIssue(blocked: boolean) {
+export function useArgumentIssue(blocked: boolean) {
   const report = useContext(ArgumentIssues)
   useLayoutEffect(() => {
     if (!blocked || !report) return

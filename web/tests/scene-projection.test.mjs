@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { checkArguments, defaultArguments, endFields, templateFieldIssue } from '../src/features/scenes/arguments.ts'
+import { actionOutputIssue, checkArguments, defaultArguments, endFields, templateFieldIssue } from '../src/features/scenes/arguments.ts'
 import test from 'node:test'
 import { fitsTemplate, graphProjectionIssue, projectionIssue } from '../src/features/scenes/projection.ts'
 
@@ -50,6 +50,31 @@ test('the selected graph validates defaults, input sources, choices and matching
   assert.equal(check(operation, { kind: 'text' }), '')
   assert.equal(check(operation, { kind: 'select', options: ['a', 'b'] }), '')
   assert.match(check(operation, { kind: 'select', options: ['b'] }), /开放输入/)
+})
+
+test('direct outputs match action contracts without imposing input range checks', () => {
+  assert.equal(actionOutputIssue([], []), undefined)
+  assert.equal(actionOutputIssue([field], [{ ...field, minimum: 3 }]), undefined)
+  assert.equal(actionOutputIssue([{ ...field, required: false }], [field]), undefined)
+  for (const change of [{ key: 'other' }, { type: 'integer' }, { unit: 'V' }, { required: false }]) {
+    assert.match(actionOutputIssue([field], [{ ...field, ...change }]), /开放输出 level/)
+  }
+})
+
+test('a flow needs complete child refs and current exits including cross-project pins', () => {
+  const child = { end: 'end', operation: { instanceId: 'other', key: 'dim', version: 2 } }
+  const check = children => graphProjectionIssue({ children }, {}, [{ id: 'end' }])
+  assert.equal(check([child]), '')
+  for (const change of [{ key: '' }, { version: 0 }, { instanceId: '' }]) {
+    assert.match(check([{ ...child, operation: { ...child.operation, ...change } }]), /子操作版本/)
+  }
+  for (const end of ['', 'missing']) assert.match(check([{ ...child, end }]), /成功出口/)
+  assert.equal(check(Array(16).fill(child)), '')
+  assert.match(check(Array(17).fill(child)), /16 个/)
+  const flow = { kind: 'flow', effects: [{ role: 'lamps' }], children: [child] }
+  const t = { roles: [{ key: 'lamps', count: 3 }] }
+  assert.equal(projectionIssue(t, { ...flow, maxExpanded: 4 }), undefined)
+  assert.match(projectionIssue(t, { ...flow, maxExpanded: 3 }), /合计 4 项/)
 })
 
 test('automatic and manual argument choices require the whole source domain to fit', () => {
