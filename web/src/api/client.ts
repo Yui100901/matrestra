@@ -1,6 +1,7 @@
 import type { Requests, Responses, Problem } from './generated'
 import { endpoints } from './routes'
 import { requestWithReadRecovery } from './readRecovery'
+import { sceneResponse, type SceneResponse } from './sceneResponse'
 
 const descriptions: Record<string, string> = {
   not_installed: '本安装包未提供该功能',
@@ -26,7 +27,7 @@ const descriptions: Record<string, string> = {
 
 export class Failure extends Error {
   readonly code: string
-  constructor(readonly status: number, readonly issue: Problem) {
+  constructor(readonly status: number, readonly issue: Problem, readonly scene?: SceneResponse) {
     super((descriptions[issue.code] ?? (status >= 500 ? '服务接口暂不可用' : '请求失败，请稍后重试')) +
       (issue.requestId ? ' · ' + issue.requestId : ''))
     this.code = issue.code
@@ -45,7 +46,8 @@ export class Client {
   constructor(private readonly space?: string, private readonly expire?: () => void) {}
   dispose() { this.controller.abort() }
 
-  async call<K extends keyof Requests>(key: K, input: Requests[K], id?: string, cancel?: AbortSignal): Promise<Responses[K]> {
+  async call<K extends keyof Requests>(key: K, input: Requests[K], id?: string, cancel?: AbortSignal,
+    onPreview?: (requestId: string | null) => void): Promise<Responses[K]> {
     const endpoint = endpoints[key]
     if (!endpoint) throw new Failure(404, { code: 'not_installed', requestId: '' })
     const path = endpoint.path.replace('{id}', encodeURIComponent(id ?? ''))
@@ -82,7 +84,16 @@ export class Client {
     signal.throwIfAborted()
     if (!response.ok) {
       if (response.status === 401) this.expire?.()
+      if (key === 'scenePreview' || key === 'sceneReview') {
+        const scene = sceneResponse(response, new URL(path, window.location.origin).href, result)
+        const code = typeof result?.code === 'string' && (Object.hasOwn(descriptions, result.code) ||
+          ['not_found', 'module_unavailable', 'internal_error'].includes(result.code)) ? result.code : 'unavailable'
+        throw new Failure(response.status, { code, requestId: scene.requestId ?? '' }, scene)
+      }
       throw new Failure(response.status, result ?? { code: 'unavailable' })
+    }
+    if (key === 'scenePreview' && onPreview) {
+      onPreview(sceneResponse(response, new URL(path, window.location.origin).href).requestId)
     }
     return result as Responses[K]
   }

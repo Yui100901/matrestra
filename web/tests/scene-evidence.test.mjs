@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { previewEvidence } from '../src/features/scenes/previewEvidence.ts'
+import { previewEvidence, previewHint } from '../src/features/scenes/previewEvidence.ts'
+import { sceneResponse } from '../src/api/sceneResponse.ts'
 
 const hidden = 'do-not-include'
 const id = 'ABCDEFGH234567ABCDEFGH2345'
@@ -17,6 +18,7 @@ test('summarizes a failed rebind without object identifiers or free text', () =>
   assert.deepEqual(JSON.parse(raw), {
     path: 'scenes/preview', action: 'bind', phase: 'initial', sequence: 2, width: 320, height: 840,
     sentAt: '1970-01-01T00:00:00.000Z', status: 400, code: 'invalid_input', requestId: id,
+    requestIdSource: 'body', previewRequestId: null, validation: null,
     templateVersion: 3, instanceRevision: 8, bindingCount: 2, distinctTargets: 1, targetRevisions: [2, 4],
   })
 })
@@ -60,4 +62,47 @@ test('does not enable diagnostics for unrelated actions or first saves', () => {
     { action: 'disable', operation }, { action: 'publish', operation: { ...operation, kind: 'action' } }]) {
     assert.equal(previewEvidence(change, instance, sent, failure), '')
   }
+})
+
+const url = 'https://example.invalid/api/v1/scenes/preview'
+const other = 'B'.repeat(26)
+function response(header, check = 'template_inputs') {
+  const headers = new Headers({ 'X-Matrestra-Scene-Check': check })
+  if (header !== undefined) headers.set('X-Request-ID', header)
+  return { url, status: 400, redirected: false, headers }
+}
+
+test('correlates only valid numbers from the unredirected response for this endpoint', () => {
+  for (const [header, body, requestId, requestIdSource] of [
+    [id, id, id, 'matched'], [id, undefined, id, 'header'], [undefined, id, id, 'body'],
+    [id, other, null, 'mismatch'], [hidden, hidden, null, 'missing'], [undefined, [id], null, 'missing'],
+    [id + ', ' + other, null, null, 'missing'], [id, [hidden], id, 'header'], [null, null, null, 'missing'],
+  ]) {
+    const info = sceneResponse(response(header), url, { code: 'invalid_input', requestId: body, detail: hidden })
+    assert.deepEqual(info, { requestId, requestIdSource, validation: requestIdSource === 'matched' ? 'template_inputs' : null })
+  }
+  for (const override of [{ redirected: true }, { url: url + '?x' }, { url: url.replace('example', 'other') }]) {
+    const info = sceneResponse({ ...response(id), ...override }, url, { code: 'invalid_input', requestId: id })
+    assert.deepEqual(info, { requestId: null, requestIdSource: 'missing', validation: null })
+  }
+})
+
+test('never copies raw validation labels, mismatched metadata or review proof', () => {
+  const change = { action: 'publish', operation, proof: { code: hidden, password: hidden }, token: hidden }
+  const issue = { code: 'invalid_input', requestId: id }
+  const check = (status, code, label) => sceneResponse({ ...response(id, label), status }, url, { ...issue, code })
+  for (const scene of [check(400, 'invalid_input', hidden), check(400, 'invalid_request'), check(409, 'conflict'),
+    check(403, 'permission_denied'), check(400, 'invalid_input', 'binding')]) {
+    const raw = previewEvidence(change, instance, { ...sent, previewRequestId: other }, { ...failure, scene })
+    assert.ok(!raw.includes(hidden) && !raw.includes(other))
+    assert.equal(JSON.parse(raw).validation, null)
+    assert.equal(previewHint(change, sent, { ...failure, scene }), '')
+  }
+  const scene = check(400, 'invalid_input')
+  const review = { ...sent, phase: 'review', previewRequestId: other }
+  const raw = previewEvidence(change, instance, review, { ...failure, scene })
+  assert.ok(!raw.includes(hidden))
+  const item = JSON.parse(raw)
+  assert.deepEqual([item.path, item.requestId, item.previewRequestId, item.validation], ['scenes/review', id, other, null])
+  assert.equal(JSON.parse(previewEvidence(change, instance, sent, { ...failure, scene })).validation, 'template_inputs')
 })

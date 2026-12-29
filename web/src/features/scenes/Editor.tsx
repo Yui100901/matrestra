@@ -13,7 +13,7 @@ import { useRoleTypes } from './useRoleTypes'
 import Operation from './Operation'
 import { parkFlow } from './flowDraft'
 import { useFlow } from './useFlow'
-import { previewEvidence } from './previewEvidence'
+import { previewEvidence, previewHint, type Attempt } from './previewEvidence'
 import { projectionIssue, roleIssue } from './projection'
 import { keyOf, schema, sources, templateFor, titles, version, type Data } from './common'
 import s from '../../patterns/Fields.module.css'
@@ -96,8 +96,9 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
   const direct = draft.action === 'template' || first || rename
   const target = data.catalog.instances.find(v => v.id === (draft.operation?.ref ?? draft.ref)?.instanceId)
   const [preview, show] = useState<{ change: SceneChange; result: SceneImpact }>()
-  const [failure, remember] = useState<{ change: SceneChange; text: string }>()
+  const [failure, remember] = useState<{ change: SceneChange; text: string; hint: string; review: boolean }>()
   const sequence = useRef(0)
+  const lastPreview = useRef<string | null>(null)
   // Only the exact draft the user previewed can advance to review and apply.
   const types = useRoleTypes(data.client, original.template, canReadTypes, !!draft.template?.roles?.length)
   const impact = preview?.change === draft && !types.message ? preview.result : undefined
@@ -140,17 +141,24 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
     if (!resumed && draft === original) close()
     else discard(close)
   }
-  async function readPreview(phase: 'initial' | 'recheck') {
-    const sent = { phase, sequence: ++sequence.current, sentAt: Date.now(), width: window.innerWidth, height: window.innerHeight }
+  async function attempt<T>(phase: Attempt['phase'], send: () => Promise<T>) {
+    if (phase === 'initial') lastPreview.current = null
+    else remember(undefined)
+    if (phase !== 'review') sequence.current++
+    const sent = { phase, sequence: sequence.current, previewRequestId: lastPreview.current,
+      sentAt: Date.now(), width: window.innerWidth, height: window.innerHeight }
     try {
-      return await client.call('scenePreview', draft)
+      return await send()
     } catch (err) {
-      if (err instanceof Failure && !client.signal.aborted) {
+      if (err instanceof Failure && !client.signal.aborted && (phase !== 'review' || [400, 409].includes(err.status))) {
         const text = previewEvidence(draft, target, sent, err)
-        if (text) remember({ change: draft, text })
+        if (text) remember({ change: draft, text, hint: previewHint(draft, sent, err), review: phase === 'review' })
       }
       throw err
     }
+  }
+  function readPreview(phase: 'initial' | 'recheck') {
+    return attempt(phase, () => client.call('scenePreview', draft, undefined, undefined, id => { lastPreview.current = id }))
   }
   function inspect() {
     if (blocked || impact) return
@@ -166,8 +174,9 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
   }
   const title = titles[draft.action] ?? '场景配置'
   const diagnosis = failure && <details className={css.diagnosis}>
-    <summary>查看预览排查信息</summary>
-    <p>记录的是失败请求发出时的版本、数量和请求编号。仅在本次编辑中保留，请核对后再分享。</p>
+    <summary>{failure.review ? '查看复核排查信息' : '查看预览排查信息'}</summary>
+    {failure.hint && <p>{failure.hint}</p>}
+    <p>记录预览或复核失败时的版本、数量和请求编号。仅在本次编辑中保留，请核对后再分享。</p>
     <pre>{failure.text}</pre>
     <CopyValue label="复制排查信息" value={failure.text} />
   </details>
@@ -206,8 +215,8 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
       danger={stop ? '停用后停止新的调用和未下发的动作，已发出的命令仍需核实。' :
         draft.action === 'bind' ? '旧绑定的操作将失效。请复核设备及需要重新发布的操作。' : '请核对本次发布的范围和版本。'}
       unchanged={async () => JSON.stringify(await readPreview('recheck')) === JSON.stringify(impact)}
-      {...(impact.verification ? { verify: proof => client.call('sceneReview', { change: draft, proof }) } :
-        { acknowledge: () => client.call('sceneReview', { change: draft }) })}
+      {...(impact.verification ? { verify: proof => attempt('review', () => client.call('sceneReview', { change: draft, proof })) } :
+        { acknowledge: () => attempt('review', () => client.call('sceneReview', { change: draft })) })}
       submit={async token => saved(await client.call('sceneApply',{ change: draft, token }))}
       close={() => { show(undefined); remember(undefined); clear() }}>
       {diagnosis}

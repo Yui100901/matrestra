@@ -82,7 +82,7 @@ func (s *Service) bind(ctx context.Context, tx *sql.Tx, a access.Subject, v api.
 		return out, err
 	}
 	if !domain.Matches(t, v) {
-		return out, access.ErrInvalid
+		return out, invalidBinding
 	}
 	out.Resources = map[string]api.NodeDetail{}
 	for _, b := range v.Bindings {
@@ -189,7 +189,15 @@ func (s *Service) publish(ctx context.Context, tx *sql.Tx, a access.Subject, f f
 	if o.BindingRevision > 0 && o.BindingRevision < v.Revision {
 		return empty, access.ErrConflict
 	}
-	if !domain.Operation(f.Template, v, o) {
+	switch domain.CheckOperation(f.Template, v, o) {
+	case domain.ValidOperation:
+	case domain.InvalidInputs:
+		return empty, invalidInputs
+	case domain.InvalidOutputs:
+		return empty, invalidOutputs
+	case domain.MissingFlowTarget:
+		return empty, missingFlowTarget
+	default:
 		return empty, access.ErrInvalid
 	}
 	var plan api.GraphPlan
@@ -204,7 +212,7 @@ func (s *Service) publish(ctx context.Context, tx *sql.Tx, a access.Subject, f f
 			return empty, err
 		}
 		if !domain.Graph(o, plan) {
-			return empty, access.ErrInvalid
+			return empty, invalidGraph
 		}
 		version += "." + plan.Digest
 	}
