@@ -36,7 +36,7 @@ func BeforeResume(ctx context.Context, tx *sql.Tx) error {
 	}
 	now := time.Now().UnixMilli()
 	for _, space := range spaces {
-		if err := DrainSpace(ctx, tx, space, now); err != nil {
+		if err := stopRuns(ctx, tx, space, now, true); err != nil {
 			return err
 		}
 	}
@@ -47,6 +47,35 @@ func BeforeResume(ctx context.Context, tx *sql.Tx) error {
 // remains unresolved until an authentic receipt arrives. Neither cancellation
 // nor settlement here is allowed to activate an edge, retry or upstream rule.
 func DrainSpace(ctx context.Context, tx *sql.Tx, space string, now int64) error {
+	return stopRuns(ctx, tx, space, now, false)
+}
+
+// A restored queued attempt may have run after the backup. A matching
+// offline confirmation is evidence of the effect, not a step result.
+func keepCheckedAttempts(ctx context.Context, tx *sql.Tx, x *execution, now int64) error {
+	tasks, err := reviewAttempts(ctx, tx, x)
+	if err != nil {
+		return err
+	}
+	for _, task := range tasks {
+		if task.Status != "queued" {
+			continue
+		}
+		checked, err := work.JobChecked(ctx, tx, x.trace(), stepRoute, task.Operation)
+		if err != nil {
+			return err
+		}
+		if checked {
+			if _, err := tx.ExecContext(ctx, `UPDATE engine_attempts SET status='review',finished_at=?
+ WHERE space_id=? AND run_id=? AND job=? AND status='queued'`, now, x.ActorRecord.Space, x.ID, task.Operation); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func stopRuns(ctx context.Context, tx *sql.Tx, space string, now int64, restored bool) error {
 	rows, err := tx.QueryContext(ctx, "SELECT id FROM engine_runs WHERE space_id=? AND status IN ('running','review')", space)
 	if err != nil {
 		return err
@@ -67,6 +96,11 @@ func DrainSpace(ctx context.Context, tx *sql.Tx, space string, now int64) error 
 		x, err := load(ctx, tx, space, id)
 		if err != nil {
 			return err
+		}
+		if restored {
+			if err := keepCheckedAttempts(ctx, tx, &x, now); err != nil {
+				return err
+			}
 		}
 		if _, err = tx.ExecContext(ctx, `UPDATE engine_attempts SET status=CASE WHEN status='queued' THEN 'cancelled' ELSE 'review' END,finished_at=?
    WHERE space_id=? AND run_id=? AND status IN ('queued','running','query','verify')`, now, space, id); err != nil {

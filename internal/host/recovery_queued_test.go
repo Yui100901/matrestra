@@ -7,11 +7,69 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/actions"
+	"github.com/Yui100901/matrestra/internal/modules/engine"
+	graphs "github.com/Yui100901/matrestra/internal/modules/engine/app"
+	"github.com/Yui100901/matrestra/internal/modules/notes"
+	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
-// "Queued" only describes the time of the snapshot. Both operations below
-// actually completed before loss of the source database.
+// "Queued" only describes the time of the snapshot. The source can still
+// send and complete an operation after the snapshot has been taken.
 func TestRecoverySnapshotQueuedEffects(t *testing.T) {
+	for _, step := range []string{"confirmed", "abandoned"} {
+		t.Run("graph/"+step, func(t *testing.T) {
+			h := featureFixture(t, engine.Bundle, notes.Bundle)
+			actor, _ := runner(t, h)
+			action := &sampleAction{}
+			graph := func() *graphs.Service {
+				t.Helper()
+				spec := api.StepSpec{Provider: "notes", Type: "notes.echo", Title: "演练", Version: 1, Recovery: "query", Timeout: 5}
+				g, err := graphs.WithProviders(h.runtime(), graphs.Provider{Spec: spec, Handler: action})
+				if err != nil {
+					t.Fatal(err)
+				}
+				return g
+			}
+			g := graph()
+			draft := graphSequence(api.GraphNode{ID: "device", Type: "notes.echo", Version: 1})
+			run, err := g.Start(actor, api.StartGraph{GraphRef: publishGraph(t, g, actor, draft), Entry: "entry", Key: "send"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			restore := recoverySnapshot(t, h.lab)
+			confirmed := step == "confirmed"
+			if confirmed {
+				w := work.NewWorker(h.bus)
+				g.Register(w)
+				w.Cycle(t.Context())
+				if action.send != 1 {
+					t.Fatal("expected one send from source")
+				}
+			}
+			r := restore()
+			report, err := r.bus.Report(t.Context())
+			if err != nil || len(report.Pending) != 1 || report.Pending[0].State != "queued" || confirmed && report.Pending[0].ID != action.original {
+				t.Fatal("queued graph", err)
+			}
+			if err := r.bus.Reconcile(t.Context(), report.Pending[0], confirmed); err != nil {
+				t.Fatal(err)
+			}
+			resumeRecovered(t, r)
+			attachRecovered(t, h, r)
+			actor = mustLogin(t, h.s, "east", "runner", operatorProof().Password)
+			g = graph()
+			got, err := g.Progress(actor, api.RunRef{ID: run.ID})
+			if !confirmed {
+				if err != nil || got.Run.Status != "cancelled" || got.CanAbandon || action.send != 0 {
+					t.Fatal("unsent attempt", got.Run.Status, err)
+				}
+				return
+			}
+			if err != nil || got.Run.Status != "review" || len(got.Attempts) != 1 || !got.Attempts[0].Checked || !got.CanAbandon || action.send != 1 {
+				t.Fatal("checked send recorded as unsent", got.Run.Status, err)
+			}
+		})
+	}
 	t.Run("device", func(t *testing.T) {
 		h := sensorFixture(t, actions.Bundle)
 		s := controls(t, h.roleLab)
