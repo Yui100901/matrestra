@@ -25,20 +25,26 @@ func BeforeResume(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	now := time.Now().UnixMilli()
-	const usable = "status='open' AND archived_at=0 AND (activated_at=0 OR expires_at>?)"
-	if _, err := tx.ExecContext(ctx, `INSERT INTO license_events
+	// Use the same cutoff in all three statements. Expired, banned, archived
+	// and already revoked keys retain their original status and history.
+	const recordHold = `INSERT INTO license_events
  (space_id,license_id,revision,action,subject,at,expires_at,duration_seconds)
  SELECT space_id,id,revision+1,'licenses.recovery_hold','local',max(?,changed_at),expires_at,duration_seconds
- FROM license_registry WHERE `+usable, now, now); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx, `UPDATE license_bindings AS b SET ended_at=max(?,bound_at),reason='recovery_hold'
+ FROM license_registry WHERE status='open' AND archived_at=0 AND (activated_at=0 OR expires_at>?)`
+	const endBindings = `UPDATE license_bindings AS b SET ended_at=max(?,bound_at),reason='recovery_hold'
  WHERE ended_at=0 AND EXISTS (SELECT 1 FROM license_registry r
- WHERE r.space_id=b.space_id AND r.id=b.license_id AND `+usable+")", now, now); err != nil {
+ WHERE r.space_id=b.space_id AND r.id=b.license_id
+ AND r.status='open' AND r.archived_at=0 AND (r.activated_at=0 OR r.expires_at>?))`
+	const hold = `UPDATE license_registry SET status='revoked',generation=generation+1,
+ revision=revision+1,changed_at=max(?,changed_at)
+ WHERE status='open' AND archived_at=0 AND (activated_at=0 OR expires_at>?)`
+	if _, err := tx.ExecContext(ctx, recordHold, now, now); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE license_registry SET status='revoked',generation=generation+1,
- revision=revision+1,changed_at=max(?,changed_at) WHERE `+usable, now, now)
+	if _, err := tx.ExecContext(ctx, endBindings, now, now); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, hold, now, now)
 	return err
 }
 
