@@ -73,7 +73,7 @@ export function Projection({ label, specs, change, all }: Props & { all: FieldSp
 // preview blocked while any mounted mapping is incomplete, even on a slow read.
 export const ArgumentIssues = createContext<((delta: number) => void) | null>(null)
 
-export function useArgumentIssue(blocked: boolean) {
+function useArgumentIssue(blocked: boolean) {
   const report = useContext(ArgumentIssues)
   useLayoutEffect(() => {
     if (!blocked || !report) return
@@ -82,11 +82,11 @@ export function useArgumentIssue(blocked: boolean) {
   }, [blocked, report])
 }
 
-export function Arguments({ from, to, values, change }: {
-  from: FieldSpec[]; to?: FieldSpec[]; values: SceneArgument[]; change: (items: SceneArgument[]) => void
+export function Arguments({ from, to, values, change, outputIssue }: {
+  from: FieldSpec[]; to?: FieldSpec[]; outputIssue?: string; values: SceneArgument[]; change: (items: SceneArgument[]) => void
 }) {
   const { removed, kept, fields, issue, excluded } = checkArguments(from, to ?? [], values)
-  useArgumentIssue(!to || !!issue || removed.length > 0 || fields.some(f => !!f.issue))
+  useArgumentIssue(!to || !!outputIssue || !!issue || removed.length > 0 || fields.some(f => !!f.issue))
   if (!to) return null
   const controls = fields.map(({ field: f, value, sources, issue, literal }) => {
     const others = values.filter(v => v.key !== f.key)
@@ -108,6 +108,7 @@ export function Arguments({ from, to, values, change }: {
     </div>
   })
   return <>
+    {outputIssue && <Alert type="warning" title={outputIssue} />}
     {issue && <Alert type="warning" title={issue} />}
     {!issue && !!excluded.length && <div className={s.muted}>已省略 {excluded.length} 个使用场景保留名称的选填参数。</div>}
     {!!removed.length && <Alert type="warning" title="目标已移除以下参数，请核对原映射。" description={<div className={s.stack}>

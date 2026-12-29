@@ -5,7 +5,7 @@ import type { FieldSpec, GraphNode, SceneChild, SceneEffect, SceneInstance, Scen
 import { useQuery } from '../../patterns/useQuery'
 import { actionOutputIssue, defaultArguments, endFields } from './arguments'
 import type { useFlow } from './useFlow'
-import { Arguments, Projection, useArgumentIssue } from './Parameters'
+import { Arguments, Projection } from './Parameters'
 import { current, keyOf, option, ProjectChoice, replaceAt, sources, templateFor, version, type Edit } from './common'
 import s from '../../patterns/Fields.module.css'
 
@@ -30,8 +30,7 @@ function Effect({ client, instance, roles, item, flow, fields, output, change }:
   const actions = node.data?.schema.actions?.filter(a => a.risk === 'normal' && role?.fields.includes('action.' + a.key)) ?? []
   const selected = actions.find(a => a.key === item.action)
   const values = flow ? available(output, item.end) : fields
-  const outputIssue = !flow && selected && actionOutputIssue(output.outputs, selected.outputs ?? [])
-  useArgumentIssue(!!outputIssue)
+  const outputIssue = !flow && selected ? actionOutputIssue(output.outputs, selected.outputs ?? []) : undefined
   return <div className={s.stack}>
     <div className={s.fields}>
       {flow && <End ends={output.ends} value={item.end} change={end => change({ ...item, end, inputs: [] })} />}
@@ -47,8 +46,7 @@ function Effect({ client, instance, roles, item, flow, fields, output, change }:
     </div>
     {node.error && <Alert type="error" title={node.error} action={<Button onClick={node.reload}>重新读取动作</Button>} />}
     {item.action && id && !node.data && !node.error && <div className={s.muted}>正在读取动作参数…</div>}
-    {outputIssue && <Alert type="warning" title={outputIssue} />}
-    {item.action && <Arguments from={values} to={selected && (selected.inputs ?? [])}
+    {item.action && <Arguments from={values} to={selected && (selected.inputs ?? [])} outputIssue={outputIssue}
       values={item.inputs ?? []} change={inputs => change({ ...item,inputs })} />}
   </div>
 }
