@@ -1,6 +1,6 @@
 # Matrestra
 
-Matrestra 是单机 Go 与 SQLite 服务，配套按模块裁剪的管理端。支持按资源范围授权、托管凭据、登记节点和独立验证设备身份。授权中心可独立安装，提供产品发布、激活、心跳席位、续期和换机。执行图可独立编译、发布和运行。项目可按锁定的仓库提交构建文件，跨机部署，经独立审批发布和回滚。交付顺序见 [规划总览 #1](https://github.com/Yui100901/matrestra/issues/1)。
+Matrestra 是单机 Go 与 SQLite 服务，配套按模块裁剪的管理端。支持按资源范围授权、托管凭据、登记节点和独立验证设备身份。授权中心可独立安装，提供产品发布、激活、心跳席位、续期和换机。执行图可独立编译、发布和运行。项目可按锁定的仓库提交构建文件，通过项目执行图跨机部署。生产执行需要单独授权。交付顺序见 [规划总览 #1](https://github.com/Yui100901/matrestra/issues/1)。
 
 - [#1 里程碑、直接依赖与验收证据](docs/roadmap.md)
 - [#280 功能补齐、控制台入口和验收边界](docs/issue-280.md)
@@ -13,7 +13,7 @@ Matrestra 是单机 Go 与 SQLite 服务，配套按模块裁剪的管理端。�
 - [画布与模板](docs/graph-editor.md) · [入口与自动化规则](docs/graph-rules.md)
 - [SSH 接入](docs/ssh.md) · [服务监控](docs/services.md) · [日志订阅](docs/logs.md) · [分批运维](docs/operations.md)
 - [项目仓库](docs/repositories.md) · [Gitea 推送与轮询](docs/gitea.md) · [自由构建](docs/builds.md)
-- [产物台账](docs/artifacts.md) · [跨机部署](docs/deployment.md) · [生产审批与回滚](docs/production-releases.md)
+- [产物台账](docs/artifacts.md) · [跨机部署](docs/deployment.md) · [生产执行与原件恢复](docs/production-releases.md)
 - [选装容器交付、私库和应用包恢复](docs/containers.md) · [Docker 依赖核查](docs/sources/docker.md)
 - [Jenkins 迁移与隔离演练](docs/jenkins-migration.md)
 - [宿主配置自检与离线运维边界](docs/host-checks.md)
