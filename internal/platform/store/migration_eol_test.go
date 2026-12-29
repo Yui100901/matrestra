@@ -144,4 +144,10 @@ func TestArchivePreservesAppliedWindowsChecksum(t *testing.T) {
 	if err := db.Validate(ctx, []Schema{kernel}); !errors.Is(err, ErrMigration) {
 		t.Fatal("accepted damaged archive", err)
 	}
+	if err := db.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		_, err := db.ArchivedAt(ctx, tx, "lights", 1)
+		return err
+	}); !errors.Is(err, ErrMigration) {
+		t.Fatal("accepted damaged archive during reactivation", err)
+	}
 }

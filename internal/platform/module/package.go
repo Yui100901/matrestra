@@ -20,6 +20,9 @@ type Bundle struct {
 	Space      *SpaceHooks
 	// BeforeResume invalidates restored authority in the reconciliation transaction.
 	BeforeResume func(context.Context, *sql.Tx) error
+	// BeforeReinstall runs on the first activation of an archived revision.
+	// A smaller package may have resumed a historical copy without this module.
+	BeforeReinstall func(context.Context, *sql.Tx) error
 	// DisableImpact describes exactly the configurations affected by OnDisable.
 	// Only space-local totals may be projected to the operator.
 	DisableImpact func(context.Context, *sql.Tx, string) (DisableImpact, error)
