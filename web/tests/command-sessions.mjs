@@ -8,6 +8,19 @@ import { withConnectedServer } from './connected-server.mjs'
 import { withSSHFixture } from './local-ssh.mjs'
 import { peerServer } from './ops-broadcast.mjs'
 
+// The terminal bar has pale text on a dark surface. A stop button paints
+// its own light surface and must remain readable against that background.
+function buttonContrast(el) {
+  const luminance = color => {
+    const [r, g, b] = color.match(/[\d.]+/g).slice(0, 3).map(v => Number(v) / 255)
+      .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const style = getComputedStyle(el)
+  const ink = luminance(style.color), surface = luminance(style.backgroundColor)
+  return (Math.max(ink, surface) + 0.05) / (Math.min(ink, surface) + 0.05)
+}
+
 const browser = await launch()
 try {
   await withConnectedServer(browser, 'ops', async context => {
@@ -116,7 +129,10 @@ try {
       assert.equal(queued.queued, true)
       assert.equal(queued.echo.length, 0)
       assert.ok(!JSON.stringify(queued).includes(owner))
-      const [stopped] = await Promise.all([page.waitForResponse('**/ops/command/stop'), button(session, '停止本机').click()])
+      const stopWaiting = button(session, '停止本机')
+      const contrast = await stopWaiting.evaluate(buttonContrast)
+      assert.ok(contrast >= 4.5, 'stop button contrast ' + contrast)
+      const [stopped] = await Promise.all([page.waitForResponse('**/ops/command/stop'), stopWaiting.click()])
       assert.equal((await stopped.json()).accepted, 1)
       assert.equal((await call('ops/command/session', { run: owner, after: 0 })).status, 'running')
       assert.equal((await call('ops/command/stop', { run: owner })).accepted, 1)

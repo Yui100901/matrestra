@@ -31,7 +31,7 @@
   font: 13px/1.5 ui-monospace, monospace;
 }
 .bar > strong { flex: 1 1 auto; }
-.bar > button { color: inherit; }
+.bar > :global(.ant-btn-link) { color: inherit; }
 .bar.error { color: #ffbc9e; }
 .stderr { color: #ffbc9e; }
 .output {
