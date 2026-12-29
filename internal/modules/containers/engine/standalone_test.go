@@ -34,7 +34,7 @@ func TestStandaloneDependencyEvidence(t *testing.T) {
 	if !free(x, other) {
 		t.Fatal("unrelated peers")
 	}
-	for _, prefix := range []string{"io.matrestra.operation", "com.docker.compose.project", "com.docker.swarm.service.name", "io.kubernetes.pod.name"} {
+	for _, prefix := range []string{"io.matrestra.operation", "matrestra.owner", "com.docker.compose.project", "com.docker.swarm.service.name", "io.kubernetes.pod.name"} {
 		y := x
 		y.Config.Labels = map[string]string{prefix: ""}
 		if free(y, other) {
@@ -50,6 +50,9 @@ func TestStandaloneDependencyEvidence(t *testing.T) {
 		func(c *container) { c.dependenciesKnown = false },
 		func(c *container) {
 			c.NetworkSettings.Networks = map[string]json.RawMessage{"network": []byte(`{"Links":["app:alias"]}`)}
+		},
+		func(c *container) {
+			c.NetworkSettings.Networks = map[string]json.RawMessage{"network": []byte("null")}
 		},
 	} {
 		y := other
@@ -85,6 +88,7 @@ func TestStandaloneActionsWithReadOnlyRecovery(t *testing.T) {
 	var mu sync.Mutex
 	var writes atomic.Int32
 	var denied, suppress, removed atomic.Bool
+	var linkOnRead atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		defer mu.Unlock()
@@ -104,6 +108,12 @@ func TestStandaloneActionsWithReadOnlyRecovery(t *testing.T) {
 			key := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, prefix), "/json")
 			if removed.Load() || key != id && key != x.Name {
 				w.WriteHeader(404)
+			} else if key == id && linkOnRead.Load() > 0 && linkOnRead.Add(-1) == 0 {
+				// A network link was added after the inventory scan while
+				// the container's ID, state, mounts and start time stayed put.
+				changed := x
+				changed.NetworkSettings.Networks = map[string]json.RawMessage{"bridge": []byte(`{"Links":["peer:database"]}`)}
+				json.NewEncoder(w).Encode(changed)
 			} else {
 				json.NewEncoder(w).Encode(x)
 			}
@@ -150,6 +160,10 @@ func TestStandaloneActionsWithReadOnlyRecovery(t *testing.T) {
 		}
 	}
 	before := plan("remove_container", "")
+	linkOnRead.Store(2)
+	if _, err := client.Standalone(t.Context(), before, "remove_container", "", false); !errors.Is(err, ErrProcessChanged) || writes.Load() != 0 {
+		t.Fatal("ignored a new network dependency during the last inspection", err, writes.Load())
+	}
 	mu.Lock()
 	x.State.Status, x.State.Running = "running", new(true)
 	mu.Unlock()
@@ -160,6 +174,10 @@ func TestStandaloneActionsWithReadOnlyRecovery(t *testing.T) {
 		t.Fatal("accepted changed state", err)
 	}
 	rename := plan("rename", "renamed")
+	linkOnRead.Store(2)
+	if _, err := client.Standalone(t.Context(), rename, "rename", "renamed", false); !errors.Is(err, ErrProcessChanged) || writes.Load() != 0 {
+		t.Fatal("renamed after a dependency change", err, writes.Load())
+	}
 	denied.Store(true)
 	if _, err := client.Standalone(t.Context(), rename, "rename", "renamed", false); err == nil || writes.Load() != 0 {
 		t.Fatal("revoked dispatch", err)

@@ -48,39 +48,43 @@ type containerLinks map[string]bool
 func (v inventory) containerLinks() containerLinks {
 	refs := containerLinks{}
 	for _, x := range v.all {
-		if !x.dependenciesKnown {
+		if !refs.collect(x) {
 			return nil
 		}
-		add := func(ref string) {
-			ref = strings.TrimPrefix(strings.TrimPrefix(ref, "container:"), "/")
-			source, _, _ := strings.Cut(ref, ":")
-			refs[x.ID], refs[source] = true, true
-		}
-		for _, ref := range x.HostConfig.Links {
-			add(ref)
-		}
-		for _, ref := range x.HostConfig.VolumesFrom {
-			add(ref)
-		}
-		for _, mode := range []string{x.HostConfig.NetworkMode, x.HostConfig.IpcMode, x.HostConfig.PidMode} {
-			if ref, ok := strings.CutPrefix(mode, "container:"); ok {
-				add(ref)
-			}
-		}
-		for _, raw := range x.NetworkSettings.Networks {
-			var endpoint struct{ Links []string }
-			if json.Unmarshal(raw, &endpoint) != nil {
-				return nil
-			}
-			for _, ref := range endpoint.Links {
-				add(ref)
-			}
-		}
-	}
-	if refs[""] {
-		return nil
 	}
 	return refs
+}
+
+func (refs containerLinks) collect(x container) bool {
+	if !x.dependenciesKnown {
+		return false
+	}
+	add := func(ref string) {
+		ref = strings.TrimPrefix(strings.TrimPrefix(ref, "container:"), "/")
+		source, _, _ := strings.Cut(ref, ":")
+		refs[x.ID], refs[source] = true, true
+	}
+	for _, ref := range x.HostConfig.Links {
+		add(ref)
+	}
+	for _, ref := range x.HostConfig.VolumesFrom {
+		add(ref)
+	}
+	for _, mode := range []string{x.HostConfig.NetworkMode, x.HostConfig.IpcMode, x.HostConfig.PidMode} {
+		if ref, ok := strings.CutPrefix(mode, "container:"); ok {
+			add(ref)
+		}
+	}
+	for _, raw := range x.NetworkSettings.Networks {
+		var endpoint *struct{ Links []string }
+		if json.Unmarshal(raw, &endpoint) != nil || endpoint == nil {
+			return false
+		}
+		for _, ref := range endpoint.Links {
+			add(ref)
+		}
+	}
+	return !refs[""]
 }
 
 func (links containerLinks) free(x container) bool {
@@ -95,7 +99,7 @@ func (links containerLinks) free(x container) bool {
 	}
 	for key := range x.Config.Labels {
 		key = strings.ToLower(key)
-		for _, prefix := range []string{"io.matrestra.", "com.docker.compose.", "com.docker.swarm.", "com.docker.stack.", "io.podman.compose.", "io.kubernetes."} {
+		for _, prefix := range []string{"io.matrestra.", "matrestra.", "com.docker.compose.", "com.docker.swarm.", "com.docker.stack.", "io.podman.compose.", "io.kubernetes."} {
 			if strings.HasPrefix(key, prefix) {
 				return false
 			}
@@ -131,10 +135,11 @@ func (c *Client) PlanStandalone(ctx context.Context, id, action, next string) (P
 			next != "" && (links[next] || !c.available(ctx, next)) {
 			return Process{}, ErrUnsafe
 		}
-		// A full dependency scan can take time. Confirm the original name
-		// and process again after scanning the other containers.
+		// Network endpoint links can change without a process restart.
+		// Keep incoming references from the inventory and also check the
+		// fresh target's outgoing references before accepting the plan.
 		current, err := c.inspect(ctx, id)
-		if err != nil || current.ID != id || !current.dependenciesKnown || !links.free(current) ||
+		if err != nil || current.ID != id || !links.collect(current) || !links.free(current) ||
 			current.Name != x.Name || generation(current) != generation(x) {
 			return Process{}, ErrProcessChanged
 		}

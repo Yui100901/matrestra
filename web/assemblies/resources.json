@@ -8,7 +8,8 @@
       "004_archives.sql",
       "005_audit_page.sql",
       "006_host_roles.sql",
-      "007_space_states.sql"
+      "007_space_states.sql",
+      "008_job_resources.sql"
     ]
   },
   {

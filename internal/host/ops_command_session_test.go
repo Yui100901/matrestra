@@ -61,6 +61,8 @@ func TestOpsCommandSessionAuthorizationCursorAndStop(t *testing.T) {
 	}
 	if v, err := read(0); err != nil || len(v.Targets) != 2 || v.Session != id || len(v.Echo) != 0 {
 		t.Fatal(v, err)
+	} else if len(v.Busy) != 2 || v.Busy[0].Node != "a" || v.Busy[1].Node != "b" || v.Busy[0].Run != id || v.Busy[1].Run != id {
+		t.Fatal("reservations must follow the original target order", v.Busy)
 	}
 	original := s.Invoke
 	s.Invoke = func(ctx context.Context, c op.Call, guard op.Guard) (api.OpsResult, error) {
@@ -179,6 +181,44 @@ func TestOpsCommandSessionHidesReceiptsAfterRevocation(t *testing.T) {
 	if err != nil || !v.OutputHidden || v.Summary.Status != "success" || len(v.Results) != 1 || len(v.History) != 1 ||
 		v.Results[0].Status != "success" || strings.Contains(string(raw), "-marker") {
 		t.Fatal("revoked receipt", string(raw), err)
+	}
+}
+
+func TestOpsCommandSessionAuditsRevocationBeforeDispatch(t *testing.T) {
+	r := operations(t)
+	me, err := r.s.Me(r.actor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := applyOps(t, r.svc, r.actor, sessionChange("new", "880b3eee-f501-4b0b-b38e-11b52a089ad7", "a")).RunID
+	// Keep access to status only. The worker must check the grant again,
+	// before writing a dispatch record or contacting the host.
+	if err = r.s.Withdraw(r.admin, withdraw(r.binding)); err != nil {
+		t.Fatal(err)
+	}
+	r.bind(t, me.Member, r.create(t, "queued-reader", "ops.read"), nodes.Scope(api.Node{ID: "a", Kind: "server"}))
+	v := r.cycle(t, id)
+	if v.Summary.Status != "blocked" || !v.OutputHidden || len(r.calls) != 0 || len(v.History) != 0 {
+		t.Fatal("unexpected dispatch after revocation", v.Summary, r.calls)
+	}
+	records, err := r.bus.History(t.Context(), me.Space.ID, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocked := 0
+	for _, entry := range records {
+		switch entry.Action {
+		case "ops.dispatch":
+			t.Fatal("revoked command was dispatched")
+		case "ops.blocked":
+			if entry.Target != id || entry.Subject != v.Summary.Member || entry.Outcome != "failed" {
+				t.Fatal("wrong audit attribution", entry)
+			}
+			blocked++
+		}
+	}
+	if blocked != 1 {
+		t.Fatalf("want exactly one final blocked audit, got %d", blocked)
 	}
 }
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { checkWhileReading, observeDirectory } from './authorization-checks.mjs'
+import { checkGroupMembers, checkWhileReading, observeDirectory } from './authorization-checks.mjs'
 import { checkGroupStart } from './grant-group-start.mjs'
 import { checkGroupDevice } from './grant-group-device.mjs'
 import { api, bootstrap, member, enable, assign, box, button, text, field, choose, noOverflow, settledDialog } from './live.mjs'
@@ -46,7 +46,7 @@ try {
       await choose(admin, '组成员', name)
       await tags.filter({ hasText: name }).waitFor()
     }
-    assert.deepEqual((await tags.allTextContents()).sort(), names.toSorted())
+    await checkGroupMembers(admin, names)
     await members.press('Escape')
     await select('A', 'A1', 'alpha')
     await button(admin, '添加范围').click()

@@ -1,4 +1,5 @@
 import Controls from './Controls'
+import Conversation from './Conversation'
 import DraftWorkspace from './DraftWorkspace'
 import Models from './Models'
 import Catalog from './Catalog'
@@ -25,7 +26,16 @@ const states: Record<string, [string, string]> = {
 }
 
 export default function Assistant(props: Context) {
-  const { params } = useNavigation()
+  const { params, links } = useNavigation()
+  if (params.has('project')) {
+    const ids = params.getAll('project')
+    const project = ids.length === 1 ? ids[0] : undefined
+    if (!project || !/^[A-Z2-7]{26}$/.test(project) || params.has('control') || params.has('proposal') ||
+        !links.some(link => link.id === 'projects')) return <LoadState state="forbidden" />
+    const account = props.account
+    return <ProjectDiagnosis {...props} project={project}
+      key={JSON.stringify([account.viewKey, account.space.id, account.member.id, project])} />
+  }
   if (!params.has('control') && !params.has('proposal')) return <AssistantHome {...props} />
   const control = params.has('control')
   const ids = [...params.getAll('control'), ...params.getAll('proposal')]
@@ -35,6 +45,16 @@ export default function Assistant(props: Context) {
     <PageHeader title="AI 助手" actions={<PageLink to="ai" params={{ section: 'reviews' }} label="查看全部提案" />} />
     {!id || !allowed ? <LoadState state="forbidden" /> :
       control ? <Controls {...props} focus={id} /> : <DraftWorkspace {...props} focus={id} />}
+  </div>
+}
+
+// A project shortcut carries a locator only. Do not open a previous chat,
+// read the project, request a model answer or load tools on arrival.
+function ProjectDiagnosis(props: Context & { project: string }) {
+  const models = useRead(props.client, 'assistantModels', props.account.permissions.includes('vault.use'))
+  return <div className={s.stack}>
+    <PageHeader title="项目诊断" actions={<PageLink to="projects" params={{ project: props.project }} label="返回项目" />} />
+    <Conversation {...props} active offline={models.data?.state === 'offline'} />
   </div>
 }
 

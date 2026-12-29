@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { shortID } from '../src/patterns/identifier.ts'
-import { button, noOverflow, settledDialog } from './live.mjs'
+import { box, button, noOverflow, settledDialog } from './live.mjs'
 
 // Keep the real connection and repeat its ready notification only on demand.
 // This exercises a normal identity recheck without changing the target itself.
@@ -73,6 +73,16 @@ export async function checkReviewLabels(review, action, names) {
   for (const name of names) ready = ready.filter({ hasText: name })
   const summary = await ready.innerText()
   for (const name of names) assert.ok(summary.includes(name))
+}
+
+// A second directory read can mask names with IDs after the first one
+// has finished. Match and read all selected members in the same render.
+export async function checkGroupMembers(page, names) {
+  let label = page.locator('label').filter({ has: box(page, '组成员') })
+  for (const name of names) label = label.filter({ hasText: name })
+  const tags = await label.evaluate(el =>
+    Array.from(el.querySelectorAll('.ant-select-selection-item-content'), tag => tag.textContent))
+  assert.deepEqual(tags.sort(), names.toSorted())
 }
 
 export async function checkWhileReading(page, review, action, target, fail = false) {

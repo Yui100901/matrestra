@@ -84,11 +84,11 @@ func startSession(r *run) {
 // reserved by one. Inspect all rounds, even ones outside the history window.
 // An unknown receipt or a paused plan still requires an explicit decision.
 func sessionReservations(ctx context.Context, tx *sql.Tx, actor access.Subject, session, skip string) ([]api.OpsSessionBusy, string, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT r.id, r.status, json_extract(v.value,'$.node'), json_extract(v.value,'$.status')
- FROM ops_runs r JOIN json_each(CAST(r.snapshot AS TEXT),'$.Results') v
- WHERE r.space_id=? AND r.member=? AND r.id<>? AND r.status IN ('running','review','paused')
- AND json_extract(CAST(r.snapshot AS TEXT),'$.Summary.session')=?
- ORDER BY r.started_at,r.id,v.key`, actor.Space, actor.Member, skip, session)
+	rows, err := tx.QueryContext(ctx, `SELECT id,status,json_extract(CAST(snapshot AS TEXT),'$.Results')
+ FROM ops_runs
+ WHERE space_id=? AND member=? AND id<>? AND status IN ('running','review','paused')
+ AND json_extract(CAST(snapshot AS TEXT),'$.Summary.session')=?
+ ORDER BY started_at,id`, actor.Space, actor.Member, skip, session)
 	if err != nil {
 		return nil, "", err
 	}
@@ -96,17 +96,27 @@ func sessionReservations(ctx context.Context, tx *sql.Tx, actor access.Subject, 
 	var busy []api.OpsSessionBusy
 	var hold string
 	for rows.Next() {
-		var id, status, node, state string
-		if err := rows.Scan(&id, &status, &node, &state); err != nil {
+		var id, status string
+		var raw []byte
+		if err := rows.Scan(&id, &status, &raw); err != nil {
 			return nil, "", err
 		}
-		if status != "running" || state == "unknown" {
-			hold = id
+		var results []struct{ Node, Status string }
+		if err := json.Unmarshal(raw, &results); err != nil {
+			return nil, "", err
 		}
-		// A failed target might belong to a retry that has just been
-		// enqueued. Only release a definitive success or a confirmed stop.
-		if state != "success" && state != "stopped" {
-			busy = append(busy, api.OpsSessionBusy{Node: node, Run: id})
+		for _, result := range results {
+			if result.Node == "" || result.Status == "" {
+				return nil, "", access.ErrConflict
+			}
+			if status != "running" || result.Status == "unknown" {
+				hold = id
+			}
+			// A failed target might belong to a retry that has just been
+			// enqueued. Only release a definitive success or a confirmed stop.
+			if result.Status != "success" && result.Status != "stopped" {
+				busy = append(busy, api.OpsSessionBusy{Node: result.Node, Run: id})
+			}
 		}
 	}
 	return busy, hold, rows.Err()
@@ -184,6 +194,12 @@ func (s *Service) CommandSession(ctx context.Context, in api.OpsSessionQuery) (a
 		out = api.OpsCommandSession{Session: r.Summary.Session, Run: r.Summary.ID, Status: r.Summary.Status, Definition: d,
 			After: len(v.Echo), Echo: append([]api.OpsEcho{}, v.Echo[in.After:]...), Limited: v.Limited,
 			Targets: []api.OpsSessionTarget{}, Rounds: []api.OpsSessionRound{}}
+		if r.Summary.Status == "running" {
+			out.Queued, err = s.Bus.QueuedJob(ctx, tx, a.Space, r.Job)
+			if err != nil {
+				return err
+			}
+		}
 		out.Busy, out.Hold, err = sessionReservations(ctx, tx, a, out.Session, "")
 		if err != nil {
 			return err
@@ -238,6 +254,19 @@ func (s *Service) CommandStop(ctx context.Context, in api.OpsCommandStop) (api.O
 		if r.Terminal.Stop == nil {
 			r.Terminal.Stop = map[string]bool{}
 		}
+		active := r.Active
+		queued := false
+		if !r.Prepared {
+			queued, err = s.Bus.QueuedJob(ctx, tx, a.Space, r.Job)
+			if err != nil {
+				return err
+			}
+			if !queued {
+				// Claim already reserved this wave. Until preparation, leave
+				// its stopped nodes for perform so a later wave cannot use it.
+				active = next(&r)
+			}
+		}
 		for i, v := range r.Results {
 			if in.Node != "" && v.Node != in.Node || v.Status != "inflight" && v.Status != "pending" || r.Terminal.Stop[v.Node] {
 				continue
@@ -245,7 +274,7 @@ func (s *Service) CommandStop(ctx context.Context, in api.OpsCommandStop) (api.O
 			r.Terminal.Stop[v.Node] = true
 			// Stop later waves even if the current wave subsequently
 			// crosses the failure threshold and no more jobs are queued.
-			if v.Status == "pending" && !slices.Contains(r.Active, i) {
+			if v.Status == "pending" && !slices.Contains(active, i) {
 				v.Status, v.Exit = "stopped", -1
 				r.Results[i] = v
 				if err := s.event(ctx, tx, &r, v); err != nil {
@@ -261,6 +290,11 @@ func (s *Service) CommandStop(ctx context.Context, in api.OpsCommandStop) (api.O
 		}
 		if out.Accepted == 0 {
 			return nil
+		}
+		if queued {
+			if err := s.reserveBatch(ctx, tx, &r); err != nil {
+				return err
+			}
 		}
 		return s.save(ctx, tx, &r)
 	})

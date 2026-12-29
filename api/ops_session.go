@@ -36,6 +36,7 @@ type OpsSessionBusy struct {
 	Run  string `json:"run"`
 }
 type OpsCommandSession struct {
+	Queued     bool               `json:"queued,omitempty"`
 	Busy       []OpsSessionBusy   `json:"busy,omitempty"`
 	Hold       string             `json:"hold,omitempty"`
 	Session    string             `json:"session"`

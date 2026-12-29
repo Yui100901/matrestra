@@ -58,10 +58,11 @@ export function CredentialList({ data, error, retry }: {
   </Panel>
 }
 
-export function CredentialDetail({ client, detail, owner, blocked, act, rotateFile }: {
+export function CredentialDetail({ client, detail, owner, blocked, act, rotateFile, reloadCredential }: {
   client: Client
   detail: VaultImpact; owner: (id: string) => string; blocked: boolean
   rotateFile: () => void
+  reloadCredential: () => void
   act: (action: 'rotate' | 'pause' | 'withdraw', reference?: string) => void
 }) {
   const { navigate, params } = useNavigation()
@@ -84,7 +85,8 @@ export function CredentialDetail({ client, detail, owner, blocked, act, rotateFi
         </div>
       </div>
     </Panel>
-    {['connection', 'delivery', 'integration'].includes(item.purpose) && <CredentialUsage client={client} key={item.id + '/' + item.revision} item={item} />}
+    {['connection', 'delivery', 'integration'].includes(item.purpose) && <CredentialUsage client={client}
+      key={item.id + '/' + item.revision} item={item} reloadCredential={blocked ? undefined : reloadCredential} />}
     <Panel title="引用与影响">
       {!detail.consumers.length && <span className={s.muted}>尚无引用。</span>}
       {detail.consumers.map(r => <div className={s.row} key={r.referenceId}>

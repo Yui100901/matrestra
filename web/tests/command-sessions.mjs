@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { launch } from './runtime.mjs'
@@ -6,6 +7,19 @@ import { assign, button, field, noOverflow, settledDialog, text } from './live.m
 import { withConnectedServer } from './connected-server.mjs'
 import { withSSHFixture } from './local-ssh.mjs'
 import { peerServer } from './ops-broadcast.mjs'
+
+// The terminal bar has pale text on a dark surface. A stop button paints
+// its own light surface and must remain readable against that background.
+function buttonContrast(el) {
+  const luminance = color => {
+    const [r, g, b] = color.match(/[\d.]+/g).slice(0, 3).map(v => Number(v) / 255)
+      .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  const style = getComputedStyle(el)
+  const ink = luminance(style.color), surface = luminance(style.backgroundColor)
+  return (Math.max(ink, surface) + 0.05) / (Math.min(ink, surface) + 0.05)
+}
 
 const browser = await launch()
 try {
@@ -43,6 +57,7 @@ try {
       const peerPane = text(session, '异地机房').locator('..')
       await button(peerPane, '停止本机').click()
       await session.getByText(/1 台可单独续发/).waitFor()
+      await session.getByText(/就绪仅指本会话，其他任务仍可能在运行/).waitFor()
       assert.equal(await field(session, '广播命令').count(), 0)
       await button(session, '异地机房 · ' + second.slice(0, 6)).click()
       await field(session, '单台命令输入').fill('kernel')
@@ -96,7 +111,35 @@ try {
       assert.equal((await peer.control()).commands, 2)
       assert.equal(await page.getByText(/fixture-hidden|not-public/).count(), 0)
       await noOverflow(page)
-      console.log('Command session streams, stops, resumes one server and rechecks both authorized receivers')
+      // Two independent sessions target the same trusted receiver. Stopping
+      // the waiting one must not send another command or stop its predecessor.
+      const enqueue = async () => {
+        const definition = { name: '排队核对', kind: 'command', nodes: [target.nodeId], command: 'kernel', threshold: 1, batches: [1] }
+        const { id } = await call('ops/preview', { action: 'run', session: 'new', requestId: randomUUID(), definition })
+        const { token } = await call('ops/review', { id })
+        return (await call('ops/apply', { id, token })).runId
+      }
+      await host.control('hold')
+      const owner = await enqueue()
+      const waiting = await enqueue()
+      await page.goto(url + '/console/ops?run=' + waiting)
+      await text(session, '本批排队中').waitFor()
+      await session.getByText(/派发前会重新核对权限/).waitFor()
+      const queued = await call('ops/command/session', { run: waiting, after: 0 })
+      assert.equal(queued.queued, true)
+      assert.equal(queued.echo.length, 0)
+      assert.ok(!JSON.stringify(queued).includes(owner))
+      const stopWaiting = button(session, '停止本机')
+      const contrast = await stopWaiting.evaluate(buttonContrast)
+      assert.ok(contrast >= 4.5, 'stop button contrast ' + contrast)
+      const [stopped] = await Promise.all([page.waitForResponse('**/ops/command/stop'), stopWaiting.click()])
+      assert.equal((await stopped.json()).accepted, 1)
+      assert.equal((await call('ops/command/session', { run: owner, after: 0 })).status, 'running')
+      assert.equal((await call('ops/command/stop', { run: owner })).accepted, 1)
+      await text(session, '已停止').first().waitFor()
+      assert.equal((await host.control()).commands, 3)
+      await noOverflow(page)
+      console.log('Command session streams, stops, resumes and cancels a separate queued round')
     })
   }, ['services', 'logs', 'ops'], { viewport: { width: 1440, height: 900 } })
 } finally { await browser.close() }

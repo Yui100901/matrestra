@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 
@@ -131,6 +132,33 @@ func TestGraphPublication(t *testing.T) {
 	h.activate(t, "engine", false)
 	if _, err := s.Detail(ctx, ref); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("disabled", err)
+	}
+}
+
+func TestGraphDraftConnectionConditions(t *testing.T) {
+	h := featureFixture(t, engine.Bundle)
+	_, ctx, _ := h.operator(t, "editor", "engine.create", "engine.read", "engine.edit")
+	s := graphService(t, h)
+	in := api.SaveGraph{Name: "多路选择", Draft: graphExample()}
+	// Incomplete wiring is allowed. Unsafe text must not enter draft history
+	// while the user is still connecting the other branches.
+	in.Draft.Nodes[2].Type = "engine.switch"
+	in.Draft.Edges = in.Draft.Edges[:3]
+	in.Draft.Edges[2].When = strings.Repeat("甲", 80)
+	saved, err := s.Save(ctx, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in.ID, in.Revision = saved.ID, saved.Revision
+	for _, value := range []string{strings.Repeat("甲", 81), "unwanted\nline", "token=example"} {
+		in.Draft.Edges[2].When = value
+		if _, err := s.Save(ctx, in); !errors.Is(err, access.ErrInvalid) {
+			t.Fatal("invalid condition accepted", err)
+		}
+	}
+	got, err := s.Detail(ctx, api.GraphRef{ID: saved.ID})
+	if err != nil || got.Revision != saved.Revision || len(got.Draft.Edges) != 3 || got.Draft.Edges[2].When != strings.Repeat("甲", 80) {
+		t.Fatal("unexpected draft revision or condition", err)
 	}
 }
 

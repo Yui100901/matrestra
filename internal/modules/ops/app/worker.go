@@ -186,7 +186,7 @@ func (s *Service) execute(ctx context.Context, j work.Job) (work.Command, error)
 		if err = s.validate(ctx, tx, r.Frozen); err != nil {
 			r.Summary.Status = "blocked"
 			stop = true
-			if r.Summary.HostNode != "" {
+			if r.Summary.HostNode != "" || r.Terminal != nil {
 				if err := s.runAudit(ctx, tx, &r, "ops.blocked", j.Target); err != nil {
 					return err
 				}

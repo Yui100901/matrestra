@@ -249,9 +249,9 @@ try {
           await page.setViewportSize({ width: 1440, height: 960 })
         }
       }
-      assert.equal(await area(page).getByRole('button').count(), 6)
+      assert.equal(await area(page).getByRole('button', { name: /^节点 / }).count(), 6)
       await click(page, '撤销')
-      assert.equal(await area(page).getByRole('button').count(), 3)
+      assert.equal(await area(page).getByRole('button', { name: /^节点 / }).count(), 3)
       await click(page, '适应画布')
       const node = button(page, '节点 start')
       await node.focus()

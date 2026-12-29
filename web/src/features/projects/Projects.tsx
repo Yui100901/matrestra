@@ -231,6 +231,7 @@ function ProjectWorkspace(props: Context & { onDelete: () => void }) {
             <div className={s.actions}>
               {!back && !!setup.length && <Button onClick={() => switchTo('initial','')}>配置初始资源</Button>}
               <Button onClick={() => switchTo('resources')}>关联资源 · {refs.length}</Button>
+              <PageLink to="ai" params={{ project: current.id }} label="助手诊断本项目" />
               <PageLink to="servers" label="服务器管理" newTab />
               {ExecutionSettings && props.account.permissions.includes('platform.modules') &&
                 <PageLink to="modules" params={{ module: 'delivery', view: 'detail' }} label="系统执行默认值" />}

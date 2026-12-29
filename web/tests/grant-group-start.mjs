@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { withHost } from './runtime.mjs'
-import { changedTarget, checkWhileReading, holdDirectoryChecks, observeDirectory, resumeResponse } from './authorization-checks.mjs'
+import { changedTarget, checkGroupMembers, checkWhileReading, holdDirectoryChecks, observeDirectory, resumeResponse } from './authorization-checks.mjs'
 import { api, assign, bootstrap, box, button, check, choose, enable, field, member, noOverflow, settledDialog, text, whole } from './live.mjs'
 
 const narrow = { width: 390, height: 844 }
@@ -61,10 +61,13 @@ async function roleDraftDuringCheck(page, people, end) {
   }
   page.on('request', record)
   try {
-    await ready.waitFor()
-    // A down/up pair spans two directory reads. A button on the very
-    // edge of the viewport is a poor pointer target after a desktop resize.
+    // When the viewport narrows, the fields above this button transition
+    // from desktop to touch sizing. Even a stationary button can still
+    // move once their padding starts changing. Settle before pressing.
     await create.hover({ trial: true })
+    await page.waitForFunction(() => !document.getAnimations().some(a =>
+      a instanceof CSSTransition && (a.pending || a.playState === 'running')))
+    await ready.waitFor()
     await create.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
     const pos = await create.boundingBox()
     assert.ok(pos && pos.y >= 0 && pos.y + pos.height <= narrow.height)
@@ -91,8 +94,7 @@ async function roleDraftDuringCheck(page, people, end) {
     await text(page, '资源范围 · 已选 1 / 100').waitFor()
     assert.equal(await field(page, '组名称').inputValue(), '灯光值班')
     assert.equal(await field(page, '结束时间').inputValue(), end)
-    const tags = page.locator('label').filter({ has: box(page, '组成员') }).locator('.ant-select-selection-item-content')
-    assert.deepEqual((await tags.allTextContents()).sort(), people.toSorted())
+    await checkGroupMembers(page, people)
     assert.deepEqual(writes, [])
   } finally {
     page.off('request', record)

@@ -86,19 +86,22 @@ export default function CommandSession({ client, detail, servers, disabled, prev
   return <section aria-label="命令会话" className={s.stack}>
     <div className={s.actions}>
       <strong>命令会话 · {detail.definition.command} {detail.definition.preset}</strong>
-      <Tag>{state[data.status]}</Tag>
+      <Tag>{data.queued ? '本批排队中' : state[data.status]}</Tag>
       <span className={s.grow}>{data.targets.length} 台接收</span>
       {running && data.targets.length > 1 && <Button danger loading={action.busy} disabled={disabled || !pending.length}
         onClick={() => send()}>{other.length ? '停止本轮' : '停止全部'}</Button>}
     </div>
     {!!action.error && <Alert type="warning" title={action.error} />}
-    {running && <div className={s.muted}>回显按完整行脱敏。停止请求发出后请等待主机确认，已发生的操作不会撤销。</div>}
+    {running && <div className={s.muted}>{data.queued
+      ? '同一台服务器每次只执行一个运维批次。等待时可以停止本机，派发前会重新核对权限。'
+      : '回显按完整行脱敏。停止请求发出后请等待主机确认，已发生的操作不会撤销。'}</div>}
     {data.limited && <div className={s.problem}>实时回显已达上限，结束后请核对逐机回执。</div>}
     {data.hold ? <div className={s.problem}>
       请先处理暂停或待核对的命令，再继续发送。{data.hold !== id && <PageLink to="ops" params={{ run: data.hold }} label="查看待处理轮次" />}
-    </div> : !!busy.size && <div className={s.muted}>
+    </div> : nodes.length > 1 && !!busy.size && <div className={s.muted}>
       {available.length ? available.length + ' 台可单独续发，选择就绪服务器后输入命令。' : '所有服务器均有未结束的命令。'}
       全部目标就绪后可再次广播。
+      {available.length > 0 && '就绪仅指本会话，其他任务仍可能在运行。'}
     </div>}
     {!!other.length && <div className={s.actions}>
       {other.map(run => <PageLink key={run} to="ops" params={{ run }} label={'查看执行中的轮次 · ' + run.slice(0, 6)} />)}
@@ -116,7 +119,7 @@ export default function CommandSession({ client, detail, servers, disabled, prev
           <div className={terminal.bar}>
             <strong>{names.get(v.node) || v.node}</strong>
             {v.stopping ? '正在停止' : state[v.status]}
-            {pending.some(item => item.node === v.node) && <Button size="small" loading={action.busy}
+            {pending.some(item => item.node === v.node) && <Button danger size="small" loading={action.busy}
               disabled={disabled} onClick={() => send(v.node)}>停止本机</Button>}
           </div>
           <LiveOutput lines={data.echo.filter(e => e.node === v.node)} />

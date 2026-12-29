@@ -20,6 +20,11 @@ func safeDraft(d api.GraphDraft) bool {
 	if len(d.Nodes) > 256 || len(d.Edges) > 1024 {
 		return false
 	}
+	for _, edge := range d.Edges {
+		if !domain.Text(edge.When, 80) {
+			return false
+		}
+	}
 	for _, n := range d.Nodes {
 		if !domain.ValidEnvironmentSources(n) || !domain.Text(n.Label, 120) || len(n.Inputs) > 32 || len(n.Parameters) > 32 || len(n.Outputs) > 32 {
 			return false

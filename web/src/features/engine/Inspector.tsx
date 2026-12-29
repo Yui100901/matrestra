@@ -1,6 +1,6 @@
 import { useContext, useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Select } from 'antd'
-import type { GraphDraft, GraphNode, StepSpec } from '../../api/generated'
+import type { GraphDraft, GraphEdge, GraphNode, StepSpec } from '../../api/generated'
 import type { Context } from '../account/Workspace'
 import { profilePin } from './products'
 import { pin, ProjectScope, targetLabel } from './ProjectScope'
@@ -12,12 +12,15 @@ import { duplicateNode } from './fragments'
 import EnvironmentSources from './EnvironmentSources'
 import { displayNode } from './environmentPlan'
 import CallBinding from './CallBinding'
+import { ConditionField } from './ConnectionInspector'
+import { conditionName, connectionIssue, writeConnection } from './connections'
 import s from '../../patterns/Fields.module.css'
 import c from './Editor.module.css'
 
-export default function Inspector({ context, draft, node: n, catalog, edit, choose, readOnly }: {
+export default function Inspector({ context, draft, node: n, catalog, edit, choose, selectEdge, readOnly }: {
   context: Context
   draft: GraphDraft; node: GraphNode; catalog: StepSpec[]; edit: (next: GraphDraft) => void; choose: (id: string) => void; readOnly: boolean
+  selectEdge: (edge: GraphEdge) => void
 }) {
   const [name, rename] = useState(n.id)
   const [to, target] = useState<string>()
@@ -42,8 +45,8 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
   const outgoing = start ? n.parameters : outputs
   const products = project?.profiles.find(p => p.id + '@' + p.revision === profilePin(n))?.products
   const validId = identifier.test(name) && !draft.nodes.some(v => v.id === name)
-  const canLink = to && options.some(o => o.value === to) && (!(branch || multi) || when) &&
-    !draft.edges.some(e => e.from === n.id && e.to === to && (e.when ?? '') === when)
+  const link = to && { from: n.id, to, when: when || undefined }
+  const issue = link && connectionIssue(draft, link)
   const bindings = spec && !start && <Bindings client={context.client} n={n} nodes={signal ? [] : draft.nodes}
     catalog={catalog} ports={end ? n.outputs ?? [] : spec.inputs} update={inputs => change({ inputs })} />
   return <div className={c.inspector}>
@@ -104,8 +107,8 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
       {!end && <>
         <strong>出线</strong>
         {draft.edges.map((e, i) => e.from === n.id && <div key={i} className={s.row}>
-          <span className={s.grow}>{e.when || '默认'} → {e.to}</span>
-          <Button size="small" onClick={() => edit({ ...draft, edges: draft.edges.filter((_, j) => i !== j) })}>断开</Button>
+          <Button type="link" size="small" className={c.edgeLink} onClick={() => selectEdge(e)}>{conditionName(n, e.when)} → {e.to}</Button>
+          <Button size="small" onClick={() => edit(writeConnection(draft, undefined, e))}>断开</Button>
         </div>)}
         <Select aria-label="连接目标" placeholder="选择后续节点" options={options} value={to} onChange={target} />
         {destination && <div className={s.note}>
@@ -113,12 +116,10 @@ export default function Inspector({ context, draft, node: n, catalog, edit, choo
           <div>目标输入 · {incoming?.map(p => p.name + ' (' + p.kind + ')' + (p.required ? ' 必填' : '')).join('、') || '无'}</div>
           <span>连线决定先后顺序。数据请在目标节点选择相同类型的上游输出。</span>
         </div>}
-        {multi ? <Input aria-label="分支值" value={when} onChange={e => condition(e.target.value)} placeholder="分支值或 default" /> :
-          <Select aria-label="连线条件" placeholder="选择条件" value={branch && !when ? undefined : when} onChange={condition}
-            options={branch ? [{ value: 'true', label: '成立' }, { value: 'false', label: '不成立' }] :
-              [{ value: '', label: '正常' }, { value: 'partial', label: '部分完成' }]} />}
-        <Button disabled={!canLink} onClick={() => {
-          if (to) edit({ ...draft, edges: [...draft.edges, { from: n.id, to, when: when || undefined }] })
+        <ConditionField node={n} value={when} change={condition} />
+        {issue && <span role="status" className={s.problem}>{issue}</span>}
+        <Button disabled={!link || !!issue} onClick={() => {
+          if (link) edit(writeConnection(draft, link))
           target(undefined); condition('')
         }}>添加连线</Button>
       </>}
