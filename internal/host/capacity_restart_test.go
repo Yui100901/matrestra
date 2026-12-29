@@ -17,6 +17,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -112,7 +113,7 @@ func (c *restartChild) subscriptions(t *testing.T) {
 	c.expect(t, "subscribed")
 }
 
-func (c *restartChild) stop(t *testing.T) {
+func (c *restartChild) stop(t *testing.T) int {
 	t.Helper()
 	if c.cmd.ProcessState == nil {
 		_ = c.in.Close()
@@ -120,6 +121,7 @@ func (c *restartChild) stop(t *testing.T) {
 			t.Fatal("child did not exit gracefully")
 		}
 	}
+	return c.cmd.ProcessState.ExitCode()
 }
 
 func capacityRestartFixture(t *testing.T) (*sampleNetwork, restartInput, string) {
@@ -195,7 +197,7 @@ func (n *sampleNetwork) checkOnlineSeats(t *testing.T, d api.LicenseDetail) {
 // A detached stream has no online seat in Detail. Check the original SDK
 // receipts against SQLite before Connect can replace either generation.
 // Never hold a connection across the host shutdown.
-func (n *sampleNetwork) checkStoredLeases(t *testing.T, dir string) {
+func (n *sampleNetwork) checkStoredLeases(t *testing.T, dir string) []storedSeat {
 	t.Helper()
 	path := filepath.ToSlash(filepath.Join(dir, store.DatabaseFile))
 	if filepath.VolumeName(dir) != "" {
@@ -207,43 +209,53 @@ func (n *sampleNetwork) checkStoredLeases(t *testing.T, dir string) {
 		t.Fatal("read-only ledger")
 	}
 	defer db.Close()
+	var seats []storedSeat
 	for _, i := range []int{1, 2} {
 		c := n.clients[i]
-		var matches bool
-		err := db.QueryRowContext(t.Context(), `SELECT EXISTS(SELECT 1 FROM license_leases
+		s := storedSeat{Reference: c.seatReference()}
+		err := db.QueryRowContext(t.Context(), `SELECT started_at,refreshed_at,expires_at FROM license_leases
  WHERE license_id=? AND binding_id=? AND binding_generation=? AND installation_id=? AND device_id=?
- AND started_at=? AND refreshed_at=? AND expires_at=? AND expires_at>?)`,
+ AND expires_at>?`,
 			c.key.ID, c.binding.BindingID, c.binding.BindingGeneration, c.ref.InstallationID, c.Identity().ID,
-			c.lease.StartedAt, c.lease.RefreshedAt, c.lease.ExpiresAt, time.Now().UnixMilli()).Scan(&matches)
-		if err != nil || !matches {
+			time.Now().UnixMilli()).Scan(&s.StartedMS, &s.RefreshedMS, &s.ExpiresMS)
+		if err != nil || s.StartedMS != c.lease.StartedAt || s.RefreshedMS != c.lease.RefreshedAt || s.ExpiresMS != c.lease.ExpiresAt {
 			t.Fatalf("%s unexpired lease missing or changed", sampleProtocols[i])
 		}
+		seats = append(seats, s)
 	}
+	return seats
 }
 
 // HTTPS must be refused before either holder proves a fresh generation.
-func (n *sampleNetwork) checkQuota(t *testing.T) {
+func (n *sampleNetwork) checkQuota(t *testing.T) [2]device.Code {
 	t.Helper()
 	feature := device.Feature{Key: "edit", Capability: 2}
 	waiting := n.clients[0]
-	if _, err := waiting.Heartbeat(t.Context(), waiting.binding); !errors.Is(err, terminal.Rejection{Code: device.SeatQuota}) {
+	var quota, access terminal.Rejection
+	if _, err := waiting.Heartbeat(t.Context(), waiting.binding); !errors.As(err, &quota) || quota.Code != device.SeatQuota {
 		t.Fatal("missing quota rejection")
 	}
-	if err := waiting.Authorize(t.Context(), waiting.binding, feature); !errors.Is(err, terminal.Rejection{Code: device.BusinessDenied}) {
+	if err := waiting.Authorize(t.Context(), waiting.binding, feature); !errors.As(err, &access) || access.Code != device.BusinessDenied {
 		t.Fatal("unseated entitlement")
 	}
+	return [2]device.Code{quota.Code, access.Code}
 }
 
-func (n *sampleNetwork) checkHolders(t *testing.T, expiry int64) {
+func (n *sampleNetwork) checkHolders(t *testing.T, expiry int64, epoch time.Time) []restartHolder {
 	t.Helper()
 	feature := device.Feature{Key: "edit", Capability: 2}
+	var holders []restartHolder
 	for _, i := range []int{1, 2} {
 		c := n.clients[i]
-		b := n.pulse(t.Context(), i, time.Now())
-		if !b.OK || b.LicenseMS != expiry || c.Authorize(t.Context(), c.binding, feature) != nil {
+		b := n.pulse(t.Context(), i, epoch)
+		authorized := b.OK && b.LicenseMS == expiry && c.Authorize(t.Context(), c.binding, feature) == nil
+		if !authorized {
 			t.Fatalf("%s missing lease or entitlement", sampleProtocols[i])
 		}
+		done := time.Since(epoch).Nanoseconds()
+		holders = append(holders, restartHolder{c.seatReference(), b, authorized, done})
 	}
+	return holders
 }
 
 func TestCapacityProcessRecovery(t *testing.T) {
@@ -251,7 +263,10 @@ func TestCapacityProcessRecovery(t *testing.T) {
 		runRestartChild(t)
 		return
 	}
-	t.Logf("build %s, %s", sampleBuild(t), sampleBroker(t))
+	recorder := newRestartRecorder(t)
+	base := restartBaseline{Format: "matrestra-restart-v1", Build: sampleBuild(t), Go: runtime.Version(),
+		OS: runtime.GOOS, Arch: runtime.GOARCH, Broker: sampleBroker(t), TLS: "1.3", Protocols: sampleProtocols}
+	t.Logf("build %s, %s", base.Build, base.Broker)
 	n, input, session := capacityRestartFixture(t)
 	broker := startRestartChild(t, input)
 	service := restartInput{Config: input.Config}
@@ -294,9 +309,14 @@ func TestCapacityProcessRecovery(t *testing.T) {
 	if initial.Occupied != 0 || len(initial.Bindings) != 3 {
 		t.Fatal("unexpected seats at activation")
 	}
-	n.checkHolders(t, initial.License.ExpiresAt)
-	n.checkQuota(t)
+	epoch := time.Now()
+	base.StartMS = epoch.UnixMilli()
+	base.Bindings, base.Seats = len(initial.Bindings), initial.Occupied
+	base.LicenseMS = initial.License.ExpiresAt
+	base.Holders = n.checkHolders(t, base.LicenseMS, epoch)
+	base.Denied = n.checkQuota(t)
 	before := detail()
+	base.Revision = before.License.Revision
 	n.checkOnlineSeats(t, before)
 	change := changeLicense(before.License, "renew", sampleRenewSeconds)
 	var ticket api.Ticket
@@ -304,22 +324,29 @@ func TestCapacityProcessRecovery(t *testing.T) {
 	post("licenseReview", api.LicenseReview{Change: change}).expect(t, http.StatusOK, &ticket)
 	cmd := api.ApplyLicense{Change: change, Token: ticket.Token}
 	expiry := before.License.ExpiresAt + sampleRenewSeconds*1000
-	apply := func(replay bool) {
+	apply := func(replay bool) restartReceipt {
 		t.Helper()
 		var result api.LicenseResult
 		post("licenseApply", cmd).expect(t, http.StatusOK, &result)
+		receipt := restartReceipt{Request: sampleReference(cmd.Change.RequestID), Revision: result.Revision, Repeated: result.Repeated}
 		if replay {
 			altered := cmd
 			altered.Change.Seconds++
-			post("licenseApply", altered).expect(t, http.StatusConflict, nil)
+			res := post("licenseApply", altered)
+			res.expect(t, http.StatusConflict, nil)
+			receipt.Conflict = res.status
 		}
 		d := detail()
 		if result.Repeated != replay || len(result.Keys) != 0 || !slices.Equal(result.IDs, []string{ref.ID}) || result.Revision != before.License.Revision+1 ||
 			d.License.ExpiresAt != expiry || d.License.Revision != result.Revision {
 			t.Fatal("renewal applied incorrectly")
 		}
+		receipt.LicenseMS = d.License.ExpiresAt
+		return receipt
 	}
-	apply(false)
+	base.Renewal = apply(false)
+	base.DoneNS = time.Since(epoch).Nanoseconds()
+	recorder.record(t, base)
 	// Detail only counts live sessions. A limits preview uses all unexpired
 	// persisted leases, even when the WSS or MQTT session is detached.
 	preview := func() []string {
@@ -334,50 +361,62 @@ func TestCapacityProcessRecovery(t *testing.T) {
 		}
 		return impact.Occupied
 	}
-	reconnect := func(i int) {
+	reconnect := func(w *restartWindow, i int, start time.Time) {
 		t.Helper()
+		connection := restartConnection{Client: i, SentNS: time.Since(start).Nanoseconds()}
 		n.dial(t, i)
 		if n.clients[i].Connect(t.Context()) != nil {
 			t.Fatalf("%s reconnect", sampleProtocols[i])
 		}
+		connection.DoneNS = time.Since(start).Nanoseconds()
+		w.Reconnected = append(w.Reconnected, connection)
 	}
 	for _, target := range []string{"host", "broker"} {
 		holders := preview()
 		wssStart := n.clients[1].lease.StartedAt
 		start := time.Now()
-		affected := 3
+		w := restartWindow{Window: target, StartMS: start.UnixMilli()}
 		if target == "host" {
-			host.stop(t)
+			w.ExitCode = host.stop(t)
+			w.StoppedNS = time.Since(start).Nanoseconds()
 			host = startRestartChild(t, service)
 		} else {
-			affected = 1
-			broker.stop(t)
+			w.ExitCode = broker.stop(t)
+			w.StoppedNS = time.Since(start).Nanoseconds()
 			if !slices.Equal(holders, preview()) {
 				t.Fatal("lost holders while broker stopped")
 			}
 			broker = startRestartChild(t, input)
 		}
 		broker.subscriptions(t)
-		n.checkStoredLeases(t, input.Config.Data)
+		w.SubscribedNS = time.Since(start).Nanoseconds()
+		w.Stored = n.checkStoredLeases(t, input.Config.Data)
+		w.CheckedNS = time.Since(start).Nanoseconds()
 		if !slices.Equal(holders, preview()) {
 			t.Fatal("lost holders after restart")
 		}
-		apply(true)
+		w.Renewal = apply(true)
 		if target == "host" {
-			reconnect(0)
+			reconnect(&w, 0, start)
 		}
-		n.checkQuota(t)
+		w.Denied = n.checkQuota(t)
+		w.QuotaNS = time.Since(start).Nanoseconds()
 		if target == "host" {
-			reconnect(1)
+			reconnect(&w, 1, start)
 		}
-		reconnect(2)
-		n.checkHolders(t, expiry)
-		elapsed := time.Since(start)
-		n.checkOnlineSeats(t, detail())
+		reconnect(&w, 2, start)
+		w.Holders = n.checkHolders(t, expiry, start)
+		w.RestoredNS = w.Holders[len(w.Holders)-1].AuthorizedNS
+		elapsed := time.Duration(w.RestoredNS)
+		after := detail()
+		n.checkOnlineSeats(t, after)
+		w.Bindings, w.Seats = len(after.Bindings), after.Occupied
+		w.EndMS = time.Now().UnixMilli()
+		recorder.record(t, w)
 		if target == "broker" && wssStart != n.clients[1].lease.StartedAt {
 			t.Fatal("unaffected WSS lease restarted")
 		}
-		t.Logf("%s restart: %d affected, recovery %v, 2 unchanged leases before reconnect, 2 seats after, 1 quota rejection, 1 renewal replay, 1 changed request rejected", target, affected, elapsed)
+		t.Logf("%s restart: %d affected, recovery %v, 2 unchanged leases before reconnect, 2 seats after, 1 quota rejection, 1 renewal replay, 1 changed request rejected", target, len(w.Reconnected), elapsed)
 		if elapsed > time.Minute {
 			t.Fatal("recovery exceeded 60 seconds")
 		}
@@ -391,8 +430,10 @@ func TestCapacityProcessRecovery(t *testing.T) {
 	}
 	defer db.Close()
 	n.lab.db = db
-	if ledger := n.reconcile(t); !ledger.matches(3, 2, 1) {
+	ledger := n.reconcile(t)
+	if !ledger.matches(3, 2, 1) {
 		t.Fatalf("final ledger mismatch: %+v", ledger)
 	}
+	recorder.finish(t, epoch, ledger)
 	t.Log("final ledger: 3 activations, 3 bindings, 2 matching seats, 1 renewal, 60 seconds added")
 }

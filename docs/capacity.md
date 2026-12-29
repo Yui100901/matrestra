@@ -164,6 +164,40 @@ go test -p 1 -count=3 -timeout 180s -trimpath -buildvcs=false -tags complete -v 
 
 六个窗口均在 60 秒内恢复，重连前两条原租约保持不变，补跳后两席与 SDK 回执一致。每轮首次续期加时 60 秒，两次重启后均重交同一请求并收到原回执，同号改动一秒均返回 HTTP 409。停机后独立对账均为三次激活、三个绑定、两个有效席位、一条续期事件，商业期限只增加 60 秒。这里只验证回环小样本的普通重启，未施加持续背景负载。
 
+#### 保存和复核独立进程记录
+
+默认只输出测试日志。要保存可复核的记录，在单独的 PowerShell 终端从仓库根目录执行以下命令。每轮指定一个新的绝对文件名，已有文件会被拒绝。再次运行时另取新目录，保留所有中断记录。
+
+```powershell
+$env:CGO_ENABLED = '0'
+$env:GOMAXPROCS = '2'
+$env:GOPROXY = 'off'
+$dir = New-Item -ItemType Directory -Path ./restart-01 -ErrorAction Stop
+$exe = Join-Path $dir.FullName 'recovery.test.exe'
+go test -p 1 -tags complete -trimpath -buildvcs=false -c -o $exe ./internal/host
+if ($LASTEXITCODE) { throw 'Build failed' }
+foreach ($i in 1..3) {
+    $file = Join-Path $dir.FullName "restart-$i.jsonl"
+    $env:MATRESTRA_CAPACITY_RESTART_FILE = $file
+    & $exe '-test.v' '-test.count=1' '-test.run=^TestCapacityProcessRecovery$' '-test.timeout=180s'
+    if ($LASTEXITCODE) { throw 'Recovery test failed' }
+    python -B tools/capacity.py --restart $file
+    if ($LASTEXITCODE) { throw 'Evidence rejected' }
+}
+```
+
+每份 JSONL 依次记录基线、主服务重启、Broker 重启及最终对账。前三行逐行落盘，末行附前三行原始字节的 SHA-256。以截断摘要关联席位身份和续期请求，凭据及原始编号不写入文件。复核时可单独运行 `python -B tools/capacity.py --restart 文件名`。核验范围包括正常退出、重新订阅、重连前原租约、第三席拒绝、逐台重连时序、两份心跳和功能授权、续期重交与最终账本。60 秒限时算到最后一份功能授权返回，按纳秒判定。
+
+2026-12-29 在 Windows 用同一测试程序复跑三轮，构建 SHA-256 为 `ccd03c94c367225479887b31b736c7b9d6f1970ece4fb9bea59c936718e86eed`。三份记录均通过独立复核。下表耗时向上取整到毫秒。
+
+| 轮次 | 主服务 | Broker | 记录正文 SHA-256 |
+| ---: | ---: | ---: | --- |
+| 1 | 257 ms | 1,046 ms | `bff50a3466b6427ac5c4b009752aaa9a88173b1e3f0594129dc76b4ab631652d` |
+| 2 | 227 ms | 1,040 ms | `9d7de6c32b61b0397e2677211a5a34757d9643018f34dc9bc042342d7a063378` |
+| 3 | 293 ms | 1,050 ms | `66f8657fd1ded116857a52d9449f39a9979e7c117104ebcd556c38bebc55f150` |
+
+摘要只能检查记录完整性。结果标为 `loopback-process-only`，只适用于三台回环客户端，不计入授权阶梯、混合窗口或正式长稳。
+
 ### 三协议心跳与交付、节点组审批共用 SQLite
 
 另用三个合成终端和五个业务账号做[同库核对](verification/capacity-approval.md)。两轮中每轮九次即时心跳均成功，活跃席位保持三席。每轮两次同号续期只增加 60 秒。构建、测试和模拟生产切换各执行一次。独立节点组审批的并发提交只生效一次，撤权后不再接受原票据或快照。

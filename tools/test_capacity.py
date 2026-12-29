@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 import sample_capacity
 from capacity import (Invalid, PERIOD, PROTOCOLS, issuance, latency_gate, ledger as check_ledger,
-                      line, manifest, ms, normal, plan, verify)
+                      line, manifest, ms, normal, plan, restart, verify)
 
 BASE = 1_700_000_000_000
 MS = 1_000_000
@@ -402,3 +402,101 @@ class CapacityTest(unittest.TestCase):
             with self.assertRaises(Invalid) as failure:
                 line(io.BytesIO(raw))
             self.assertNotIn("never-print", str(failure.exception))
+
+
+def restart_fixture():
+    """Tiny offline rows for the process verifier, not load or runtime evidence."""
+    term = BASE + 604800_000
+    denied = ["seat_quota", "business_denied"]
+    renewal = dict(Request="a"*32, Revision=3, LicenseMS=term+60000, Repeated=False, Conflict=0)
+
+    def pair(start, deadline):
+        holders = []
+        for client, sent in ((1, 70), (2, 85)):
+            at = start + sent + 1
+            beat = dict(Client=client, SentNS=sent*MS, DoneNS=(sent+3)*MS, StartedMS=at, RefreshedMS=at,
+                        ExpiresMS=at+120000, LicenseMS=deadline, OK=True)
+            holders.append(dict(Reference=str(client)*32, Beat=beat, Authorized=True, AuthorizedNS=(sent+5)*MS))
+        return holders
+
+    rows = [dict(Format="matrestra-restart-v1", Build="b"*64, Go="go1.27.5", OS="windows", Arch="amd64",
+                 Broker="mochi-mqtt-v2.7.9", TLS="1.3", Protocols=list(PROTOCOLS), StartMS=BASE, DoneNS=95*MS,
+                 LicenseMS=term, Revision=2, Bindings=3, Seats=0, Holders=pair(BASE, term),
+                 Denied=denied.copy(), Renewal=renewal)]
+    for name, clients in (("host", (0, 1, 2)), ("broker", (2,))):
+        at = BASE + len(rows)*100
+        previous = rows[-1]["Holders"]
+        stored = [dict(Reference=h["Reference"], **{k: h["Beat"][k] for k in
+                       ("StartedMS", "RefreshedMS", "ExpiresMS")}) for h in previous]
+        holders = pair(at, term+60000)
+        if name == "broker":
+            holders[0]["Beat"]["StartedMS"] = previous[0]["Beat"]["StartedMS"]
+        connections = [dict(Client=i, SentNS=(40+i*10)*MS, DoneNS=(41+i*10)*MS) for i in clients]
+        rows.append(dict(Window=name, StartMS=at, StoppedNS=10*MS, SubscribedNS=20*MS, CheckedNS=30*MS,
+                         QuotaNS=50*MS, RestoredNS=90*MS, EndMS=at+95, ExitCode=0, Reconnected=connections,
+                         Stored=stored, Renewal=dict(renewal, Repeated=True, Conflict=409), Denied=denied.copy(),
+                         Holders=holders, Bindings=3, Seats=2))
+    rows.append(dict(Complete=True, EndMS=BASE+300, ElapsedNS=300*MS, Ledger=ledger(2, 1, 3)))
+    return rows
+
+
+def restart_bytes(base, host, broker, end):
+    raw = b"".join((json.dumps(r)+"\n").encode() for r in (base, host, broker))
+    return raw + (json.dumps(dict(end, SHA256=hashlib.sha256(raw).hexdigest()))+"\n").encode()
+
+
+class RestartEvidenceTest(unittest.TestCase):
+    def test_independent_process_scope_and_boundary(self):
+        base, host, broker, end = restart_fixture()
+        broker.update(RestoredNS=PERIOD, EndMS=BASE+60200)
+        broker["Holders"][1]["AuthorizedNS"] = PERIOD
+        end.update(EndMS=BASE+60210, ElapsedNS=60210*MS)
+        report = restart(io.BytesIO(restart_bytes(base, host, broker, end)))
+        self.assertFalse(report["deployment_approved"])
+        self.assertEqual(report["evidence"], "loopback-process-only")
+        self.assertEqual(report["recovery"]["broker"]["recovered_ms"], 60000)
+        self.assertEqual(report["recovery"]["host"]["affected"], 3)
+        self.assertEqual((report["renewals"], report["added_seconds"], report["replays"]), (1, 60, 2))
+        broker["RestoredNS"] = broker["Holders"][1]["AuthorizedNS"] = PERIOD+1
+        with self.assertRaisesRegex(Invalid, "timeline"):
+            restart(io.BytesIO(restart_bytes(base, host, broker, end)))
+
+    def test_recomputed_hash_does_not_hide_inconsistent_restart(self):
+        for label, change in [
+            ("wrong protocol", lambda a, h, b, e: a["Protocols"].reverse()),
+            ("unrelated window", lambda a, h, b, e: b.update(Window="gateway-reopen")),
+            ("duplicate holder", lambda a, h, b, e: a["Holders"][1].update(Reference="1"*32)),
+            ("failed exit", lambda a, h, b, e: h.update(ExitCode=1)),
+            ("overlap", lambda a, h, b, e: b.update(StartMS=BASE+180)),
+            ("before subscription", lambda a, h, b, e: b.update(CheckedNS=MS)),
+            ("wrong client", lambda a, h, b, e: b["Reconnected"][0].update(Client=1)),
+            ("late quota", lambda a, h, b, e: h.update(QuotaNS=52*MS)),
+            ("quota not enforced", lambda a, h, b, e: h["Denied"].pop()),
+            ("missing stored seat", lambda a, h, b, e: h["Stored"].pop()),
+            ("stored expiry changed", lambda a, h, b, e: b["Stored"][0].update(ExpiresMS=BASE+123000)),
+            ("replaced binding", lambda a, h, b, e: b["Holders"][0].update(Reference="c"*32)),
+            ("unaffected reset", lambda a, h, b, e: b["Holders"][0]["Beat"].update(StartedMS=BASE+271)),
+            ("broker reused lease", lambda a, h, b, e: b["Holders"][1]["Beat"].update(StartedMS=BASE+186)),
+            ("premature end", lambda a, h, b, e: h.update(RestoredNS=89*MS)),
+            ("invalid entitlement", lambda a, h, b, e: h["Holders"][1].update(Authorized=False)),
+            ("oversold", lambda a, h, b, e: b.update(Seats=3)),
+            ("wrong renewal", lambda a, h, b, e: b["Renewal"].update(Request="e"*32)),
+            ("applied twice", lambda a, h, b, e: h["Renewal"].update(Repeated=False)),
+            ("changed request", lambda a, h, b, e: b["Renewal"].update(Conflict=200)),
+            ("double credit", lambda a, h, b, e: e["Ledger"].update(AddedSeconds=120)),
+            ("short total time", lambda a, h, b, e: e.update(ElapsedNS=274*MS)),
+            ("missing reconciliation", lambda a, h, b, e: e.update(Complete=False)),
+            ("sensitive field", lambda a, h, b, e: h.update(token="never-print")),
+        ]:
+            with self.subTest(label=label), self.assertRaises(Invalid) as error:
+                rows = restart_fixture()
+                change(*rows)
+                restart(io.BytesIO(restart_bytes(*rows)))
+            self.assertNotIn("never-print", str(error.exception))
+
+    def test_incomplete_or_changed_process_records(self):
+        raw = restart_bytes(*restart_fixture())
+        for replacement in (raw[:-1], raw+b"{}\n", b"".join(raw.splitlines(keepends=True)[:-1]),
+                            raw.replace(b'"Seats": 0', b'"Seats":0', 1)):
+            with self.assertRaises(Invalid):
+                restart(io.BytesIO(replacement))
