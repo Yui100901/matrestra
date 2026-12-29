@@ -4,6 +4,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import secrets
 import signal
@@ -11,6 +12,40 @@ import subprocess
 import sys
 import tempfile
 import time
+
+
+# Public httpx, IAM and module lifecycle errors used by package checks.
+PUBLIC_CODES = {
+    "invalid_input", "invalid_request", "missing_enable", "json_required", "authentication_required",
+    "permission_denied", "secure_transport_required", "setup_unavailable", "module_unavailable",
+    "conflict", "space_stopped", "last_administrator", "refresh_impact", "retry_later",
+    "configuration_impact_unavailable", "storage_busy", "internal_error",
+}
+
+
+def unexpected_status(response, expected):
+    # Paths may include parameters. Never inspect a successful response for error details.
+    message = f"HTTP expected {expected}, got {response.status}"
+    header = response.getheader("X-Request-ID")
+    problem = {}
+    if 400 <= response.status < 600:
+        try:
+            data = response.read(1025)
+            value = json.loads(data) if len(data) <= 1024 else None
+            if isinstance(value, dict):
+                problem = value
+        except (ValueError, OSError, http.client.HTTPException, RecursionError):
+            pass
+    body = problem.get("requestId")
+    request_id = header or body
+    if header and body and header != body:
+        message += " requestId=conflict"
+    elif isinstance(request_id, str) and re.fullmatch("[A-Z2-7]{26}", request_id):
+        message += f" requestId={request_id}"
+    code = problem.get("code")
+    if isinstance(code, str) and code in PUBLIC_CODES:
+        message += f" code={code}"
+    return message
 
 
 def isolated_env(root):
@@ -50,7 +85,7 @@ def request(port, path, body=None, cookie=None, status=200):
         conn.request("POST" if body is not None else "GET", path, json.dumps(body) if body is not None else None, headers)
         response = conn.getresponse()
         if response.status != status:
-            raise RuntimeError(f"{path} expected {status}, got {response.status}")
+            raise RuntimeError(unexpected_status(response, status))
         return json.load(response), response.getheader("Set-Cookie", "").split(";")[0]
     finally:
         conn.close()

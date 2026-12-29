@@ -3,7 +3,7 @@ import { checkAssignmentReturn, checkAssignmentSearch, checkBoundAssignment } fr
 import { launch, withHost } from './runtime.mjs'
 import { auditMatches } from './audit-matches.mjs'
 import { checkDefinitionFocus } from './role-definition.mjs'
-import { observeDirectory, checkWhileReading, pauseResponse, resumeResponse, recheck } from './authorization-checks.mjs'
+import { observeDirectory, checkWhileReading, pauseResponse, resumeResponse, recheck, holdDirectoryChecks } from './authorization-checks.mjs'
 import { whole, api, assign, bootstrap, member, enable, button, box, text, check, field, choose, noOverflow, settledDialog } from './live.mjs'
 
 import { ScopeLabels, selectDimension, scopeKey } from '../src/features/authorization/scopeLabels.ts'
@@ -150,13 +150,30 @@ try {
     await dialog.waitFor({ state: 'hidden' })
     await admin.waitForFunction(() => document.activeElement?.textContent === '保存变更')
     assert.deepEqual((await api(admin, url, 'iam/authorization')).roles.find(r => r.id === empty.id).permissions, [])
-    // Wait for a fresh preview after cancelling. The second change must
-    // race the open review, never the first modal's exit animation.
+    // A refresh between pointerdown and pointerup disables Save. This
+    // release must not preview, apply or schedule a deferred submission.
+    const ready = admin.getByRole('button', { name: '保存变更', exact: true, disabled: false })
+    await ready.hover()
+    await admin.mouse.down()
+    try {
+      await holdDirectoryChecks(admin)
+      assert.ok(await submit.isDisabled())
+    } finally {
+      await admin.mouse.up()
+      await resumeResponse(admin)
+    }
+    await ready.waitFor()
+    assert.equal(await dialog.count(), 0)
+    assert.ok(await check(admin, '查看项目日志').isChecked())
+    assert.deepEqual(definitionCalls, ['preview', 'apply', 'preview'])
+    // Request a new preview from the enabled control. Only then change
+    // the directory from the second session and check the stale review.
     const [again] = await Promise.all([
       admin.waitForResponse(url + '/api/v1/iam/changes/preview'),
-      submit.click(),
+      ready.press('Enter'),
     ])
     assert.equal(again.status(), 200)
+    assert.deepEqual(definitionCalls, ['preview', 'apply', 'preview', 'preview'])
     await settledDialog(admin)
     await button(dialog, '确认提交').waitFor()
     await api(second, url, 'iam/roles', { name: '并发修订', permissions: [] })
@@ -164,8 +181,9 @@ try {
     assert.ok(await button(dialog, '确认提交').isDisabled())
     await button(dialog, '取消').click()
     assert.equal(await name.inputValue(), longName)
-    await submit.click()
+    await ready.press('Enter')
     await confirm()
+    assert.deepEqual(definitionCalls, ['preview', 'apply', 'preview', 'preview', 'preview', 'apply'])
     await button(admin, longName).waitFor()
     const notes = admin.getByRole('group', { name: 'notes', exact: true })
     await text(notes, '已授予').waitFor()
@@ -189,8 +207,32 @@ try {
     await text(admin, '权限目录读取失败，请重试后核对已授予权限。').waitFor()
     assert.equal(await text(admin, '此角色尚未授予权限。').count(), 0)
     const retry = button(admin, '重试')
-    await retry.evaluate(b => b.addEventListener('click', () => { window.directoryRetry = true }, { once: true }))
+    // Listen through replacements. Only the user's actual Retry click
+    // should restore access, never a background directory check.
+    await admin.evaluate(() => {
+      function recover(event) {
+        if (event.target.closest('button')?.textContent?.replace(/\s/g, '') !== '重试') return
+        window.directoryRetry = true
+        document.removeEventListener('click', recover, true)
+      }
+      document.addEventListener('click', recover, true)
+    })
+    // A ready notification during the outage replaces the Retry button.
+    // Hold only the second read until its checking state has rendered.
+    const release = Promise.withResolvers()
+    await admin.route(directoryPath, async route => {
+      await release.promise
+      await route.fallback()
+    }, { times: 1 })
+    try {
+      await Promise.all([admin.waitForRequest(directoryPath), recheck(admin)])
+      await retry.waitFor({ state: 'hidden' })
+    } finally {
+      release.resolve()
+    }
+    await text(admin, '权限目录读取失败，请重试后核对已授予权限。').waitFor()
     await retry.click()
+    assert.equal(await admin.evaluate(() => window.directoryRetry), true, 'Retry must end the simulated outage')
     await text(notes, '已授予').waitFor()
     await admin.unroute(directoryPath, unavailable)
     await admin.setViewportSize({ width: 320, height: 880 })
