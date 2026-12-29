@@ -44,8 +44,8 @@ export default function Servers(context: Context) {
   const compare = params.get('view') === 'compare' && !!Monitoring
   const maintenance = params.get('view') === 'maintenance' && !!Monitoring
   const canOperate = links.some(link => link.id === 'ops')
-  const Terminal = canOperate && read && has(account, 'ops.command') && has(account, 'ssh.use') &&
-    features.find(v => v.id === 'ops')?.ServerTerminal
+  const command = canOperate ? features.find(v => v.id === 'ops')?.serverTerminal : undefined
+  const Terminal = command?.available(account) && command.Page
   const [terminal, openTerminal] = useState<Server[]>()
   const catalog = useRead(client, 'serverList', read)
   const ssh = useRead(client, 'sshStatuses', seeSSH)
@@ -228,9 +228,9 @@ export default function Servers(context: Context) {
               <Checkbox disabled={!matches.length} checked={allOn} indeterminate={!allOn && matches.some(v => checked.has(v.id))}
                 onChange={e => select(e.target.checked ? Array.from(new Set([...picked,...matches.map(v => v.id)])) :
                   picked.filter(id => !matches.some(v => v.id === id)))}>全选本页 · {matches.length}</Checkbox>
-              {Terminal && <Button type={picked.length ? 'primary' : 'default'} icon={<CodeOutlined aria-hidden="true" />}
-                disabled={!picked.length || blocked || overLimit} title={picked.length ? '按所选顺序打开模拟终端' : '请先勾选服务器'}
-                onClick={() => openTerminal(picked.map(id => byId.get(id)!))}>模拟终端</Button>}
+              {command && Terminal && <Button type={picked.length ? 'primary' : 'default'} icon={<CodeOutlined aria-hidden="true" />}
+                disabled={!picked.length || blocked || overLimit} title={picked.length ? '按所选顺序打开' + command.label : '请先勾选服务器'}
+                onClick={() => openTerminal(picked.map(id => byId.get(id)!))}>{command.label}</Button>}
               {onlyGroup && !picked.length && group.members.every(m => byId.get(m.id)?.revision === m.revision) &&
                 <TargetActions tools={tools} command="按组控制" group={group} ids={group.members.map(m => m.id)} />}
               {!!picked.length && <>

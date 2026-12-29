@@ -35,7 +35,12 @@ export type Entry = {
   SettingPins?: ComponentType<SettingPinsProps>
   SettingBinding?: ComponentType<SettingControl>
   ServerMonitoring?: ComponentType<{ client: Client; servers: Server[]; groups?: NodeGroup[]; initial: string[]; ops?: boolean; delivery?: boolean; docker?: boolean }>
-  ServerTerminal?: ComponentType<Context & { servers: Server[]; close: () => void }>
+  serverTerminal?: {
+    label: string
+    keywords: string[]
+    available: (account: Account) => boolean
+    Page: ComponentType<Context & { servers: Server[]; close: () => void }>
+  }
   ServerConfigFiles?: ComponentType<{ client: Client; server: Server }>
   ServerProjects?: ComponentType<{ client: Client; source: ServerProjectQuery; name: string; close: () => void }>
   ServerPanel?: ComponentType<{ client: Client; server: string }>

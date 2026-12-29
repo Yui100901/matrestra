@@ -40,7 +40,7 @@ const markers = {
   telemetry: ['设备观测','记录期望值'], events: ['告警窗口','我的订阅','event_windows','event_subscriptions'], notices: ['本节点通知'],
   containers: ['管理启停和应用迁移', '停写并打包'],
   delivery: ['锁定提交','产物登记'],
-  ops: ['分批运维','暂停阈值'],
+  ops: ['分批运维','暂停阈值','模拟终端','广播命令'],
   logs: ['日志来源','跟随日志'],
   engine: ['执行图画布','追加模板'],
   // “登记服务” also occurs in the SSH action “登记服务器”.

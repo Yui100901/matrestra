@@ -89,8 +89,10 @@ export default function Workspace(props: Context & { checking: boolean }) {
     ['members', 'roles', 'grants', 'grant-groups', 'delegation', 'devices'].includes(pageId ?? '')
   const pageKey = page && (keepEditor ? page.id : page.id + '-' + account.revision + '-' + props.generation)
   const delivery = links.find(p => p.id === 'delivery')
+  const terminal = links.find(p => p.id === 'ops')?.serverTerminal
   const destinations = links.map(p => ({ ...p,
-    keywords: p.id === 'projects' && delivery ? [...(p.keywords ?? []), delivery.id, delivery.label, ...(delivery.keywords ?? [])] : p.keywords,
+    keywords: p.id === 'projects' && delivery ? [...(p.keywords ?? []), delivery.id, delivery.label, ...(delivery.keywords ?? [])] :
+      p.id === 'servers' && terminal?.available(account) ? [...(p.keywords ?? []), terminal.label, ...terminal.keywords] : p.keywords,
     href: p.nodeTarget ? nodeHref(p.href, node) : p.href }))
   const menu = workspaceMenu(destinations, pageId ?? '')
 

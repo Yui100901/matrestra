@@ -19,12 +19,31 @@ try {
       const ids = [target.nodeId, second]
       const inventory = url + '/console/servers'
       const counts = async () => [(await host.control()).commands, (await peer.control()).commands]
+      async function searchTerminal(actor, visible) {
+        await button(actor, '全局搜索').click()
+        const search = actor.getByRole('dialog', { name: '全局搜索' })
+        const query = field(search, '查找资源和功能')
+        await query.waitFor()
+        const kind = field(search, '搜索类型')
+        if (await kind.count()) await kind.selectOption('menu')
+        for (const term of ['模拟终端', '广播命令']) {
+          await query.fill(term)
+          const results = search.getByRole('option').filter({ hasText: '服务器管理' })
+          if (visible) await results.waitFor()
+          else await text(search, '没有匹配结果，请调整关键词或类型。').waitFor()
+          assert.equal(await results.count(), visible ? 1 : 0)
+        }
+        await query.press('Escape')
+        await search.waitFor({ state: 'hidden' })
+      }
       await guest.goto(inventory)
       await text(guest, '验证机房').first().waitFor()
       assert.equal(await button(guest, '模拟终端').count(), 0)
+      await searchTerminal(guest, false)
       await page.goto(inventory)
       const open = button(page, '模拟终端')
       await open.waitFor()
+      await searchTerminal(page, true)
       assert.ok(await open.isDisabled())
       const first = field(page, '选择 验证机房')
       await first.check()
