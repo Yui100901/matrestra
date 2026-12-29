@@ -1,6 +1,6 @@
 import CopyableID from '../../patterns/CopyableID'
 import CopyValue from '../../patterns/CopyValue'
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { Alert, Button, ConfigProvider } from 'antd'
 import { Failure } from '../../api/client'
 import { newRequestId } from '../../api/requestId'
@@ -9,6 +9,8 @@ import { useDraft } from '../../patterns/useDraft'
 import { useAction } from '../../patterns/useAction'
 import Sensitive from '../../patterns/Sensitive'
 import { Bindings, Template } from './Bindings'
+import { ArgumentIssues } from './Parameters'
+import { templateFieldIssue } from './arguments'
 import { useRoleTypes } from './useRoleTypes'
 import Operation from './Operation'
 import { parkFlow } from './flowDraft'
@@ -54,6 +56,10 @@ export function Summary({ change }: { change: SceneChange }) {
 
 function incomplete({ catalog }: Data, { action, instance, operation, template }: SceneChange, target?: SceneInstance) {
   if (template && !template.name.trim()) return '请填写模板名称。'
+  if (template) {
+    const issue = templateFieldIssue(template.inputs ?? [], '输入参数') || templateFieldIssue(template.outputs ?? [], '输出字段')
+    if (issue) return issue
+  }
   if (template?.roles?.some(r => !r.key.trim() || !r.typeId || !r.fields.length)) {
     return '请为每个设备角色填写标识，选择设备类型和至少一项能力。'
   }
@@ -90,6 +96,7 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
   data: Data; initial: SceneChange; saved: (next: SceneChange) => void; close: () => void
 }) {
   const [original] = useState(initial)
+  const [argumentIssues, reportIssue] = useReducer((count: number, delta: number) => count + delta, 0)
   const [draft, update] = useState(original)
   const [requestId] = useState(newRequestId)
   const first = draft.template ? !draft.template.id : draft.action === 'bind' && !draft.instance?.id
@@ -107,7 +114,7 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
   const hint = types.message ? undefined : incomplete(data, draft, target)
   const impact = preview?.change === draft && !types.message && !hint ? preview.result : undefined
   const availability = useFlow(data, account, draft.operation)
-  const blocked = !!types.message || !!hint || !!availability.issue
+  const blocked = !!types.message || !!hint || !!availability.issue || argumentIssues > 0
   const { busy, run, error, clear } = useAction()
   const { client, detail } = data
   const params = { ...data, draft, update }
@@ -209,7 +216,10 @@ export default function Editor({ data, initial, saved, close, canReadTypes, back
         {feedback}
         {resumed && <Alert type="info" title="已恢复暂存操作，请重新选择流程、版本和入口，并核对其他配置。" />}
         <ConfigProvider componentDisabled={busy && direct}>
-          {draft.template ? <Template {...params} types={types} /> : draft.instance ? <Bindings {...params} /> : <Operation {...params} availability={availability} prepare={!busy && availability.prepare ? prepare : undefined} />}
+          {draft.template ? <Template {...params} types={types} /> : draft.instance ? <Bindings {...params} /> :
+            <ArgumentIssues.Provider value={reportIssue}>
+              <Operation {...params} availability={availability} prepare={!busy && availability.prepare ? prepare : undefined} />
+            </ArgumentIssues.Provider>}
         </ConfigProvider>
         {hintLine}
       </div>

@@ -1,5 +1,7 @@
+import { createContext, useContext, useLayoutEffect } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import type { FieldSpec, SceneArgument } from '../../api/generated'
+import { checkArguments, parameterLimit } from './arguments'
 import { option, replaceAt, schema } from './common'
 import { fitsTemplate } from './projection'
 import s from '../../patterns/Fields.module.css'
@@ -14,7 +16,7 @@ function field(type: string, key = '', required = true): FieldSpec {
 export function Parameters({ label, specs, change }: Props) {
   return <div className={s.stack}>
     <div className={s.actions}><strong>{label}</strong>
-      <Button size="small" disabled={specs.length >= 32} onClick={() => change([...specs, field('integer')])}>添加{label}</Button>
+      <Button size="small" disabled={specs.length >= parameterLimit} onClick={() => change([...specs, field('integer')])}>添加{label}</Button>
     </div>
     {specs.map((f, i) => {
       const edit = (patch: Partial<FieldSpec>) => change(replaceAt(specs, i, { ...f, ...patch }))
@@ -67,24 +69,36 @@ export function Projection({ label, specs, change, all }: Props & { all: FieldSp
   </label>
 }
 
-export function Arguments({ from, to, values, change }: {
-  from: FieldSpec[]; to: FieldSpec[]; values: SceneArgument[]; change: (items: SceneArgument[]) => void
+// Action and child schemas load independently in their own editors. Keep
+// preview blocked while any mounted mapping is incomplete, even on a slow read.
+export const ArgumentIssues = createContext<((delta: number) => void) | null>(null)
+
+function useArgumentIssue(blocked: boolean) {
+  const report = useContext(ArgumentIssues)
+  useLayoutEffect(() => {
+    if (!blocked || !report) return
+    report(1)
+    return () => report(-1)
+  }, [blocked, report])
+}
+
+export function Arguments({ from, to, values, change, outputIssue }: {
+  from: FieldSpec[]; to?: FieldSpec[]; outputIssue?: string; values: SceneArgument[]; change: (items: SceneArgument[]) => void
 }) {
-  return to.map(f => {
-    const value = values.find(v => v.key === f.key)
+  const { removed, kept, fields, issue, excluded } = checkArguments(from, to ?? [], values)
+  useArgumentIssue(!to || !!outputIssue || !!issue || removed.length > 0 || fields.some(f => !!f.issue))
+  if (!to) return null
+  const controls = fields.map(({ field: f, value, sources, issue, literal }) => {
     const others = values.filter(v => v.key !== f.key)
-    const sources = from.filter(v => v.type === f.type && v.unit === f.unit && (!f.required || v.required))
     const mode = value ? value.from || '$literal' : ''
     const set = (source: string, literal = '') => change(source ? [...others, { key: f.key, from: source === '$literal' ? '' : source,
       literalJson: source !== '$literal' ? '' : f.type === 'string' ? JSON.stringify(literal) : literal }] : others)
-    const literal: string = value?.literalJson && f.type === 'string' && value.literalJson.startsWith('"') ? JSON.parse(value.literalJson) : value?.literalJson ?? ''
     return <div key={f.key} className={s.fields}>
       <label className={s.field}>{schema(f)}
         <Select aria-label={f.key + '取值方式'} value={mode || undefined} allowClear placeholder={f.required ? '选择取值方式' : '留空省略'}
           options={[...sources.map(v => option(v.key, '引用 ' + v.key)), option('$literal', '固定值')]}
           onChange={v => set(v)} />
-        {value?.from && !sources.some(v => v.key === value.from) &&
-          <span className={s.problem}>原引用 {value.from} 已不可用，请重新选择取值方式。</span>}
+        {issue && <span className={s.problem}>{issue}</span>}
       </label>
       {mode === '$literal' && <label className={s.field}>固定值
         {f.type === 'boolean' || f.choices?.length ? <Select aria-label={f.key + '固定值'} value={literal || undefined}
@@ -93,4 +107,14 @@ export function Arguments({ from, to, values, change }: {
       </label>}
     </div>
   })
+  return <>
+    {outputIssue && <Alert type="warning" title={outputIssue} />}
+    {issue && <Alert type="warning" title={issue} />}
+    {!issue && !!excluded.length && <div className={s.muted}>已省略 {excluded.length} 个使用场景保留名称的选填参数。</div>}
+    {!!removed.length && <Alert type="warning" title="目标已移除以下参数，请核对原映射。" description={<div className={s.stack}>
+      {removed.map(v => <div className={s.wrap} key={v.key}>{v.key} ← {v.from || '固定值'}</div>)}
+      <div><Button onClick={() => change(kept)}>移除失效的参数映射</Button></div>
+    </div>} />}
+    {controls}
+  </>
 }
