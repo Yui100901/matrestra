@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Button, Input, Tag } from 'antd'
-import type { ModuleCheck, ModuleStatus } from '../../api/generated'
+import type { Account, ModuleCheck, ModuleStatus } from '../../api/generated'
+import { endpoints } from '../../api/routes'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { moduleName } from './moduleGuide'
-import { deploymentChecklist, hostSetting, status, type CheckTarget } from './hostSettings'
+import { deploymentChecklist, hostSetting, settingScope, status, type CheckTarget } from './hostSettings'
 import type { CheckRead } from './useModuleChecks'
 import styles from './Modules.module.css'
 import s from '../../patterns/Fields.module.css'
@@ -35,17 +36,39 @@ function CopyChecklist({ value }: { value: string }) {
   </>
 }
 
-type Props = { item: ModuleStatus; target?: CheckTarget; read: CheckRead }
+type Props = { item: ModuleStatus; target?: CheckTarget; read: CheckRead; account: Account; identityEnabled: boolean }
 
-export function HostChecks({ item, target, read }: Props) {
+function DeviceLink({ item, account, identityEnabled, code }: Pick<Props, 'item' | 'account' | 'identityEnabled'> & { code: string }) {
+  const { links } = useNavigation()
+  const listener = code === 'device_listener'
+  const broker = code === 'broker_config'
+  const setup = listener ? 'listener' : broker ? 'mqtt' : 'gateway'
+  const label = listener ? '查看 HTTPS / WSS 接入' : broker ? '查看 MQTT 接入' :
+    code === 'gateway_mtls' ? '核对网关证书' : '管理设备网关'
+  const available = listener ? endpoints.deviceTLSStatus : broker ? endpoints.mqttStatus : endpoints.actionGateways
+  const allowed = listener ? account.member.installationRoot && account.permissions.includes('identity.listener') :
+    account.permissions.includes(broker ? 'mqtt.read' : 'actions.gateways')
+  if (!available) return <div className={s.muted}>当前管理端未提供此设置入口。</div>
+  if (!identityEnabled || (!listener && item.state !== 'enabled'))
+    return <div className={s.muted}>启用相关模块后再进入设备接入核对。</div>
+  if (!allowed || !links.some(v => v.id === 'devices'))
+    return <div className={s.muted}>本人暂无此设置入口，请联系有权人员核对。</div>
+  return <PageLink to="devices" params={{ setup }} label={label} />
+}
+
+export function HostChecks({ item, target, read, account, identityEnabled }: Props) {
   const { hasReturn, workspace } = useNavigation()
   const delivery = item.id === 'delivery'
-  const managed = ['containers', 'services', 'ops', 'actions'].includes(item.id)
+  const channel = ['https', 'wss', 'mqtt'].includes(item.id)
+  const managed = channel || ['containers', 'services', 'ops', 'actions'].includes(item.id)
   const ai = item.id === 'ai'
   const rows = item.checks?.filter(c => hostSetting(item.id, c))
   if (!rows?.length) return null
   return <section aria-label="宿主环境配置">
-    {delivery ? <>
+    {channel ? <>
+      <strong>设备接入 · 整套安装</strong>
+      <div className={s.muted}>控制台配置和主动停用优先于启动预置。下列变量用于启动预置，实际来源请到设备接入核对。自检不会试连或确认终端在线。</div>
+    </> : delivery ? <>
       <strong>交付配置 · 当前空间</strong>
       <div className={s.muted}>包含控制台登记和适用的安装预置。在项目中添加仓库，到服务器管理中设置主机用途，保存后生效。计数不代表已连通。</div>
     </> : ai ? <>
@@ -72,9 +95,10 @@ export function HostChecks({ item, target, read }: Props) {
         className={current ? s.row + ' ' + styles.current : s.row} tabIndex={current ? -1 : undefined}>
         <div className={s.grow}>
           <Summary id={item.id} check={c} />
+          {item.id === 'ops' && <span className={s.muted}>{settingScope(c)}</span>}
           {setting.variables && <div className={s.code}>{setting.variables}</div>}
           {c.code === 'model_catalog' && <PageLink to="ai" params={{ section: 'models' }} label="管理模型目录" />}
-          {c.code === 'gateways' && <PageLink to="devices" label="管理设备网关" />}
+          {(channel || item.id === 'actions') && <DeviceLink item={item} code={c.code} account={account} identityEnabled={identityEnabled} />}
           {c.code === 'extra_networks' && <PageLink to="services" params={{networks:'1'}} label="内网放行" />}
           {c.code === 'container_hosts' && <PageLink to="servers" label="管理 Docker 主机" />}
           {delivery && (c.code === 'git_sources' ? <PageLink to="delivery" params={{ panel:'repos',

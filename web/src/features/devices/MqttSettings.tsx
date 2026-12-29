@@ -5,6 +5,7 @@ import { endpoints } from '../../api/routes'
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
 import type { Context } from '../account/Workspace'
+import { useDeviceSetup } from './useDeviceSetup'
 import s from '../../patterns/Fields.module.css'
 
 const source: Record<string, string> = { disabled: '未启用', host: '宿主预置', console: '控制台配置' }
@@ -131,7 +132,7 @@ function Content({ client, account, generation, reconnect }: Context) {
 }
 
 export default function MqttSettings(context: Context) {
-  const [open, display] = useState(false)
+  const [open, display] = useDeviceSetup('mqtt')
   if (!endpoints.mqttStatus || !context.account.permissions.includes('mqtt.read') || context.interrupted) return null
   return <>
     <Button onClick={() => display(true)}>MQTT 接入</Button>

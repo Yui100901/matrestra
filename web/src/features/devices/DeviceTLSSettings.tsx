@@ -5,6 +5,7 @@ import { endpoints } from '../../api/routes'
 import { useAction } from '../../patterns/useAction'
 import { useRead } from '../../patterns/useRead'
 import type { Context } from '../account/Workspace'
+import { useDeviceSetup } from './useDeviceSetup'
 import s from '../../patterns/Fields.module.css'
 
 const source: Record<string, string> = { disabled: '未启用', host: '宿主预置', console: '控制台配置' }
@@ -149,8 +150,8 @@ function Settings({ client, data, reload }: Pick<Context, 'client'> & { data: De
 }
 
 export default function DeviceTLSSettings({ client, account, generation, reconnect }: Context) {
-  const [open, display] = useState(false)
-  const query = useRead(client, 'deviceTLSStatus', open, [generation, reconnect, account.revision].join('/'))
+  const [open, display] = useDeviceSetup('listener')
+  const query = useRead(client, 'deviceTLSStatus', open && !!endpoints.deviceTLSStatus, [generation, reconnect, account.revision].join('/'))
   if (!endpoints.deviceTLSStatus) return null
   return <>
     <Button onClick={() => display(true)}>HTTPS / WSS 接入</Button>

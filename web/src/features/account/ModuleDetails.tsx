@@ -16,8 +16,6 @@ import styles from './Modules.module.css'
 import { Button } from 'antd'
 
 const descriptions: Record<string, [string, string]> = {
-  device_listener: ['设备 TLS 监听已启动，终端是否在线请到设备接入核对。', '设备入口未就绪。请安装超级管理员在「设备接入」中检查 HTTPS/WSS 监听和证书。'],
-  broker_config: ['已加载消息代理配置。连接和试连结果请到设备接入查看。', '未配置 MQTT 消息代理。请由安装超级管理员在设备接入中设置并试连。'],
   direct_http: ['已装配 HTTP 与 HTTPS 采集器。', '直接采集器不可用。'],
 }
 const channels = ['https', 'wss', 'mqtt']
@@ -89,7 +87,8 @@ export default function ModuleDetails({ client, account, item, list, locate, tar
         {!item.checks?.length && item.id !== 'identity' && <div>此模块仅核对安装、启停和依赖，未验证外部资源。</div>}
       </div>
       {ExecutionSettings && <ExecutionSettings client={client} />}
-      {item.id === 'platform' ? <HostOverview item={item} list={list} locate={locate} /> : <HostChecks item={item} target={target} read={read} />}
+      {item.id === 'platform' ? <HostOverview item={item} list={list} locate={locate} /> :
+        <HostChecks item={item} target={target} read={read} account={account} identityEnabled={active('identity')} />}
       {ModuleSettings && <div className={s.actions}><ModuleSettings client={client} /></div>}
       {checks && <FeatureReadiness client={client} account={account} list={list} item={item} checks={checks} />}
       <div>
