@@ -64,8 +64,8 @@ func (b *Bus) Enqueue(ctx context.Context, tx *sql.Tx, t Trace, s Spec, due time
 		return "", ErrFull
 	}
 	id := rand.Text()
-	_, err := tx.ExecContext(ctx, `INSERT INTO jobs(id,module,kind,space_id,actor,subject,target,cause,priority,recovery,state,created_at,due_at)
- VALUES(?,?,?,?,?,?,?,?,?,?,'queued',?,?)`, id, s.Module, s.Kind, t.Space, t.Actor, t.Subject, t.Target, t.Cause, s.Priority, s.Recovery, b.Now().UnixMilli(), due.UnixMilli())
+	_, err := tx.ExecContext(ctx, `INSERT INTO jobs(id,module,kind,space_id,actor,subject,target,cause,priority,recovery,state,created_at,due_at,resource_keys)
+ VALUES(?,?,?,?,?,?,?,?,?,?,'queued',?,?,'')`, id, s.Module, s.Kind, t.Space, t.Actor, t.Subject, t.Target, t.Cause, s.Priority, s.Recovery, b.Now().UnixMilli(), due.UnixMilli())
 	if err != nil {
 		return "", err
 	}
@@ -164,15 +164,11 @@ func (b *Bus) Claim(ctx context.Context, holder string, ttl time.Duration) (Job,
 		if err := b.expire(ctx, tx, now); err != nil {
 			return err
 		}
-		j, err := readJob(tx.QueryRowContext(ctx, "SELECT "+jobFields+` FROM jobs
-   WHERE state='queued' AND stopped=0 AND due_at<=?
-   AND NOT EXISTS (SELECT 1 FROM platform_space_states x WHERE x.space_id=jobs.space_id AND x.state!='active')
-   AND NOT EXISTS
-   (SELECT 1 FROM module_states s WHERE s.module=jobs.module AND s.state!='enabled')
-   ORDER BY priority DESC,due_at,created_at,id LIMIT 1`, now.UnixMilli()))
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil
+		id, err := candidate(ctx, tx, now.UnixMilli())
+		if err != nil || id == "" {
+			return err
 		}
+		j, err := readJob(tx.QueryRowContext(ctx, "SELECT "+jobFields+" FROM jobs WHERE id=?", id))
 		if err != nil {
 			return err
 		}
