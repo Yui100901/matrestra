@@ -3,6 +3,7 @@ import { launch, withHost } from './runtime.mjs'
 import { acknowledge, api, assign, bootstrap, box, button, enable, field, member, settledDialog, settledMenu, text } from './live.mjs'
 import { requireSelection, selectSceneOption } from './scene-preview.mjs'
 import { previewFailures } from './scene-failure.mjs'
+import { checkProjection } from './scene-projection.mjs'
 import { layouts } from './scene-replay.mjs'
 import { commands } from './commerce.mjs'
 import { sensorSchema } from './sensor-fixture.mjs'
@@ -156,7 +157,8 @@ async function rebind(browser, url, code) {
 }
 
 async function pin(browser, url, code) {
-  const { page, post, instance, confirm } = await scene(browser, url, code, false)
+  const fixture = await scene(browser, url, code, false)
+  const { page, post, instance, confirm } = fixture
   const name = '本地计算'
   let graph = {}
   for (const entry of ['previous', 'start']) {
@@ -191,6 +193,7 @@ async function pin(browser, url, code) {
   assert.ok(operation.graphId === graph.id)
   assert.equal(operation.graphVersion, 2)
   assert.equal(operation.entry, 'start')
+  await checkProjection(fixture, url)
   await page.close()
 }
 

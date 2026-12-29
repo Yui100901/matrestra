@@ -34,6 +34,8 @@ export function previewEvidence(change: SceneChange, target: SceneInstance | und
     targetRevisions: bindings.slice(0, 64).map(b => number(b.targetRevision)),
     ...(flow && {
       bindingRevision: number(flow.bindingRevision), operationVersion: number(flow.ref.version),
+      inputCount: Array.isArray(flow.inputs) ? flow.inputs.length : 0,
+      outputCount: Array.isArray(flow.outputs) ? flow.outputs.length : 0,
       graphVersion: number(flow.graphVersion), hasGraph: !!flow.graphId, hasEntry: !!flow.entry,
       source: ['API', 'APP', 'RESOURCE_EVENT', 'FLOW_CALL'].includes(flow.source) ? flow.source : 'other',
     }),

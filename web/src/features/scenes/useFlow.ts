@@ -2,6 +2,7 @@ import type { Account, SceneOperation } from '../../api/generated'
 import { useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { sources, type Data } from './common'
+import { graphProjectionIssue } from './projection'
 
 export function useFlow({ client, catalog }: Data, account: Account, operation: SceneOperation | null) {
   const { links } = useNavigation()
@@ -14,6 +15,7 @@ export function useFlow({ client, catalog }: Data, account: Account, operation: 
   const versions = graphs.data?.filter(g => g.latest > 0) ?? []
   const nodes = graph.data?.plan.draft.nodes ?? []
   const entries = nodes.filter(n => o && n.type === 'engine.start' && n.sources?.includes(o.source))
+  const entry = entries.find(n => n.id === o?.entry)
   const ends = nodes.filter(n => n.type === 'engine.end')
   const prepare = readable && account.scoped.includes('engine.publish') &&
     (account.permissions.includes('engine.create') || account.scoped.includes('engine.edit')) ? engine.href : undefined
@@ -29,7 +31,8 @@ export function useFlow({ client, catalog }: Data, account: Account, operation: 
     selected && !versions.some(g => g.id === o.graphId && g.latest >= o.graphVersion) ? '所选流程版本已不可用，请重新选择。' :
     pending ? '正在读取流程版本…' :
     graph.data && !entries.length ? '此版本没有匹配调用来源的入口。' :
-    graph.data && o.entry && !entries.some(n => n.id === o.entry) ? '原入口已不可用，请重新选择。' : ''
+    graph.data && o.entry && !entry ? '原入口已不可用，请重新选择。' :
+    entry ? graphProjectionIssue(o, entry, ends) : ''
   const guide = o && readable && !loading && !pending && !failure && (!versions.length || selected && !entries.length)
     ? '请先发布执行图，让开始节点允许「' + sources[o.source] + '」调用。返回后再选择流程、版本和入口。' : ''
   return { versions, entries, ends, issue, loading, pending, guide, reloadVersion: graph.reload,

@@ -50,6 +50,7 @@ async function reject(page, action, recheck) {
     assert.ok(!raw.includes(instance.id) && !raw.includes(instance.name) && !raw.includes(instance.bindings[0].target))
   } else {
     assert.deepEqual([info.graphVersion, info.hasEntry, info.operationVersion, info.bindingRevision], [2, true, 1, 1])
+    assert.deepEqual([info.inputCount, info.outputCount], [0, 0])
     assert.ok(!raw.includes(operation.graphId) && !raw.includes(operation.name) && !raw.includes(operation.ref.instanceId))
   }
   assert.equal((await writes.jsonValue()).n, 0)

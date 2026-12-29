@@ -1,6 +1,7 @@
-import { Button, Checkbox, Input, InputNumber, Select } from 'antd'
+import { Alert, Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import type { FieldSpec, SceneArgument } from '../../api/generated'
 import { option, replaceAt, schema } from './common'
+import { fitsTemplate } from './projection'
 import s from '../../patterns/Fields.module.css'
 import c from './Editor.module.css'
 
@@ -42,11 +43,27 @@ export function Parameters({ label, specs, change }: Props) {
 }
 
 export function Projection({ label, specs, change, all }: Props & { all: FieldSpec[] }) {
+  const stale = specs.filter(f => !fitsTemplate(f, all))
+  const kept = specs.filter(f => !stale.includes(f))
+  if (stale.length) return <Alert type="warning" title={label + '与当前模板不符'} description={<div className={s.stack}>
+    {stale.map(f => {
+      const current = all.find(v => v.key === f.key)
+      return <div className={s.wrap} key={f.key}>
+        <div>原字段 · {schema(f)}</div>
+        <div>{current ? '当前模板 · ' + schema(current) : '当前模板已移除此字段'}</div>
+      </div>
+    })}
+    {!!kept.length && <div className={s.wrap}>保留字段 · {kept.map(f => f.key).join('、')}</div>}
+    <div className={s.actions}>
+      <Button onClick={() => change(kept)}>移除失效的{label}</Button>
+    </div>
+  </div>} />
   if (!all.length) return null
+  const choices = all.map(v => specs.find(f => f.key === v.key) ?? v)
   return <label className={s.field}>{label}
     <Select aria-label={label} mode="multiple" value={specs.map(f => f.key)}
-      options={all.map(v => option(v.key, schema(v)))}
-      onChange={keys => change(all.filter(v => keys.includes(v.key)))} />
+      options={choices.map(v => option(v.key, schema(v)))}
+      onChange={keys => change(choices.filter(v => keys.includes(v.key)))} />
   </label>
 }
 
@@ -66,6 +83,8 @@ export function Arguments({ from, to, values, change }: {
         <Select aria-label={f.key + '取值方式'} value={mode || undefined} allowClear placeholder={f.required ? '选择取值方式' : '留空省略'}
           options={[...sources.map(v => option(v.key, '引用 ' + v.key)), option('$literal', '固定值')]}
           onChange={v => set(v)} />
+        {value?.from && !sources.some(v => v.key === value.from) &&
+          <span className={s.problem}>原引用 {value.from} 已不可用，请重新选择取值方式。</span>}
       </label>
       {mode === '$literal' && <label className={s.field}>固定值
         {f.type === 'boolean' || f.choices?.length ? <Select aria-label={f.key + '固定值'} value={literal || undefined}
