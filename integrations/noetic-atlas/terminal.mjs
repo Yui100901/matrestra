@@ -23,13 +23,16 @@ export async function openTerminal({ binary, origin, ca }) {
   child.stdin.on('error', abort)
   child.stdout.on('error', abort)
   const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
-  async function receive() {
+  async function receive(op) {
     // Never reuse a pipe after a timeout. A late response could otherwise
     // be mistaken for the next request's authorization.
     const timer = setTimeout(abort, 15000)
     try {
       const { value, done } = await lines.next()
-      if (broken || done || value.length > 4096) throw unavailable()
+      // A plan may contain 128 entitlement names of up to 64 bytes.
+      // Match the device control limit for that operation alone.
+      const maximum = op === 'subscription' ? 16 * 1024 : 4096
+      if (broken || done || Buffer.byteLength(value) > maximum) throw unavailable()
       const result = JSON.parse(value)
       if (typeof result?.code !== 'string') throw unavailable()
       return result
@@ -53,7 +56,7 @@ export async function openTerminal({ binary, origin, ca }) {
       pending = true
       try {
         child.stdin.write(JSON.stringify({ ...fields, op }) + '\n')
-        return await receive()
+        return await receive(op)
       } finally {
         pending = false
       }
