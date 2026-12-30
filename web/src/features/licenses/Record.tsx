@@ -4,14 +4,15 @@ import { Details } from '../../patterns/Review'
 import CopyableID from '../../patterns/CopyableID'
 import { Panel, Status } from '../../ui'
 import Seats from './Seats'
-import { actions, at, cutoverSummary, cutoverTime, duration, limit, point, states, titles } from './policy'
+import { actions, at, cutoverSummary, cutoverTime, duration, limit, point, remaining, states, titles } from './policy'
 import s from '../../patterns/Fields.module.css'
+import styles from './Subscription.module.css'
 
 export function Issued({ values, close }: { values: IssuedKey[]; close: () => void }) {
   return <Modal open title="本次签发的密钥" keyboard={false} closable={false} mask={{ closable: false }}
     footer={<Button type="primary" onClick={close}>已保存并关闭</Button>}>
     <div className={s.stack}>
-      <Alert showIcon type="warning" title="仅本次显示。请分别安全交付和保管密钥，遗失后只能吊销并重新签发。" />
+      <Alert showIcon type="warning" title="每个 Key 仅本次显示。请分别安全交付和保管密钥，遗失后只能吊销并重新签发。" />
       {values.map(row => <div className={s.note} key={row.id}>
         <div className={s.code}>许可 {row.id}</div>
         <code aria-label="本次签发密钥">{row.key}</code>
@@ -36,10 +37,14 @@ export default function LicenseRecord({ data, rights, busy, start }: Props) {
   return <>
     <Panel title={'许可 · …' + v.hint} extra={<Status tone={v.state === 'active' ? 'success' : 'neutral'}>{held ? titles.recovery_hold : states[v.state]}</Status>}>
       {held && <Alert type="warning" showIcon title="历史快照中的许可已暂停。请先核对外部台账中的吊销、换机、续期和截止时间，确认仍有效后再恢复许可。" />}
+      <dl aria-label="订阅期限" className={styles.period}>
+        <div><dt>已购时长</dt><dd>{duration(t.durationSeconds)}</dd></div>
+        <div><dt>{data.cutover ? '转入起算' : '首次激活'}</dt><dd>{data.cutover && !started ? '待核对' : at(v.activatedAt)}</dd></div>
+        <div><dt>截止时间</dt><dd>{data.cutover && !expiry ? '待核对' : v.state === 'inactive' ? '激活后确定' : at(v.expiresAt)}</dd></div>
+        <div><dt>剩余时长</dt><dd>{remaining(v, data.asOf)}</dd><small>核对于 {at(data.asOf)}</small></div>
+      </dl>
       <Details values={[['许可标识', <CopyableID value={v.id} label="复制许可编号" />], ['修订', String(v.revision)], ['代次', String(v.generation)],
-        ['授予权益', t.entitlements.join('、')], ['已购时长', duration(t.durationSeconds)],
-        [data.cutover ? '转入起算' : '首次激活', data.cutover && !started ? '待核对' : at(v.activatedAt)],
-        ['截止时间', data.cutover && !expiry ? '待核对' : at(v.expiresAt)],
+        ['授予权益', t.entitlements.join('、')],
         ['绑定上限', limit(t.bindingLimit)], ['并发上限', limit(t.seatLimit)],
         ['归档状态', v.archivedAt ? at(v.archivedAt) : '未归档']]} />
       <div className={s.row}>{actions(v).filter(op => rights.includes(point(op))).map(op =>

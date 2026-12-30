@@ -9,10 +9,8 @@ export const titles: Record<string, string> = {
   ban: '封禁许可', unban: '解除封禁', archive: '归档', unarchive: '取回归档', cleanup: '清理归档',
   transfer: '换机', unbind: '解绑', limits: '调整上限', activate: '激活绑定', replace: '到期替换',
 }
-export const warnings: Record<string, string> = {
+const warnings: Record<string, string> = {
   issue: '签发会生成可激活的密钥，请先验证身份。成功后仅显示一次密钥。请单独保管，丢失后须吊销并重新签发。',
-  renew: '未激活时增加时长。已到期的许可从提交时起算，旧席位不会恢复。',
-  shorten: '缩期可能导致立即到期，关联席位也会缩短。',
   revoke: '将使许可与对应绑定失效。恢复许可后须重新激活。',
   restore: '恢复不会延长原有期限，也不会恢复旧绑定。仍符合期限的许可可重新激活。',
   ban: '封禁将解除绑定并停止授权。',
@@ -24,12 +22,47 @@ export const warnings: Record<string, string> = {
   unbind: '旧绑定立即失效。该设备不能凭保留的密钥直接重新绑定。',
   limits: '上限为零表示不限。超出新绑定上限时须先逐一解绑。并发降档按连续占位起点和绑定标识保留最早的安装。',
 }
+export const day = 86400
+export const initialTerm = 30 * day
+const starts = '每份许可生成一个独立 Key。首次激活时开始计时，新增绑定不会重新计时。'
+
+export function timing(action: string, state?: string) {
+  if (action === 'issue') return starts
+  if (state === 'inactive') return '仅调整已购时长，首次激活时开始计时。'
+  if (action === 'shorten') return '从原截止时间扣减，可能立即到期。关联席位也会缩短。'
+  return state === 'expired' ? '已到期，续期从提交时起算，旧席位不会恢复。' : '从原截止时间顺延，保留剩余时长。'
+}
+
+export function warning(c: LicenseChange, impact: LicenseImpact) {
+  if (c.action === 'limits' && impact.displaced.length) return '将释放 ' + impact.displaced.length +
+    ' 个并发席位，保留安装绑定。优先保留连续占位最早的安装，同时占位按绑定标识排序。'
+  if (c.action === 'shorten' && impact.next?.state === 'expired') return '本次缩期将使许可立即到期，并释放关联席位。'
+  if (c.action === 'shorten' && impact.next?.state === 'inactive' && !impact.next.terms.durationSeconds)
+    return '本次缩期将使已购时长归零。须续期后才能激活。'
+  if (c.action === 'renew' || c.action === 'shorten') return timing(c.action, impact.current?.state)
+  return warnings[c.action] ?? '请核对许可、修订和操作范围。'
+}
+
+// Use the same server sample as the state and seat counts. Browser clocks
+// must not make a subscription appear to start or expire early.
+export function remaining(v: License, asOf: number) {
+  if (v.archivedAt || !['inactive', 'active', 'expired'].includes(v.state)) return '不适用'
+  if (v.state === 'inactive') return v.terms.durationSeconds ? '尚未起算' : '需续期后激活'
+  if (v.state === 'expired') return '0 秒'
+  if (!validTime(v.activatedAt) || !validTime(v.expiresAt) || !validTime(asOf) ||
+    v.activatedAt > asOf || v.expiresAt <= asOf) return '待核对'
+  const minutes = Math.floor((v.expiresAt - asOf) / 60000)
+  if (minutes < 1) return '不足 1 分钟'
+  const days = Math.floor(minutes / 1440)
+  const hours = Math.floor(minutes / 60) % 24
+  return [days && days + ' 天', hours && hours + ' 小时', minutes % 60 && minutes % 60 + ' 分钟'].filter(Boolean).join(' ')
+}
 export const point = (action: string) => 'licenses.' +
   (({ unbind: 'transfer', restore: 'revoke', unban: 'ban', unarchive: 'archive' } as Record<string, string>)[action] || action)
 export const limit = (n: number) => n === 0 ? '不限' : String(n)
 export const at = (v?: number) => v ? new Date(v).toLocaleString('zh-CN', { hour12: false }) : '未开始'
-export const duration = (seconds: number) => seconds === 0 ? '0 秒' : seconds % 86400 === 0 ?
-  seconds / 86400 + ' 天' : seconds % 3600 === 0 ? seconds / 3600 + ' 小时' :
+export const duration = (seconds: number) => seconds === 0 ? '0 秒' : seconds % day === 0 ?
+  seconds / day + ' 天' : seconds % 3600 === 0 ? seconds / 3600 + ' 小时' :
     seconds % 60 === 0 ? seconds / 60 + ' 分钟' : seconds + ' 秒'
 
 export function actions(v: License) {
@@ -42,8 +75,11 @@ export function actions(v: License) {
 
 // Same upper bound as licenses/domain.Latest. A bad date in an old
 // inventory must not throw while the reviewer is reading the warning.
+function validTime(ms: number) {
+  return Number.isSafeInteger(ms) && ms > 0 && ms <= 253402300799999
+}
 export function cutoverTime(ms: number) {
-  return Number.isSafeInteger(ms) && ms > 0 && ms <= 253402300799999 ? new Date(ms).toISOString() : undefined
+  return validTime(ms) ? new Date(ms).toISOString() : undefined
 }
 
 export function cutoverSummary(c: LicenseCutover): [string, string][] {
@@ -69,7 +105,7 @@ export function summary(c: LicenseChange, impact: LicenseImpact): [string, strin
     if (c.cutover) {
       rows.push(...cutoverSummary(c.cutover), ['预计转入时长', duration(impact.cutoverSeconds ?? 0)],
         ['计时方式', '签发时重算剩余整秒并立即计时，绑定不会延长截止时间'])
-    } else rows.push(['每份时长', duration(t.durationSeconds)])
+    } else rows.push(['每份时长', duration(t.durationSeconds)], ['计时方式', starts])
     rows.push(['签发份数', String(c.count)], ['授予权益', t.entitlements.join('、')],
       ['绑定上限', limit(t.bindingLimit)], ['并发上限', limit(t.seatLimit)])
   }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { withHost } from './runtime.mjs'
-import { api, apply, assign, bootstrap, button, check, enable, field, member, noOverflow, text, verify } from './live.mjs'
+import { acknowledge, api, apply, assign, bootstrap, button, check, enable, field, member, noOverflow, settledDialog, text, verify } from './live.mjs'
 import { adminPoints, commands, product, scope } from './commerce.mjs'
 
 export async function checkEntitlements(browser, build = 'dist-license') {
@@ -66,7 +66,64 @@ export async function checkEntitlements(browser, build = 'dist-license') {
     await field(limited, '输入权益标识').waitFor()
     assert.equal(await button(limited, setup).count(), 0)
     assert.equal(await check(limited, 'premium').count(), 0)
+    await subscription(page, url, p.id, author.password)
     for (const view of [limited, page, admin]) await view.close()
     console.log('License setup, preserved terms, removed grants and issue-only accounts passed')
   }, run => run('setup-code'), 'license')
+}
+
+async function subscription(page, url, productId, password) {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await button(page, '签发许可').click()
+  const select = days => button(page, days + ' 天')
+  const preview = () => button(page, '预览变更').click()
+  assert.equal(await field(page, '时长').inputValue(), '30')
+  assert.equal(await select(30).getAttribute('aria-pressed'), 'true')
+  await check(page, 'premium').check()
+  await select(90).click()
+  assert.equal(await field(page, '时长').inputValue(), '90')
+  await select(30).click()
+  await field(page, '绑定上限').fill('0')
+  await field(page, '并发上限').fill('0')
+  await noOverflow(page)
+  await preview()
+  const review = await settledDialog(page)
+  await text(review, '30 天').waitFor()
+  await review.getByText(/首次激活时开始计时/).waitFor()
+  assert.equal(await text(review, '不限').count(), 2)
+  await button(await verify(page, password), '确认执行').click()
+  const key = field(page, '本次签发密钥')
+  await key.waitFor()
+  await page.getByText(/每个 Key 仅本次显示/).waitFor()
+  await button(page, '已保存并关闭').click()
+  await key.waitFor({ state: 'detached' })
+  const list = await api(page, url, 'licenses/search', { productId, limit: 10 })
+  const issued = list.items.filter(v => v.terms.durationSeconds === 30 * 86400)
+  assert.equal(issued.length, 1)
+  const [v] = issued
+  assert.deepEqual([v.activatedAt, v.expiresAt, v.terms.bindingLimit, v.terms.seatLimit], [0, 0, 0, 0])
+  await button(page.getByRole('article', { name: '许可 ' + v.id }), '许可详情').click()
+  const period = field(page, '订阅期限')
+  await text(period, '尚未起算').waitFor()
+  for (const [action, days, total] of [['续期', 30, 60], ['缩期', 7, 53]]) {
+    await button(page, action).click()
+    await select(days).click()
+    await preview()
+    await text(review, action + ' ' + days + ' 天').waitFor()
+    await acknowledge(page, '/licenses/review')
+    await text(period, total + ' 天').waitFor()
+    await text(period, '尚未起算').waitFor()
+  }
+  await button(page, '调整上限').click()
+  assert.ok(await button(page, '预览变更').isDisabled())
+  await field(page, '并发上限').fill('3')
+  await preview()
+  await text(review, '不限 → 3').waitFor()
+  await acknowledge(page, '/licenses/review')
+  await text(page, '0 / 3 席').waitFor()
+  const { license } = await api(page, url, 'licenses/detail', { productId, id: v.id })
+  assert.deepEqual([license.terms.durationSeconds, license.activatedAt, license.expiresAt], [53 * 86400, 0, 0])
+  assert.deepEqual([license.terms.bindingLimit, license.terms.seatLimit], [0, 3])
+  await noOverflow(page)
+  console.log('Desktop fixed-day subscription, independent quotas and pre-activation changes passed')
 }

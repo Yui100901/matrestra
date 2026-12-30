@@ -1,18 +1,19 @@
 import { newRequestId } from '../../api/requestId'
-import { useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Select } from 'antd'
-import type { License, LicenseChange, LicenseLimits, Product } from '../../api/generated'
+import type { LicenseChange, LicenseDetail, Product } from '../../api/generated'
 import { Panel } from '../../ui'
-import { at, duration, titles } from './policy'
+import { at, duration, initialTerm, titles } from './policy'
 import Cutover, { blankCutover, ready } from './Cutover'
+import { Interval, Limits, validInterval } from './Subscription'
 import s from '../../patterns/Fields.module.css'
+import styles from './Subscription.module.css'
 
 type Props = {
   draft: LicenseChange
   product?: Product
   checking: boolean
   setup?: () => void
-  current?: License
+  detail?: LicenseDetail
   edit: (value?: LicenseChange) => void
   check: () => void
   park: () => void
@@ -20,29 +21,9 @@ type Props = {
   busy: boolean
 }
 
-function Limits({ value, edit }: { value: LicenseLimits; edit: (patch: Partial<LicenseLimits>) => void }) {
-  return <div className={s.fields}>
-    <label className={s.field}>绑定上限，0 表示不限<InputNumber aria-label="绑定上限" min={0} max={2147483647}
-      precision={0} value={value.bindingLimit} onChange={v => edit({ bindingLimit: v ?? -1 })} /></label>
-    <label className={s.field}>并发上限，0 表示不限<InputNumber aria-label="并发上限" min={0} max={2147483647}
-      precision={0} value={value.seatLimit} onChange={v => edit({ seatLimit: v ?? -1 })} /></label>
-  </div>
-}
-
-function Interval({ seconds, update }: { seconds: number; update: (seconds: number) => void }) {
-  const [unit, set] = useState(() => seconds % 3600 === 0 ? 3600 : seconds % 60 === 0 ? 60 : 1)
-  const amount = seconds / unit
-  return <div className={s.fields}>
-    <label className={s.field}>时长<InputNumber aria-label="时长" value={amount} min={1} max={Math.floor(253402300799 / unit)}
-      precision={0} onChange={v => update((v ?? 0) * unit)} /></label>
-    <label className={s.field}>单位<Select aria-label="时长单位" value={unit}
-      options={[{ value: 86400, label: '天' }, { value: 3600, label: '小时' }, { value: 60, label: '分钟' }, { value: 1, label: '秒' }]}
-      onChange={v => { set(v); update(amount * v) }} /></label>
-  </div>
-}
-
-export default function Editor({ draft: c, product, checking, setup, current, edit, check, park, latest, busy }: Props) {
+export default function Editor({ draft: c, product, checking, setup, detail, edit, check, park, latest, busy }: Props) {
   const { terms, limits } = c
+  const current = detail?.license
   const choices = [...new Set(product?.features.filter(f => f.access === 'licensed').map(f => f.entitlement))]
   const unavailable = product ? terms?.entitlements.filter(key => !choices.includes(key)) ?? [] : []
   const guidance = checking ? '正在核对该产品的可用权益。' :
@@ -51,11 +32,12 @@ export default function Editor({ draft: c, product, checking, setup, current, ed
     !choices.length ? '此产品仅有免许可功能，签发前请先添加受限功能。' :
     !terms?.entitlements.length ? '请至少勾选一项权益，再预览签发。' : ''
   const patch = (value: Partial<LicenseChange>) => edit({ ...c, ...value })
-  const invalid = !!((limits && (limits.bindingLimit < 0 || limits.seatLimit < 0)) ||
+  const sameLimits = limits && current && limits.bindingLimit === current.terms.bindingLimit && limits.seatLimit === current.terms.seatLimit
+  const invalid = !!((limits && (sameLimits || limits.bindingLimit < 0 || limits.seatLimit < 0)) ||
     (terms && (checking || unavailable.length > 0 || !terms.entitlements.length || terms.bindingLimit < 0 || terms.seatLimit < 0 ||
-      (c.cutover ? !ready(c.cutover) : terms.durationSeconds < 1) || !c.count || c.count > 1000)) ||
+      (c.cutover ? !ready(c.cutover) : !validInterval(terms.durationSeconds)) || !c.count || c.count > 1000)) ||
     (c.action === 'transfer' && !c.destination?.trim()) ||
-    (['renew', 'shorten'].includes(c.action) && (!c.seconds || c.seconds < 1)))
+    (['renew', 'shorten'].includes(c.action) && !validInterval(c.seconds ?? 0)))
   const stale = current && current.revision !== c.revision
   return <Panel title={titles[c.action] + ' · ' + (product?.name || c.productId)}>
     <div className={s.stack}>
@@ -84,16 +66,17 @@ export default function Editor({ draft: c, product, checking, setup, current, ed
           {setup && <div className={s.actions}><Button disabled={busy} onClick={setup}>为本产品设置功能权益</Button></div>}
         </div>
         <Checkbox checked={!!c.cutover} onChange={e => patch({ count: 1, cutover: e.target.checked ? blankCutover() : undefined,
-          terms: { ...terms, durationSeconds: e.target.checked ? 0 : 30 * 86400 } })}>旧许可转入</Checkbox>
-        {c.cutover ? <Cutover value={c.cutover} edit={cutover => patch({ cutover })} /> : <>
-          <label className={s.field}>签发份数<InputNumber aria-label="签发份数" min={1} max={1000} precision={0} value={c.count}
-            onChange={count => patch({ count: count ?? 0 })} /></label>
-          <Interval seconds={terms.durationSeconds} update={durationSeconds => patch({ terms: { ...terms, durationSeconds } })} />
-        </>}
+          terms: { ...terms, durationSeconds: e.target.checked ? 0 : initialTerm } })}>旧许可转入</Checkbox>
+        {c.cutover ? <Cutover value={c.cutover} edit={cutover => patch({ cutover })} /> :
+          <Interval action={c.action} seconds={terms.durationSeconds} update={durationSeconds => patch({ terms: { ...terms, durationSeconds } })}>
+            <label className={s.field}>签发份数<InputNumber aria-label="签发份数" className={styles.amount}
+              min={1} max={1000} precision={0} value={c.count || null} onChange={count => patch({ count: count ?? 0 })} /></label>
+          </Interval>}
         <Limits value={terms} edit={values => patch({ terms: { ...terms, ...values } })} />
       </>}
-      {limits && <Limits value={limits} edit={values => patch({ limits: { ...limits, ...values } })} />}
-      {c.seconds !== undefined && <Interval seconds={c.seconds} update={seconds => patch({ seconds })} />}
+      {limits && <Limits value={limits} detail={detail} edit={values => patch({ limits: { ...limits, ...values } })} />}
+      {sameLimits && <div role="status" className={s.muted}>请修改绑定或并发上限后再预览。</div>}
+      {c.seconds !== undefined && <Interval action={c.action} state={current?.state} seconds={c.seconds} update={seconds => patch({ seconds })} />}
       {c.action === 'transfer' && <label className={s.field}>目标安装标识
         <Input aria-label="目标安装标识" value={c.destination ?? ''} maxLength={80}
           onChange={e => patch({ destination: e.target.value.trim() })} />
