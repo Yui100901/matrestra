@@ -71,6 +71,7 @@ type result struct {
 }
 
 type installation struct {
+	entry    keyEntry
 	client   *terminal.Client
 	software device.SoftwareRef
 	binding  device.Binding
@@ -93,7 +94,7 @@ func (x *installation) execute(ctx context.Context, in command) (result, error) 
 	case "connect":
 		return out, c.Connect(ctx)
 	case "activate":
-		a, err := c.Activate(ctx, device.Activation{SoftwareRef: x.software, Key: in.Key, RequestID: in.RequestID})
+		a, err := x.entry.submit(ctx, x.software, in.Key, in.RequestID, c.Activate)
 		if err != nil {
 			return out, err
 		}

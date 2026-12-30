@@ -21,7 +21,7 @@ try {
       const claim = { key: issued.key, requestId: secret() }
       await call('authorizeFree', { feature: edit }, 'business_denied')
       await call('subscription', {}, 'business_denied')
-      const active = await call('activate', claim)
+      const active = await call('activate', { key: issued.key })
       await call('subscription', { key: issued.key }, 'invalid_message')
       const view = (await call('subscription')).subscription
       assert.deepEqual(Object.keys(view).sort(), ['installationId', 'releaseId', 'bindingId', 'bindingGeneration',
@@ -63,6 +63,7 @@ try {
       assert.equal(recovered.bindingId, active.bindingId)
       assert.equal(recovered.seatUntil, 0)
       assert.equal((await call('activate', claim)).bindingId, active.bindingId)
+      assert.equal((await call('activate', claim)).licenseUntil, active.licenseUntil)
       assert.equal((await call('heartbeat')).licenseUntil, active.licenseUntil)
       await call('disconnect')
     })
