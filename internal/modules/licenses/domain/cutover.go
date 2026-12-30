@@ -25,7 +25,7 @@ func Remaining(c api.LicenseCutover, now int64) int64 {
 // current term, which can change after a renewal or shortening.
 func CutoverReceipt(old api.LicenseCutover, issuedAt int64, event api.LicenseEvent) *api.LicenseCutoverReceipt {
 	seconds := Remaining(old, issuedAt)
-	if seconds == 0 || event.At != issuedAt || event.DurationSeconds != seconds ||
+	if seconds == 0 || event.At != issuedAt || event.DurationSeconds != seconds || event.DurationMonths != 0 ||
 		event.ExpiresAt != issuedAt+seconds*1000 {
 		return nil
 	}

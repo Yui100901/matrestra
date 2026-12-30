@@ -52,13 +52,15 @@ func (s *Service) bindingView(ctx context.Context, tx *sql.Tx, space, id string,
 	if err != nil {
 		return nil, err
 	}
-	active, err := holders(ctx, tx, space, id, now)
+	unexpired, err := unexpiredSeats(ctx, tx, space, id, now)
 	if err != nil {
 		return nil, err
 	}
-	seats := make(map[string]occupied, len(active))
-	for _, l := range active {
-		seats[l.binding] = l
+	seats := make(map[string]occupied, len(unexpired))
+	for _, l := range unexpired {
+		if l.last <= now {
+			seats[l.binding] = l
+		}
 	}
 	out := make([]api.LicenseBinding, 0, len(list))
 	for _, b := range list {

@@ -36,25 +36,28 @@ func valid(c api.LicenseChange) bool {
 	if permission(c.Action) == "" || !requestID.MatchString(c.RequestID) || c.ProductID == "" {
 		return false
 	}
-	if c.Cutover != nil && (c.Action != "issue" || c.Count != 1 || c.Terms == nil || c.Terms.DurationSeconds != 0) {
+	if c.Cutover != nil && (c.Action != "issue" || c.Count != 1 || c.Terms == nil || c.Terms.DurationSeconds != 0 || c.Terms.DurationMonths != 0) {
+		return false
+	}
+	if c.Action != "renew" && c.Action != "shorten" && (c.Seconds != 0 || c.Months != 0) {
 		return false
 	}
 	if (c.Action == "limits") != (c.Limits != nil) || (c.Action == "transfer" || c.Action == "unbind") != (c.BindingID != "") || (c.Action == "transfer") != (c.Destination != "") {
 		return false
 	}
 	if c.Action == "issue" {
-		return c.ID == "" && c.Revision == 0 && c.Count >= 1 && c.Count <= 1000 && c.Terms != nil && c.Seconds == 0 && c.Before == 0
+		return c.ID == "" && c.Revision == 0 && c.Count >= 1 && c.Count <= 1000 && c.Terms != nil && c.Before == 0
 	}
 	if c.ID == "" || c.Revision < 1 || c.Count != 0 || c.Terms != nil {
 		return false
 	}
 	switch c.Action {
 	case "renew", "shorten":
-		return c.Seconds > 0 && c.Seconds <= domain.Latest/1000 && c.Before == 0
+		return domain.ValidDuration(c.Seconds, c.Months) && c.Before == 0
 	case "cleanup":
-		return c.Seconds == 0 && c.Before > 0
+		return c.Before > 0
 	default:
-		return c.Seconds == 0 && c.Before == 0
+		return c.Before == 0
 	}
 }
 
@@ -67,6 +70,9 @@ type decision struct {
 	Current         *api.License
 	ProductRevision int64
 	NextState       string
+	// An expired term restarts at commit. A new local day can change the
+	// calendar anniversary and the actual length of the purchased months.
+	RenewalDay int `json:",omitempty"`
 }
 type operation struct {
 	decision
@@ -155,6 +161,9 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 	o.next = &next
 	// A delayed shortening can cross from keeping access to immediate expiry.
 	o.NextState = next.State
+	if c.Months > 0 && v.State == "expired" {
+		o.RenewalDay = next.MonthAnchorDay
+	}
 	if err := planDisplacement(ctx, tx, a.Space, &o); err != nil {
 		return o, err
 	}
@@ -248,7 +257,7 @@ func (s *Service) Apply(ctx context.Context, in api.ApplyLicense) (api.LicenseRe
 				return err
 			}
 			v := *o.next
-			err = s.update(ctx, tx, a, op, v)
+			err = s.update(ctx, tx, a, op, v, in.Change.Months)
 			out = api.LicenseResult{IDs: []string{v.ID}, Revision: v.Revision}
 		}
 		if err != nil {

@@ -19,7 +19,7 @@ import PolicySetup from './PolicySetup'
 import Listing from './Listing'
 import { useSeats } from './useSeats'
 import LicenseRecord, { Issued } from './Record'
-import { snapshot, summary, titles, warnings } from './policy'
+import { initialTerm, requiredUnit, snapshot, summary, term, titles, warning } from './policy'
 import s from '../../patterns/Fields.module.css'
 
 export default function Licenses({ account, client }: Context) {
@@ -43,7 +43,7 @@ export default function Licenses({ account, client }: Context) {
   const rows = new Map(products.data?.map(p => [p.id, p]))
   const target = selected ? allowed?.find(o => o.id === selected) : undefined
   return <div className={s.stack}>
-    <PageHeader title="商业许可" description="按产品核对许可期限、设备连接、实际占位和最近变更。"
+    <PageHeader title="商业许可" description="按产品核对订阅期限、安装绑定、并发席位和最近变更。"
       actions={(!allowed?.length || selected === null || !!selected && !target) && <Button onClick={() => void reload()}>刷新状态</Button>} />
     {caps.error && <LoadState state="error" retry={() => void caps.reload()} />}
     {products.error && <Alert type="warning" showIcon title={products.error} />}
@@ -162,11 +162,14 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
     const c: LicenseChange = { action, requestId: newRequestId(), productId, id: v?.id ?? '', revision: v?.revision ?? 0 }
     if (action === 'issue') {
       c.count = parked?.count ?? 1
-      c.terms = parked?.terms ?? { durationSeconds: 30 * 86400, bindingLimit: 1, seatLimit: 1, entitlements: [] }
+      c.terms = parked?.terms ?? { durationSeconds: initialTerm, bindingLimit: 1, seatLimit: 1, entitlements: [] }
     }
     if (bindingId) c.bindingId = bindingId
     if (action === 'limits' && v) c.limits = { bindingLimit: v.terms.bindingLimit, seatLimit: v.terms.seatLimit }
-    if (action === 'renew' || action === 'shorten') c.seconds = 3600
+    if (action === 'renew' || action === 'shorten') {
+      if (requiredUnit(v) === 'months') c.months = 1
+      else c.seconds = 3600
+    }
     if (action === 'cleanup') c.before = Date.now()
     if (['issue', 'renew', 'shorten', 'transfer', 'limits'].includes(action)) edit(c)
     else preview(c)
@@ -213,7 +216,7 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
   }
 
   async function unchanged({ change, impact }: Plan) {
-    return snapshot(await client.call('licensePreview', change)) === snapshot(impact)
+    return snapshot(await client.call('licensePreview', change), change) === snapshot(impact, change)
   }
 
   function setup() {
@@ -249,10 +252,10 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
           {parked ? '继续编辑条款' : '签发许可'}</Button>}
       </div>}
     </div>
-    {!productId && canIssue && <div className={s.muted}>签发新许可前，请先选择要授权的产品。</div>}
+    {!productId && canIssue && <div className={s.muted}>选择产品后，点击「签发许可」生成订阅 Key。密钥仅在签发成功时显示一次。</div>}
     {parked && !draft && !id && <Alert showIcon type="info" title="条款已暂存，尚未签发"
       description={<div className={s.stack}>
-        <span>暂存内容仅在当前页面保留。离开、刷新或切换产品后清除。</span>
+        <span>{parked.terms && '每份 ' + term(parked.terms) + '。'}暂存内容仅在当前页面保留。离开、刷新或切换产品后清除。</span>
         <div className={s.actions}>
           {product && canConfigure && <Button disabled={busy} onClick={setup}>为本产品设置功能权益</Button>}
           <Button disabled={busy} onClick={() => discard(() => park(undefined), '清除后无法恢复暂存的条款。', '确认清除')}>清除暂存</Button>
@@ -265,7 +268,7 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
     {draft && uncertain ? <Alert type="warning" showIcon title="执行结果尚未确认"
       description="请使用原请求核对回执。已提交的操作不会再次执行，签发密钥也不会重新显示。"
       action={<Button loading={busy} disabled={busy} aria-label="核对原请求" aria-busy={busy} onClick={() => preview(draft)}>核对原请求</Button>} /> :
-      draft ? <ConfigProvider componentDisabled={busy}><Editor draft={draft} product={product} current={detail?.license} busy={busy}
+      draft ? <ConfigProvider componentDisabled={busy}><Editor draft={draft} product={product} detail={detail} busy={busy}
         checking={checking} setup={canConfigure && product && !draft.cutover ? setup : undefined}
         park={() => {
           if (busy || !draft.terms || draft.cutover) return
@@ -282,7 +285,7 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
           open={v => navigate('/console/licenses?' + new URLSearchParams({ product: v.productId, license: v.id }))}
           update={fields => { list(undefined); search({ ...query, offset: 0, ...fields }) }} />}
     {plan && <Sensitive client={client} title={(plan.change.action === 'issue' ? '复核 · ' : '确认 · ') + titles[plan.change.action]}
-      danger={warnings[plan.change.action] ?? '请核对许可、修订和操作范围。'} close={() => review(undefined)}
+      danger={warning(plan.change, plan.impact)} close={() => review(undefined)}
       unchanged={() => unchanged(plan)}
       {...(plan.change.action === 'issue'
         ? { verify: proof => client.call('licenseReview', { change: plan.change, proof }) }

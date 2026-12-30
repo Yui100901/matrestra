@@ -292,7 +292,8 @@
       "001_licenses.sql",
       "002_bindings.sql",
       "003_leases.sql",
-      "004_cutovers.sql"
+      "004_cutovers.sql",
+      "005_calendar_months.sql"
     ],
     "page": {
       "title": "商业许可",

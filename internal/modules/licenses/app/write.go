@@ -46,9 +46,9 @@ func (s *Service) issue(ctx context.Context, tx *sql.Tx, a access.Subject, o ope
 			v.ActivatedAt, v.ExpiresAt, v.State = o.now, o.now+terms.DurationSeconds*1000, "active"
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO license_registry
- (space_id,id,product_id,revision,generation,status,key_version,digest,hint,issued_at,changed_at,duration_seconds,binding_limit,seat_limit,entitlements,activated_at,expires_at)
- VALUES(?,?,?,1,1,'open',?,?,?,?,?,?,?,?,?,?,?)`, a.Space, v.ID, v.ProductID, keyVersion, s.digest(value), v.Hint, o.now, o.now,
-			terms.DurationSeconds, terms.BindingLimit, terms.SeatLimit, entitlements, v.ActivatedAt, v.ExpiresAt)
+ (space_id,id,product_id,revision,generation,status,key_version,digest,hint,issued_at,changed_at,duration_seconds,duration_months,binding_limit,seat_limit,entitlements,activated_at,expires_at)
+ VALUES(?,?,?,1,1,'open',?,?,?,?,?,?,?,?,?,?,?,?)`, a.Space, v.ID, v.ProductID, keyVersion, s.digest(value), v.Hint, o.now, o.now,
+			terms.DurationSeconds, terms.DurationMonths, terms.BindingLimit, terms.SeatLimit, entitlements, v.ActivatedAt, v.ExpiresAt)
 		if err != nil {
 			return api.LicenseResult{}, err
 		}
@@ -59,7 +59,7 @@ func (s *Service) issue(ctx context.Context, tx *sql.Tx, a access.Subject, o ope
 				return api.LicenseResult{}, err
 			}
 		}
-		if err := s.event(ctx, tx, a, "licenses.issue", v); err != nil {
+		if err := s.event(ctx, tx, a, "licenses.issue", v, terms.DurationMonths); err != nil {
 			return api.LicenseResult{}, err
 		}
 		result.IDs = append(result.IDs, v.ID)
@@ -68,25 +68,26 @@ func (s *Service) issue(ctx context.Context, tx *sql.Tx, a access.Subject, o ope
 	return result, nil
 }
 
-func (s *Service) event(ctx context.Context, tx *sql.Tx, a access.Subject, op string, v api.License) error {
-	_, err := tx.ExecContext(ctx, `INSERT INTO license_events(space_id,license_id,revision,action,subject,at,expires_at,duration_seconds)
- VALUES(?,?,?,?,?,?,?,?)`, a.Space, v.ID, v.Revision, op, a.Member, v.ChangedAt, v.ExpiresAt, v.Terms.DurationSeconds)
+func (s *Service) event(ctx context.Context, tx *sql.Tx, a access.Subject, op string, v api.License, months int64) error {
+	_, err := tx.ExecContext(ctx, `INSERT INTO license_events(space_id,license_id,revision,action,subject,at,expires_at,duration_seconds,duration_months)
+ VALUES(?,?,?,?,?,?,?,?,?)`, a.Space, v.ID, v.Revision, op, a.Member, v.ChangedAt, v.ExpiresAt, v.Terms.DurationSeconds, months)
 	if err != nil {
 		return err
 	}
 	return s.Audit(ctx, tx, a, op, v.ID)
 }
 
-func (s *Service) update(ctx context.Context, tx *sql.Tx, a access.Subject, op string, v api.License) error {
+func (s *Service) update(ctx context.Context, tx *sql.Tx, a access.Subject, op string, v api.License, months int64) error {
 	entitlements, err := json.Marshal(v.Terms.Entitlements)
 	if err != nil {
 		return err
 	}
 	result, err := tx.ExecContext(ctx, `UPDATE license_registry SET revision=?,generation=?,status=?,hint=?,
  digest=CASE WHEN ? THEN NULL ELSE digest END,changed_at=?,activated_at=?,expires_at=?,archived_at=?,
- duration_seconds=?,binding_limit=?,seat_limit=?,entitlements=?
+ duration_seconds=?,duration_months=?,month_anchor_day=?,binding_limit=?,seat_limit=?,entitlements=?
  WHERE space_id=? AND product_id=? AND id=? AND revision=?`, v.Revision, v.Generation, domain.Stored(v), v.Hint, v.State == "cleaned",
-		v.ChangedAt, v.ActivatedAt, v.ExpiresAt, v.ArchivedAt, v.Terms.DurationSeconds, v.Terms.BindingLimit, v.Terms.SeatLimit, entitlements,
+		v.ChangedAt, v.ActivatedAt, v.ExpiresAt, v.ArchivedAt, v.Terms.DurationSeconds, v.Terms.DurationMonths, v.MonthAnchorDay,
+		v.Terms.BindingLimit, v.Terms.SeatLimit, entitlements,
 		a.Space, v.ProductID, v.ID, v.Revision-1)
 	if err != nil {
 		return err
@@ -94,5 +95,5 @@ func (s *Service) update(ctx context.Context, tx *sql.Tx, a access.Subject, op s
 	if n, err := result.RowsAffected(); err != nil || n != 1 {
 		return access.ErrConflict
 	}
-	return s.event(ctx, tx, a, op, v)
+	return s.event(ctx, tx, a, op, v, months)
 }

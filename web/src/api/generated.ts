@@ -3899,6 +3899,7 @@ export interface PublishedGraph {
 }
 export interface LicenseTerms {
   durationSeconds: number;
+  durationMonths?: number;
   bindingLimit: number;
   seatLimit: number;
   entitlements: Array<string>;
@@ -3968,6 +3969,7 @@ export interface LicenseEvent {
   at: number;
   expiresAt: number;
   durationSeconds: number;
+  durationMonths?: number;
 }
 export interface LicenseDetail {
   cutover?: LicenseCutover | null;
@@ -4014,6 +4016,7 @@ export interface LicenseChange {
   count?: number;
   terms?: LicenseTerms | null;
   seconds?: number;
+  months?: number;
   before?: number;
 }
 export interface LicenseReview {
