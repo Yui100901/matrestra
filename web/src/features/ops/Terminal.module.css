@@ -58,6 +58,11 @@
 .screens [data-recipient=true] { border-color: #0b8277; }
 .screens .bar { min-height: 42px; overflow-wrap: anywhere; }
 .screens .bar > strong { min-width: 0; }
+.screens .bar > :global(.ant-btn):disabled {
+  color: #b5ceda;
+  background: #233c4c;
+  border-color: #557285;
+}
 .screen {
   min-height: 132px;
   padding: 12px;

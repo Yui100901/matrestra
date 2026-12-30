@@ -2606,6 +2606,7 @@ export interface OpsTarget {
   changed: boolean;
 }
 export interface OpsPreview {
+  expectedRunId?: string;
   fileSource?: OpsFileSource | null;
   requiresConfirmation: boolean;
   affected?: Array<OpsAffectedRun>;

@@ -148,6 +148,8 @@ type OpsAffectedRun struct {
 	Nodes        []string `json:"nodes"`
 }
 type OpsPreview struct {
+	// Prospective command-session receipt. Its existence still requires a successful apply.
+	ExpectedRunID        string           `json:"expectedRunId,omitempty"`
 	FileSource           *OpsFileSource   `json:"fileSource,omitempty"`
 	RequiresConfirmation bool             `json:"requiresConfirmation"`
 	Affected             []OpsAffectedRun `json:"affected,omitempty"`

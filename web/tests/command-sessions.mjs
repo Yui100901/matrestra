@@ -6,20 +6,7 @@ import { launch } from './runtime.mjs'
 import { assign, button, field, noOverflow, settledDialog, text } from './live.mjs'
 import { withConnectedServer } from './connected-server.mjs'
 import { withSSHFixture } from './local-ssh.mjs'
-import { peerServer } from './ops-broadcast.mjs'
-
-// The terminal bar has pale text on a dark surface. A stop button paints
-// its own light surface and must remain readable against that background.
-function buttonContrast(el) {
-  const luminance = color => {
-    const [r, g, b] = color.match(/[\d.]+/g).slice(0, 3).map(v => Number(v) / 255)
-      .map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b
-  }
-  const style = getComputedStyle(el)
-  const ink = luminance(style.color), surface = luminance(style.backgroundColor)
-  return (Math.max(ink, surface) + 0.05) / (Math.min(ink, surface) + 0.05)
-}
+import { buttonContrast, peerServer } from './ops-broadcast.mjs'
 
 const browser = await launch()
 try {

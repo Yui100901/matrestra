@@ -19,6 +19,43 @@ func sessionChange(session, uuid string, nodes ...string) api.OpsChange {
 	return api.OpsChange{Action: "run", Session: session, RequestID: uuid, Definition: d}
 }
 
+func TestOpsSessionPendingReceipt(t *testing.T) {
+	r := operations(t)
+	s := r.svc
+	ch := sessionChange("new", "5fc357d9-5e3e-477e-8bf9-5091e14b6615", "a", "b")
+	plan, err := s.Preview(r.actor, ch)
+	if err != nil || plan.ExpectedRunID == "" || plan.ExpectedRunID == plan.ID || plan.ExpectedRunID == ch.RequestID {
+		t.Fatal("missing prospective receipt", err)
+	}
+	lookup := api.OpsSessionQuery{Run: plan.ExpectedRunID}
+	if _, err := s.CommandSession(r.actor, lookup); err == nil {
+		t.Fatal("preflight exposed an uncommitted run")
+	}
+	ticket, err := s.Review(r.actor, api.OpsReview{ID: plan.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	receipt, err := s.Apply(r.actor, api.OpsApply{ID: plan.ID, Token: ticket.Token})
+	if err != nil || receipt.RunID != plan.ExpectedRunID {
+		t.Fatal("unexpected receipt", err)
+	}
+	for range 2 {
+		v, err := s.CommandSession(r.actor, lookup)
+		if err != nil || v.Run != receipt.RunID || v.Session != receipt.RunID || len(v.Rounds) != 1 {
+			t.Fatal("unresolved session", err)
+		}
+	}
+	if _, err := s.Preview(r.actor, ch); !errors.Is(err, access.ErrConflict) {
+		t.Fatal("duplicate request not rejected", err)
+	}
+	ch.Session = ""
+	ch.RequestID = "7c01d0ab-1ea2-42ad-ad54-7a14ba0cf252"
+	other, err := s.Preview(r.actor, ch)
+	if err != nil || other.ExpectedRunID != "" {
+		t.Fatal("non-session preview included a receipt", err)
+	}
+}
+
 func TestOpsCommandSessionAuthorizationCursorAndStop(t *testing.T) {
 	r := operations(t)
 	s := r.svc

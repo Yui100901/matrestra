@@ -22,6 +22,7 @@ import s from '../../patterns/Fields.module.css'
 import css from './Terminal.module.css'
 
 type Props = Context & { servers: Server[]; close: () => void }
+type PendingReceipt = { plan: OpsPreview; session: string }
 
 // The selection is frozen when the operator opens the dialog. A filter change,
 // late inventory response or new group member must never enlarge a broadcast.
@@ -29,8 +30,9 @@ export default function ServerTerminal({ client, account, servers, close, access
   const [recipient, choose] = useState('')
   const [run, follow] = useState('')
   const [revision, refresh] = useState(0)
-  const [review, confirm] = useState<OpsPreview>()
-  const [uncertain, lock] = useState(false)
+  const [confirmation, confirm] = useState<PendingReceipt>()
+  const review = confirmation?.plan
+  const [uncertain, lock] = useState<PendingReceipt>()
   const [notice, report] = useState('')
   const action = useAction()
   const receipt = useBatchReceipt(client, run || undefined)
@@ -51,7 +53,7 @@ export default function ServerTerminal({ client, account, servers, close, access
   const finished = progress?.finished
   const ready = !run || progress?.next
   const busy = action.busy || !!review
-  const disabled = busy || uncertain || !ready || !exact || !catalog.length
+  const disabled = busy || !!uncertain || !ready || !exact || !catalog.length
   const paused = !denied && data && !running && !finished && ['paused', 'review', 'unknown'].includes(data.status)
   const all = servers.length > 1 && !recipient
   const label = all ? '广播命令' : '单台命令输入'
@@ -67,22 +69,58 @@ export default function ServerTerminal({ client, account, servers, close, access
     void action.run(async () => {
       const plan = await client.call('opsPreview', { action: 'run', definition, requestId, session,
         run: { id: '', revision: 0 }, node: '', outcome: '', evidence: '' })
-      if (!matchesCommand(plan, { definition, requestId, targets })) {
+      if (!matchesCommand(plan, { definition, targets })) {
         report('预检的目标、修订或命令已变化。请重新核对，未执行本轮命令。')
         check.reload()
         return
       }
-      confirm(plan)
+      confirm({ plan, session })
     })
   }
   async function submit(token: string) {
-    if (!review) return
-    const result = await client.call('opsApply', { id: review.id, token }).catch(err => {
-      if (!(err instanceof Failure) || err.status >= 500) lock(true)
+    if (!confirmation || !review || uncertain) return
+    try {
+      const result = await client.call('opsApply', { id: review.id, token })
+      if (!result?.runId || (review.expectedRunId && review.expectedRunId !== result.runId)) {
+        throw new Error('回执编号与预检不一致')
+      }
+      follow(result.runId)
+    } catch (err) {
+      if (!(err instanceof Failure) || err.status >= 500 || err.status === 408) {
+        // Leave the previous output and confirmation behind. Do not retry apply.
+        follow('')
+        lock(confirmation)
+        confirm(undefined)
+      }
       throw err
+    }
+  }
+  function lookup() {
+    if (!uncertain || busy) return
+    const { plan, session: original } = uncertain
+    const id = plan.expectedRunId
+    if (!id) return
+    report('')
+    void action.run(async () => {
+      const receipt = await client.call('opsDetail', { id, revision: 0 }).catch(() => undefined)
+      if (client.signal.aborted) return
+      if (!receipt || receipt.outputHidden) {
+        report('暂时无法核对本轮回执。请检查权限或稍后再查，不要重复发送。')
+        return
+      }
+      const expected = original === 'new' ? id : original
+      if (receipt.summary.id !== id || receipt.summary.kind !== 'command' || receipt.summary.session !== expected ||
+          receipt.summary.member !== account.member.id ||
+          !matchesCommand(plan, receipt) || !receipt.targets.every((t, i) =>
+            t.batch === plan.targets[i]?.batch && t.bindingRevision === plan.targets[i]?.bindingRevision &&
+            t.credentialVersion === plan.targets[i]?.credentialVersion)) {
+        report('回执与本轮预检不一致。请在执行历史核对，未重新发送。')
+        return
+      }
+      // The normal session reader rechecks live authorization and busy targets.
+      lock(undefined)
+      follow(id)
     })
-    if (!result.runId) { lock(true); return }
-    follow(result.runId)
   }
   function stop(node?: string) {
     void action.run(async () => {
@@ -106,8 +144,12 @@ export default function ServerTerminal({ client, account, servers, close, access
         <Button icon={<ReloadOutlined aria-hidden="true" />} disabled={busy} onClick={reload}>刷新状态</Button>
         {run && <PageLink to="ops" params={{ run }} label="完整回执" newTab />}
       </div>
-      {uncertain && <Alert type="warning" showIcon title="提交结果未知，已暂停发送。请在执行历史核对，不要重复提交。"
-        action={<PageLink to="ops" label="执行历史" newTab />} />}
+      {uncertain && <Alert type="warning" showIcon title="提交结果未知，已暂停发送。核对只读取回执，不会重发命令。"
+        description={uncertain.plan.expectedRunId && <>本轮编号　<code>{uncertain.plan.expectedRunId}</code></>}
+        action={<div className={s.actions}>
+          {uncertain.plan.expectedRunId && <Button loading={action.busy} onClick={lookup}>核对本轮回执</Button>}
+          <PageLink to="ops" label="执行历史" newTab />
+        </div>} />}
       {(notice || action.error || check.error) && <Alert showIcon type="warning" title={notice || action.error || check.error} />}
       {denied && <Alert type="warning" title="当前无法核实会话权限或回执，已隐藏输出。请刷新状态。" />}
       {check.data && !exact && (check.data.excluded.length ? <Exclusions rows={check.data.excluded} /> :
@@ -136,13 +178,13 @@ export default function ServerTerminal({ client, account, servers, close, access
           const selected = all || ids.includes(server.id)
           const active = progress?.busy.get(server.id)
           const another = active && active !== run && !data?.hold
-          const waiting = !run ? '等待命令' : '本轮未发送'
+          const waiting = uncertain ? (selected ? '本轮待核对' : '本轮未发送') : !run ? '等待命令' : '本轮未发送'
           return <section key={server.id} aria-label={server.name + ' 模拟终端'} className={css.terminal} data-recipient={selected}>
             <div className={css.bar}>
               <strong title={server.id}>{server.name} · {server.id.slice(0, 6)}</strong>
               {!!progress?.busy.size && progress.nodes.length > 1 && !data?.hold &&
                 <span>{active ? '忙碌' : '就绪'}</span>}
-              {servers.length > 1 && <Button size="small" disabled={busy} aria-pressed={recipient === server.id}
+              {servers.length > 1 && <Button size="small" disabled={busy || !!uncertain} aria-pressed={recipient === server.id}
                 aria-label={'只发给 ' + server.name} onClick={() => choose(server.id)}>只发本机</Button>}
               {running && target && ['pending','inflight'].includes(target.status) &&
                 <Button danger size="small" disabled={busy || target.stopping} onClick={() => stop(server.id)}>
@@ -165,7 +207,7 @@ export default function ServerTerminal({ client, account, servers, close, access
         })}
       </div>
       <div className={s.actions}>
-        {servers.length > 1 && <Button disabled={busy} type={all ? 'primary' : 'default'} aria-pressed={all}
+        {servers.length > 1 && <Button disabled={busy || !!uncertain} type={all ? 'primary' : 'default'} aria-pressed={all}
           onClick={() => choose('')}>全部目标（{servers.length}）</Button>}
         <strong>{all ? '广播到所选主机' : '单独发送至 ' + rows[0]?.name}</strong>
         <span className={s.muted}>{all ? '按勾选顺序分批，首批 1 台，失败 1 台即暂停后续批次' : '其他主机不会收到该命令'}</span>
@@ -180,7 +222,7 @@ export default function ServerTerminal({ client, account, servers, close, access
         </div>)}
       </details>}
     </div>
-    {review && <Sensitive client={client} title={session === 'new' ? '开启命令会话' : '发送本轮命令'} danger={warning(review)}
+    {review && <Sensitive client={client} title={confirmation.session === 'new' ? '开启命令会话' : '发送本轮命令'} danger={warning(review)}
       {...(review.requiresProof
         ? { verify: proof => client.call('opsReview', { proof, id: review.id }) }
         : { acknowledge: () => client.call('opsReview', { id: review.id }) })}

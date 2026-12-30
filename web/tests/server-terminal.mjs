@@ -6,6 +6,7 @@ import { assign, button, field, noOverflow, settledDialog, text } from './live.m
 import { withConnectedServer } from './connected-server.mjs'
 import { withSSHFixture } from './local-ssh.mjs'
 import { peerServer } from './ops-broadcast.mjs'
+import { checkLostReceipt } from './terminal-receipt.mjs'
 
 const browser = await launch()
 try {
@@ -167,6 +168,7 @@ try {
     })
   }, ['services','logs','ops'], { viewport: { width: 1440, height: 900 } })
   console.log('desktop inventory terminal: permissions, stale preview, cancellation, broadcast, single recipient and overlapping rounds passed')
+  await checkLostReceipt(browser)
 } finally {
   await browser.close()
 }

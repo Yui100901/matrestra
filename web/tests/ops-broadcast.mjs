@@ -4,6 +4,26 @@ import { join } from 'node:path'
 import { button, choose, field, noOverflow, settledDialog, text } from './live.mjs'
 import { withSSHFixture } from './local-ssh.mjs'
 
+// Evaluate in the browser. Disabled controls can use translucent text
+// and backgrounds, so composite both over the actual terminal bar.
+export function buttonContrast(el) {
+  const rgb = value => value.match(/[\d.]+/g).map(Number)
+  const over = ([r, g, b, a = 1], base) => [r, g, b].map((v, i) => v * a + base[i] * (1 - a))
+  function luminance(channels) {
+    const [r, g, b] = channels.map(v => v / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+  }
+  function surface(el) {
+    if (!el) return [255, 255, 255]
+    const color = rgb(getComputedStyle(el).backgroundColor)
+    return color.length === 3 ? color : over(color, surface(el.parentElement))
+  }
+  const bg = surface(el)
+  const ink = luminance(over(rgb(getComputedStyle(el).color), bg))
+  const base = luminance(bg)
+  return (Math.max(ink, base) + .05) / (Math.min(ink, base) + .05)
+}
+
 export async function peerServer({ call, change, user }, peer) {
   const node = await call('nodes/save', { change: { action: 'create', typeId: 'builtin.server', version: 1,
     name: '异地机房', endpoints: [{ label: '本地端点', host: '127.0.0.1', port: peer.port, transport: 'ssh', capabilities: [] }] } })
