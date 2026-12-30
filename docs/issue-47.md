@@ -25,7 +25,42 @@
 1. 每组从独立空库建 east、west 两个空间，核对 east 的 manager、developer、tester、publisher、approver 五个成员。管理员用引导码建立，无初始业务授权。尝试停用最后一名管理员返回 409。普通成员 developer 首次改密后登录。
 2. 新装只启用 platform、iam。按依赖启用对应模块，复制业务角色后绑定完整四维范围。开发成员切换到未加入的 west、复制角色和操作模块均返回 403。尝试停用仍被依赖的目录模块时预览不给确认值。每次成功的启停确认重放均返回 409。
 3. 初装、未授权、停用、停用后重启、撤权时，业务查询均返回 403。授权、授权后重启、恢复模块时均返回 200 和空业务列表。每次同时核对 `/me` 的当前空间、可用权限与资源权限。停用按逆依赖顺序进行。服务退出后重跑迁移，再启动、恢复并撤权。按模块和顺序核对每个平台 375 条成功启停审计，并按同一绑定编号核对授权和撤销。
-4. 五个精简包另在同一目录换用本次全量程序启动。新增模块保持停用，原角色和修订不变，已撤权查询仍返回 403。这里只验证同提交扩装和重复迁移，未执行跨发布版本升级。
+4. 五个精简包另在同一目录换用本次全量程序启动。新增模块保持停用，原角色和修订不变，已撤权查询仍返回 403。这一步只验证同提交扩装和重复迁移，跨发布版本升级另见下节。
+
+## 跨版本升级与旧库隔离
+
+2026-12-29 在 Windows 11 amd64 和 WSL2 Ubuntu 24.04 amd64（普通用户）分别用 [旧版 b6149413](https://github.com/Yui100901/matrestra/commit/b61494130d7e8c8b8a80862526f06f1864b1ce71) 建库，再用 [主线 12903d0a](https://github.com/Yui100901/matrestra/commit/12903d0a1b1bf0c18eb325574d01f8908abbf48b) 原地升级。每端 12 组，均在上述同一台电脑上隔离运行。两端的[逐组记录和构建摘要](verification/installation-upgrade.tsv)一致。使用合成身份和本地回环服务，没有迁移真实实例。
+
+- 五个精简包各升级到同种新包和全量新包，另测全量包同时启用和停用 AI。每组旧版先建两个空间和五个成员，复制业务角色，授予开发成员并核实读取成功。同包升级保留授权。精简包扩装和全量停用 AI 两种路径在升级前撤权。升级后不自动启用额外模块，也不恢复已撤销的权限。
+- 新旧管理员和成员均通过登录与实际 API 查询核对。验证未加入空间拒绝切换、普通成员不能控制模块，核对绑定范围、角色修订、委派上限和原有审计。升级后撤回仍有效的授权，重复迁移和重启后再次读取，均为 403。表中四列 HTTP 状态覆盖每端 80 次业务查询，同一阶段的每个接口都须符合预期。
+- 全量包从 231 张表变为 238 张，保留 135 条迁移记录，新增容器、项目交付、图执行和日志共 5 条。每端 12 组共追加 465 条，包含扩装新增模块在各自数据库内执行的迁移。重复迁移不重写既有台账。
+- 每组停服后用旧程序创建并核验快照。新版本验证完成后，用旧程序在另一个空目录恢复这份快照，确认对账报告处于冻结状态、尝试启动得到需要对账的错误。没有解冻旧副本或覆盖升级后的数据库。生产恢复仍需按[恢复规程](recovery-drill.md)重新核对外部事实和权限。
+
+从含本工具的干净检出执行。用两个独立检出准备旧版和新版，要求两版包含相同的基础模块，旧版已有引导码、角色复制和备份命令。构建和运行目录都放在仓库外。示例使用 sh。
+
+```sh
+set -e
+git worktree add --detach ../old b61494130d7e8c8b8a80862526f06f1864b1ce71
+git worktree add --detach ../new 12903d0a1b1bf0c18eb325574d01f8908abbf48b
+for code in old new; do
+  (cd "../$code" && go run ./tools/executors)
+  for os in windows linux; do
+    python -B tools/installation_matrix.py build "../$code-$os" --os "$os" --source "../$code"
+  done
+done
+```
+
+把各自的两套产物目录连同 `builds.json` 交给对应系统。运行器使用当前检出的装配清单和表清单核对新版，两者须与被测新版对应。前两行分别在各自的系统执行，汇总前把两份 UTF-8 文件放到同一目录。
+
+```sh
+python -B tools/installation_upgrade.py run ../old-windows ../new-windows > ../windows.json
+python3 -B tools/installation_upgrade.py run ../old-linux ../new-linux > ../linux.json
+python -B tools/installation_upgrade.py check ../windows.json
+python -B tools/installation_upgrade.py check ../linux.json
+python -B tools/installation_upgrade.py compare ../windows.json ../linux.json > ../upgrade.tsv
+```
+
+每次运行独立准备程序、密钥和数据库，退出后清理。单端检查核对构建、组合、升级和撤权过程，跨平台比较再核对两端版本及完整记录，拒绝同版、混版、丢失迁移、额外权限、撤权后放行和未冻结的恢复。只保留脱敏结果，初次失败时保留错误并独立重跑。
 
 ## 独立回归与限制
 
