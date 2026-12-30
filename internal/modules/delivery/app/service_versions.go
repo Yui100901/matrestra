@@ -83,9 +83,7 @@ func (s *Service) knownVersion(ctx context.Context, tx *sql.Tx, d deployment, b 
 	if err != nil {
 		return nil, err
 	}
-	if record.Input.ProjectID != d.Target.ProjectID || record.Input.TargetID != d.Target.ID ||
-		record.Target.ID != d.Target.ID || record.Target.Machine != d.Target.Machine ||
-		domain.Physical(record.Target) != domain.Physical(d.Target) || record.FinishedAt <= 0 || record.After != b || domain.Expected(record.ID, record.Artifact) != b {
+	if !sameInstance(record, d.Target) || record.FinishedAt <= 0 || record.After != b || domain.Expected(record.ID, record.Artifact) != b {
 		return nil, nil
 	}
 	return &record, nil

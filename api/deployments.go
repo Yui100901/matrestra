@@ -138,6 +138,9 @@ type DeploymentPage struct {
 	More  bool         `json:"more"`
 }
 type DeploymentQuery struct {
+	// Supply both fields to scope history to the current service instance.
+	TargetID  string `json:"targetId,omitempty"`
+	Revision  int64  `json:"revision,omitempty"`
 	ProjectID string `json:"projectId"`
 	Offset    int    `json:"offset"`
 }

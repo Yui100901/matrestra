@@ -135,7 +135,7 @@ export default function ProjectServices({ client, project, canCreateLogs, canCre
             <div><Tag color={t.stage === 'production' ? 'orange' : 'green'}>{t.stage === 'production' ? '生产' : '测试'}</Tag>{t.name}</div>
             <div className={s.muted}>{options.find(o => o.value === t.machine.reference)?.label}</div>
             <code>{t.path}</code>
-            {release?.revision === t.revision && <ReleaseStatus key={t.id} client={client} project={project.id} service={t.service} release={release} />}
+            {release?.revision === t.revision && <ReleaseStatus key={t.id + '@' + t.revision} client={client} target={t} release={release} />}
             <ServiceFlows target={t} links={graphs.matches?.get(t.id)} />
             {withLogs && logs.data && <RuntimeLogs client={client} target={t} logs={logs.data} changed={logs.reload}
               canCreate={canBind} start={configure===t.id} close={()=>setup('')} />}

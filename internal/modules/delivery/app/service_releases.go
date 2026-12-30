@@ -106,9 +106,7 @@ func (s *Service) serviceReleases(ctx context.Context, tx *sql.Tx, a access.Subj
 		if err != nil {
 			return nil, err
 		}
-		target := p.target
-		if d.Input.ProjectID != in.ID || d.Target.ProjectID != in.ID || d.Target.ID != target.ID ||
-			d.Target.Machine != target.Machine || domain.Physical(d.Target) != domain.Physical(target) {
+		if !sameInstance(d, p.target) {
 			continue
 		}
 		item := s.deploymentActivity(ctx, tx, a, d)

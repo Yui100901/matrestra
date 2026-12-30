@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 
 	"github.com/Yui100901/matrestra/api"
@@ -94,36 +93,12 @@ func (s *Service) recentBuilds(ctx context.Context, tx *sql.Tx, a access.Subject
 }
 
 func (s *Service) recentDeployments(ctx context.Context, tx *sql.Tx, a access.Subject, environment string, out *api.DeliveryOverview) error {
-	if s.Use == nil {
-		return nil
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,snapshot FROM delivery_deployments
- WHERE space_id=? AND project_id=? ORDER BY created_at DESC,rowid DESC`, a.Space, out.ProjectID)
+	rows, err := s.visibleDeployments(ctx, tx, a, api.DeploymentQuery{ProjectID: out.ProjectID}, environment, recentLimit)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	visible := map[api.ProjectUse]bool{}
-	for len(out.Deployments) < recentLimit && rows.Next() {
-		var id string
-		var raw []byte
-		var d deployment
-		if err = rows.Scan(&id, &raw); err != nil {
-			return err
-		}
-		if json.Unmarshal(raw, &d) != nil || d.ID != id || d.Input.ProjectID != out.ProjectID {
-			return access.ErrConflict
-		}
-		machine := d.Target.Machine
-		if environment != "" && machine.Environment != environment {
-			continue
-		}
-		if _, ok := visible[machine]; !ok {
-			visible[machine] = s.Use(ctx, tx, a, machine) == nil
-		}
-		if visible[machine] {
-			out.Deployments = append(out.Deployments, s.deploymentActivity(ctx, tx, a, d))
-		}
+	for _, d := range rows {
+		out.Deployments = append(out.Deployments, s.deploymentActivity(ctx, tx, a, d))
 	}
-	return rows.Err()
+	return nil
 }

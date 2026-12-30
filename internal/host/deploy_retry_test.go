@@ -203,6 +203,14 @@ func TestSingleDeployRetry(t *testing.T) {
 			if err != nil || !v.Healthy || v.Artifact.ID != h.file.ID || v.Before.Slot != h.ref.Operation || v.Target != h.second {
 				t.Fatal("wrong release", err, v)
 			}
+			// Even with identical timestamps, instance history must retain the
+			// failed activation between the initial abort and the successful retry.
+			page, err := h.svc.Deployments(h.actor, api.DeploymentQuery{ProjectID: h.file.ProjectID, TargetID: h.second.ID, Revision: h.second.Revision})
+			if err != nil || page.More || len(page.Items) != 3 || page.Items[0].ID != v.ID ||
+				page.Items[1].ID != v.Before.Slot || page.Items[1].Reason != "health_failed" || page.Items[1].After != v.Before ||
+				page.Items[2].ID != start.Attempts[1].Operation || page.Items[2].Phase != "aborted" {
+				t.Fatal("lost per-instance retry evidence", len(page.Items), err)
+			}
 			history, err := h.g.HistoryPage(h.actor, api.GraphHistoryFilter{ID: h.batch.GraphID, Parent: h.batch.ID})
 			if err != nil || len(history.Items) != 2 {
 				t.Fatal("batch linkage", history, err)

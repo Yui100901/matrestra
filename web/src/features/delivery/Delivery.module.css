@@ -19,3 +19,6 @@
 .address input { min-width: 0; }
 .shortcuts { display: flex; gap: 6px 16px; flex-wrap: wrap; overflow-wrap: anywhere; }
 @media (max-width: 830px) { .address { grid-template-columns: minmax(0, 1fr); } }
+
+.receipts { max-height: 58vh; overflow: auto; padding-inline: 2px 10px; scrollbar-gutter: stable; }
+.receipts time { font-variant-numeric: tabular-nums; }
