@@ -3,12 +3,50 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
+
+func TestSnapshotManifestSize(t *testing.T) {
+	dir, k := t.TempDir(), key()
+	// Pad one string to test the serialized byte boundary without creating
+	// thousands of files. The existing reader must accept any published size.
+	m := manifest{Format: 1, Modules: []string{"样例"}, Digests: map[string]string{
+		DatabaseFile: strings.Repeat("a", 64), configuration: strings.Repeat("b", 64),
+	}}
+	small, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Modules[0] += strings.Repeat("x", manifestLimit-len(small))
+	save := func(name string) error {
+		return stage(filepath.Join(dir, name), func(tmp string) error {
+			return writeManifest(tmp, k, m)
+		})
+	}
+	if err := save("exact"); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "exact", metadata)
+	if st, err := os.Stat(file); err != nil || st.Size() != manifestLimit {
+		t.Fatal("wrong fixture size", err)
+	}
+	if _, err := inspect(filepath.Join(dir, "exact"), k); err != nil {
+		t.Fatal(err)
+	}
+	m.Modules[0] += "x"
+	if err := save("over"); !errors.Is(err, ErrSnapshot) {
+		t.Fatal("writer did not reject oversized manifest", err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 || entries[0].Name() != "exact" {
+		t.Fatal("incomplete snapshot published or staging directory left behind", err)
+	}
+}
 
 func TestBackupVerifyRestore(t *testing.T) {
 	dir := t.TempDir()

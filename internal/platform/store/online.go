@@ -21,11 +21,6 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/store/dbgen"
 )
 
-// A source reads references only from the immutable SQLite snapshot. Its
-// validator runs against the staged copy, never against a second live read.
-type SnapshotCopy func(directory, name string, validate func(*os.File) error) error
-type SnapshotSource func(context.Context, *sql.DB, SnapshotCopy) error
-
 type InstanceBackups struct {
 	DB      *DB
 	Schemas []Schema
@@ -200,7 +195,7 @@ func (b *InstanceBackups) capture(ctx context.Context, tmp string, key []byte, r
 	if err := b.DB.vacuumSnapshot(ctx, dest); err != nil {
 		return err
 	}
-	db, err := sql.Open("sqlite", dsn(dest, true)+"&immutable=1")
+	db, err := snapshotReader(dest)
 	if err != nil {
 		return err
 	}
@@ -296,14 +291,7 @@ func (b *InstanceBackups) capture(ctx context.Context, tmp string, key []byte, r
 		}
 	}
 	row.Files = len(m.Digests)
-	data, err := json.MarshalIndent(m, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := writeFile(filepath.Join(tmp, metadata), data); err != nil {
-		return err
-	}
-	return writeFile(filepath.Join(tmp, signature), []byte(mac(key, "snapshot-v1", data)))
+	return writeManifest(tmp, key, m)
 }
 
 type contextFile struct {

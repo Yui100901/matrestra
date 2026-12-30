@@ -91,6 +91,17 @@ $env:MATRESTRA_TEST_AGENT = (Resolve-Path -LiteralPath .\agent\dist\worker.js).P
 go test -count=1 -v -run '^Test(InstalledAdapter|RejectedWorker|AgentIsolationAndExit)$' ./internal/modules/ai/agent
 ```
 
+### 核对交付文件和镜像
+
+文件清单记录已复制的内容。若文件在创建备份前已经遗失，必须再从快照数据库查找应当存在的文件。创建和恢复均在临时目录里核对这些引用。核对失败时保留原件，不修改旧清单或重新签发记录。先确认原始数据卷、备份介质和实例密钥是否匹配，找回完整的同代副本后再重试。若原件无法确认，继续隔离并记录缺口。
+
+```powershell
+go test -tags complete -count=1 -v -run '^TestRecoverySnapshot(Delivery|Image)Files$' ./internal/host
+go test -count=1 -v -run '^Test(OnlineImageReferences|OnlineDeliveryReferences)$' ./internal/modules/containers/app ./internal/modules/delivery/blob
+```
+
+2026-12-29 在 WSL 2 普通用户下，用完整装配比较 `12903d0a` 与本次修改。分别在停服备份前对合成的源码和产物制造缺失、截断、等长损坏及文件末尾多余内容，合计八组。旧版创建、校验及恢复均报告成功。新版拒绝八次创建，并在校验、恢复这八份旧备份时逐一拒绝，原件保持不变。完整的旧备份、修复测试文件后新建的备份均能恢复到冻结状态。另用隔离镜像夹具完成导出，再截断外置镜像文件。在线和停服备份均拒绝创建，旧的完整副本仍可校验或恢复。未接入现场镜像仓库。
+
 ### Linux 单文件写入限额
 
 在 Linux amd64 上，`tools/check.sh` 会用默认安装包运行这项检查。也可按[宿主构建说明](host.md)编译后，以普通账号单独运行 `python3 -B tools/backup_limits.py ./out/matrestra`。脚本在临时目录生成独立密钥、空业务库和合成受管文件，不需要提供现有数据目录。仅执行备份或恢复的子进程设置 `RLIMIT_FSIZE`，不填满磁盘。

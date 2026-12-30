@@ -19,10 +19,12 @@ import (
 
 var ErrMigration = errors.New("migration history or schema mismatch")
 
-// Schema binds one installed module to its immutable, forward-only DDL.
+// Schema binds an installed module to its forward-only DDL and the owner
+// of any immutable files referenced by those tables.
 type Schema struct {
 	Definition module.Definition
 	Files      fs.FS
+	Snapshot   *module.SnapshotFiles
 }
 
 type step struct {

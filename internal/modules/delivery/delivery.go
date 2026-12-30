@@ -7,6 +7,7 @@ import (
 	"embed"
 
 	"github.com/Yui100901/matrestra/internal/modules/delivery/app"
+	"github.com/Yui100901/matrestra/internal/modules/delivery/blob"
 	"github.com/Yui100901/matrestra/internal/platform/module"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
@@ -42,6 +43,7 @@ func beforeResume(ctx context.Context, tx *sql.Tx) error {
 }
 
 var Bundle = module.Bundle{Space: &spaceHooks, Manifest: manifest, Migrations: files, Page: page,
+	Snapshot:  &module.SnapshotFiles{Open: func([]byte) (module.SnapshotSource, error) { return blob.SnapshotFiles, nil }},
 	OnDisable: suspendExternalJobs, BeforeResume: beforeResume,
 	Objects: &module.ObjectProvider{ScopeOnly: true, Read: "delivery.read", Source: "projects"},
 }

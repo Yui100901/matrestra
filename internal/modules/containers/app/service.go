@@ -79,15 +79,22 @@ type Service struct {
 	box      cipher.AEAD
 }
 
-func New(rt access.Runtime, key []byte, policies []Policy, connect SSHConnect) (*Service, error) {
-	if len(key) != 32 || connect == nil {
+func packageCipher(key []byte) (cipher.AEAD, error) {
+	if len(key) != 32 {
 		return nil, access.ErrInvalid
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
 		return nil, err
 	}
-	box, err := cipher.NewGCMWithRandomNonce(block)
+	return cipher.NewGCMWithRandomNonce(block)
+}
+
+func New(rt access.Runtime, key []byte, policies []Policy, connect SSHConnect) (*Service, error) {
+	if connect == nil {
+		return nil, access.ErrInvalid
+	}
+	box, err := packageCipher(key)
 	if err != nil {
 		return nil, err
 	}

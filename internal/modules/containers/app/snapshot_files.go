@@ -14,6 +14,16 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/store"
 )
 
+// ImageSnapshotSource needs no live service, SSH credentials or recovery
+// sweep. In particular, a backup must never remove an unreferenced file.
+func ImageSnapshotSource(key []byte) (store.SnapshotSource, error) {
+	box, err := packageCipher(key)
+	if err != nil {
+		return nil, err
+	}
+	return (&Service{box: box}).SnapshotFiles, nil
+}
+
 // SnapshotFiles verifies each committed external image against the sealed
 // header and digest in the same database copy. No connection to Docker.
 func (s *Service) SnapshotFiles(ctx context.Context, db *sql.DB, add store.SnapshotCopy) error {

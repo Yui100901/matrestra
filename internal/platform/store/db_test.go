@@ -34,7 +34,7 @@ func schema(id string, deps []string, ddls ...string) Schema {
 	for i, ddl := range ddls {
 		files[fmt.Sprintf("migrations/%03d_schema.sql", i+1)] = &fstest.MapFile{Data: []byte(ddl)}
 	}
-	return Schema{module.Definition{ID: id, Requires: deps, Tables: []string{id}}, files}
+	return Schema{Definition: module.Definition{ID: id, Requires: deps, Tables: []string{id}}, Files: files}
 }
 
 func TestUpgrade(t *testing.T) {

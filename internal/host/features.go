@@ -14,7 +14,6 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/lifecycle"
 	"github.com/Yui100901/matrestra/internal/platform/module"
 	"github.com/Yui100901/matrestra/internal/platform/search"
-	"github.com/Yui100901/matrestra/internal/platform/store"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
@@ -23,7 +22,6 @@ type catalogSource = func(context.Context, *sql.Tx, access.Subject, api.Resource
 // startup is valid only during registration. Services keep derived keys,
 // never the installer key, and share one instance with their job handlers.
 type startup struct {
-	backups     *store.InstanceBackups
 	master      []byte
 	worker      *work.Worker
 	public      chi.Router
