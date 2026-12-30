@@ -10,7 +10,7 @@ import { useAction } from '../../patterns/useAction'
 import Sensitive from '../../patterns/Sensitive'
 import { Bindings, Template } from './Bindings'
 import { ArgumentIssues } from './Parameters'
-import { templateFieldIssue } from './arguments'
+import { nameIssue, publicKey, templateFieldIssue } from './arguments'
 import { useRoleTypes } from './useRoleTypes'
 import Operation from './Operation'
 import { parkFlow } from './flowDraft'
@@ -55,16 +55,17 @@ export function Summary({ change }: { change: SceneChange }) {
 }
 
 function incomplete({ catalog }: Data, { action, instance, operation, template }: SceneChange, target?: SceneInstance) {
-  if (template && !template.name.trim()) return '请填写模板名称。'
   if (template) {
-    const issue = templateFieldIssue(template.inputs ?? [], '输入参数') || templateFieldIssue(template.outputs ?? [], '输出字段')
+    const issue = nameIssue(template.name, '模板名称') ||
+      templateFieldIssue(template.inputs ?? [], '输入参数') || templateFieldIssue(template.outputs ?? [], '输出字段')
     if (issue) return issue
   }
   if (template?.roles?.some(r => !r.key.trim() || !r.typeId || !r.fields.length)) {
     return '请为每个设备角色填写标识，选择设备类型和至少一项能力。'
   }
   if (action === 'bind' && instance) {
-    if (!instance.name.trim()) return '请填写实例名称。'
+    const issue = nameIssue(instance.name, '实例名称')
+    if (issue) return issue
     if (!instance.environment) return '请先选择项目环境。'
     const template = templateFor(catalog.templates, instance)
     if (!template) return '请先选择模板版本。'
@@ -79,7 +80,11 @@ function incomplete({ catalog }: Data, { action, instance, operation, template }
   }
   const current = templateFor(catalog.templates, target)
   if (!current) return '当前实例的绑定模板不可见，请取消编辑并刷新场景。'
-  if (!operation.name.trim() || !operation.ref.key.trim()) return '请填写操作名称和标识。'
+  const name = nameIssue(operation.name, '操作名称')
+  if (name) return name
+  if (!operation.ref.key.trim()) return '请填写操作标识。'
+  if (!publicKey(operation.ref.key)) return '操作标识须以小写字母开头，只含小写字母、数字或下划线，最长 48 位，不可使用场景保留名称。'
+  if (operation.source === 'FLOW_CALL' && !operation.callerProject) return '请选择允许的上游项目。'
   const issue = projectionIssue(current, operation) || roleIssue(current, operation)
   if (issue) return issue
   if (operation.kind === 'flow') {

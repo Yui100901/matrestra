@@ -1,10 +1,21 @@
 import assert from 'node:assert/strict'
-import { actionOutputIssue, checkArguments, defaultArguments, endFields, templateFieldIssue } from '../src/features/scenes/arguments.ts'
+import { actionOutputIssue, checkArguments, defaultArguments, endFields, nameIssue, publicKey, templateFieldIssue } from '../src/features/scenes/arguments.ts'
 import test from 'node:test'
 import { fitsTemplate, graphProjectionIssue, projectionIssue, roleIssue } from '../src/features/scenes/projection.ts'
 
 const field = { key: 'level', type: 'number', required: true, unit: '%', minimum: 0, maximum: 10, maxLength: 0 }
 const template = { inputs: [field], outputs: [field] }
+
+test('scene names and operation identifiers follow the server rules without trimming input', () => {
+  const check = name => nameIssue(name, '实例名称')
+  for (const name of ['甲 室', '🔆'.repeat(80)]) assert.equal(check(name), undefined)
+  for (const name of [' 甲室', '甲室 ', '甲室\u00a0', '\u3000甲室']) assert.match(check(name), /首尾/)
+  assert.match(check('甲\u007f室'), /控制字符/)
+  assert.match(check('🔆'.repeat(81)), /80/)
+  assert.match(check(' '), /请填写/)
+  for (const id of ['meeting', 'local_1', 'a'.repeat(48)]) assert.ok(publicKey(id))
+  for (const id of ['_bad', 'Bad-key', 'my_token', 'a'.repeat(49)]) assert.ok(!publicKey(id))
+})
 
 test('rechecks roles and actions without discarding mappings on a new template version', () => {
   const role = { key: 'lamp', count: 1, fields: ['action.dim', 'property.brightness'] }
@@ -89,8 +100,12 @@ test('direct outputs match action contracts without imposing input range checks'
 
 test('a flow needs complete child refs and current exits including cross-project pins', () => {
   const child = { end: 'end', operation: { instanceId: 'other', key: 'dim', version: 2 } }
-  const check = children => graphProjectionIssue({ children }, {}, [{ id: 'end' }])
+  const ref = { instanceId: 'here', key: 'dim', version: 3 }
+  const check = children => graphProjectionIssue({ children, ref }, {}, [{ id: 'end' }])
   assert.equal(check([child]), '')
+  const here = { ...child, operation: { ...child.operation, instanceId: 'here' } }
+  assert.match(check([here]), /同一实例/)
+  assert.equal(check([{ ...here, operation: { ...here.operation, key: 'other' } }]), '')
   for (const change of [{ key: '' }, { version: 0 }, { instanceId: '' }]) {
     assert.match(check([{ ...child, operation: { ...child.operation, ...change } }]), /子操作版本/)
   }
