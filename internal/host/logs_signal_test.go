@@ -334,14 +334,11 @@ func TestGraphPropertyQuality(t *testing.T) {
 		}
 		var reached int
 		for _, step := range progress.Steps {
-			if !strings.HasPrefix(step.Node, "end_") {
+			if !strings.HasPrefix(step.Node, "end_") || step.Status == "skipped" {
 				continue
 			}
 			if step.Node != "end_"+want {
-				if step.Status != "skipped" {
-					t.Fatal(want, step)
-				}
-				continue
+				t.Fatalf("wanted quality %s, reached %s (%s)", want, step.Node, step.Status)
 			}
 			reached++
 			out := map[string]string{}
@@ -357,6 +354,10 @@ func TestGraphPropertyQuality(t *testing.T) {
 		}
 	}
 	check("missing")
+	replay := h.value("temperature", "30", 1)
+	replay.Retained = true
+	h.report(t, replay, "history")
+	check("missing")
 	h.report(t, h.value("temperature", "35", 1), "current")
 	check("good")
 	h.advance(time.Second)
@@ -369,8 +370,31 @@ func TestGraphPropertyQuality(t *testing.T) {
 	held.Retained = true
 	h.report(t, held, "history")
 	check("error")
+
+	// A failed report from the previous connection may have a later
+	// device timestamp than the first trusted report after reconnect.
+	if err := h.client.Connect(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	check("stale")
+	resumed := h.value("temperature", "33", 1)
+	resumed.SampledAt -= 1500
+	h.report(t, resumed, "current")
+	if v := h.field(t, "temperature"); v.Actual == nil || v.Actual.SampledAt != resumed.SampledAt || v.Actual.Stale {
+		t.Fatal("current reading missing after reconnect")
+	}
+	check("good")
+	// The same connection's newer bad sample still takes precedence,
+	// even if both new samples predate the old error.
+	fault := h.value("temperature", "34", 2)
+	fault.SampledAt = resumed.SampledAt + 1
+	fault.Quality = "bad"
+	h.report(t, fault, "history")
+	check("error")
 	h.advance(time.Second)
 	h.report(t, h.value("temperature", "25", 4), "current")
-	h.advance(60 * time.Second)
+	h.advance(60*time.Second - time.Millisecond)
+	check("good")
+	h.advance(time.Millisecond)
 	check("stale")
 }
