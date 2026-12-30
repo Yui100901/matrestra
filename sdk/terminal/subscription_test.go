@@ -88,6 +88,7 @@ func TestSubscriptionReadCannotCreateOrExtendGrace(t *testing.T) {
 	x.confirm(t)
 	link := x.send
 	detached := false
+	seatUntil := stamp.Add(device.SeatLifetime).UnixMilli()
 	x.send = func(ctx context.Context, packet []byte) (device.Response, error) {
 		q, _ := Outbound(ctx)
 		if q.Operation != "subscription" {
@@ -101,9 +102,19 @@ func TestSubscriptionReadCannotCreateOrExtendGrace(t *testing.T) {
 		r.DeviceID, r.State, r.Session, r.KeyVersion, r.Generation = x.identity.ID, "active", q.Session, q.KeyVersion, q.Generation
 		r.IdleUntil = stamp.Add(device.SessionIdle).UnixMilli()
 		r.Body, _ = json.Marshal(device.Subscription{Binding: x.b, State: "active", AsOf: now, ActivatedAt: now - 1000,
-			ExpiresAt: now + 600000, Entitlements: []string{"pro"}})
+			ExpiresAt: now + 600000, SeatUntil: seatUntil, Entitlements: []string{"pro"}})
 		return r, nil
 	}
+	if _, err := x.Subscription(t.Context(), x.b.SoftwareRef); err != nil {
+		t.Fatal(err)
+	}
+	detached = true
+	if _, err := x.Subscription(t.Context(), x.b.SoftwareRef); !errors.Is(err, ErrTransport) || !x.OfflineAllowed(x.b, localEdit) {
+		t.Fatal("unchanged seat lost existing grace")
+	}
+
+	detached, seatUntil = false, 0
+	x.confirm(t)
 	if _, err := x.Subscription(t.Context(), x.b.SoftwareRef); err != nil {
 		t.Fatal(err)
 	}
@@ -111,4 +122,12 @@ func TestSubscriptionReadCannotCreateOrExtendGrace(t *testing.T) {
 	if _, err := x.Subscription(t.Context(), x.b.SoftwareRef); !errors.Is(err, ErrTransport) || x.OfflineAllowed(x.b, localEdit) {
 		t.Fatal("lost seat retained grace")
 	}
+
+	detached = false
+	x.confirm(t)
+	var snapshot device.Subscription
+	if err := x.Invoke(t.Context(), "subscription", x.b.SoftwareRef, &snapshot); err != nil || snapshot.Binding != x.b || snapshot.SeatUntil != 0 {
+		t.Fatal("generic subscription after seat loss", err)
+	}
+	x.disconnect(t, false)
 }

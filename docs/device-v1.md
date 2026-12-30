@@ -53,11 +53,12 @@ matrestra serve --data ./data --key-file ./secrets/instance \
 
 ## 客户端查看自己的订阅
 
-在当前设备会话上发出签名操作 `subscription`。正文只包含 `installationId` 和 `releaseId`。服务端根据会话、设备、安装和在用版本查找当前绑定。客户端不提交许可密钥、绑定号或产品号。HTTPS、WSS 和 MQTT 共用该操作，MQTT 走 `session` 通道。旧服务端不支持时请先升级服务端，不要反复提交激活。
+在当前设备会话上发出签名操作 `subscription`。正文只包含 `installationId` 和 `releaseId`。服务端根据会话、设备、安装和在用版本查找当前绑定。客户端不提交许可密钥、绑定号或产品号。HTTPS、WSS 和 MQTT 共用该操作，MQTT 走 `session` 通道。请先升级授权服务和 MQTT 接入端，再启用客户端订阅查询。旧版 HTTPS 和 WSS 可能返回 `unsupported_operation`。旧版 MQTT 接入端无法识别该操作时，可能返回 `authentication_denied` 并使客户端清除会话及宽限。请核实服务版本与设备身份，修复后重新连接。请勿循环查询、重连或重复激活。
 
 成功结果含本安装的 `bindingId` 和 `bindingGeneration`、订阅状态 `state`（`active` 或 `expired`）、首次生效 `activatedAt`、当前到期 `expiresAt`、签发权益 `entitlements`、绑定上限 `bindingLimit`、并发上限 `seatLimit`、本会话占席截止 `seatUntil` 与服务端核对时间 `asOf`。时间单位均为 Unix 毫秒。两个上限的 0 各表示不限，`seatUntil` 为 0 则表示当前没有席位。展示剩余时间可取 `max(0, expiresAt - asOf)`。到期后重新续期不改变首次激活时间，不能把整段跨度当作已购买的总时长。
 
 - 使用 `client.Subscription(ctx, ref)` 查询不会占席、续席、续订或生成离线许可。成功请求与其他已认证操作一样会留下回执和审计，并更新设备会话活动时间。并发满或自然过期的安装仍可核对条款。
+- 建议用 `client.Subscription` 核验当前绑定及席位。改用通用方法 `Invoke` 查询时，应用可以丢弃响应字段，SDK 无法据此确认原席位，成功查询后会清除本机旧宽限。需要重新获取宽限时请发起一次正常心跳。
 - 吊销、解绑、迁出后不能继续查询原绑定。无有效安装关联时返回 `business_denied`，不披露许可是否在别处使用。超时或拒绝时不能据缓存授予权限。
 - 展示条款与实际授权分开。重连后可用返回的 `Binding` 重新申请心跳。每次打开受限功能仍须调用 `Authorize`。付费功能若设置为 `seat`，仅有绑定无法使用。
 
