@@ -18,20 +18,25 @@ func (s *Service) Get(ctx context.Context, in api.BatchRef) (api.Batch, error) {
 		if err != nil {
 			return err
 		}
-		if err = s.canRead(ctx, tx, &r); err != nil {
-			return err
-		}
-		// A read may settle a timeout but cannot authorize another wave.
-		if err = s.progress(ctx, tx, &r, false); err != nil {
-			return err
-		}
-		out = r.view()
-		return nil
+		out, err = s.readProgress(ctx, tx, &r)
+		return err
 	})
 	if err != nil {
 		return api.Batch{}, err
 	}
 	return out, nil
+}
+
+// A repeated apply recovers the same live evidence as Get. Either may
+// settle a timeout, but neither can release more devices or another wave.
+func (s *Service) readProgress(ctx context.Context, tx *sql.Tx, r *run) (api.Batch, error) {
+	if err := s.canRead(ctx, tx, r); err != nil {
+		return api.Batch{}, err
+	}
+	if err := s.progress(ctx, tx, r, false); err != nil {
+		return api.Batch{}, err
+	}
+	return r.view(), nil
 }
 
 // A finding may arrive after the worker has stopped following the run.

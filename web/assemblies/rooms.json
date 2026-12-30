@@ -50,7 +50,8 @@
       "003_imports.sql",
       "004_servers.sql",
       "005_space_drain.sql",
-      "006_group_description.sql"
+      "006_group_description.sql",
+      "007_placement_revision.sql"
     ],
     "page": {
       "title": "节点与类型",
