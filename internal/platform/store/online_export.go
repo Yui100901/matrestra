@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"io"
 	"maps"
@@ -96,7 +95,7 @@ func writeArchive(ctx context.Context, path string, t *tar.Writer, m manifest, k
 		return err
 	}
 	defer root.Close()
-	meta, err := json.MarshalIndent(m, "", "  ")
+	meta, err := encodeManifest(m)
 	if err != nil {
 		return err
 	}

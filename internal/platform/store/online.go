@@ -291,14 +291,7 @@ func (b *InstanceBackups) capture(ctx context.Context, tmp string, key []byte, r
 		}
 	}
 	row.Files = len(m.Digests)
-	data, err := json.MarshalIndent(m, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := writeFile(filepath.Join(tmp, metadata), data); err != nil {
-		return err
-	}
-	return writeFile(filepath.Join(tmp, signature), []byte(mac(key, "snapshot-v1", data)))
+	return writeManifest(tmp, key, m)
 }
 
 type contextFile struct {

@@ -35,6 +35,7 @@ type manifest struct {
 }
 
 const (
+	manifestLimit = 16 << 20
 	metadata      = "manifest.json"
 	signature     = "manifest.mac"
 	configuration = "recovered.json"
@@ -209,15 +210,32 @@ func (db *DB) Backup(ctx context.Context, dest string, key []byte, schemas []Sch
 				return err
 			}
 		}
-		data, err = json.MarshalIndent(manifest{Format: 1, Modules: moduleIDs(schemas), Ledger: rows, Digests: sums}, "", "  ")
-		if err != nil {
-			return err
-		}
-		if err := writeFile(filepath.Join(tmp, metadata), data); err != nil {
-			return err
-		}
-		return writeFile(filepath.Join(tmp, signature), []byte(mac(key, "snapshot-v1", data)))
+		return writeManifest(tmp, key, manifest{Format: 1, Modules: moduleIDs(schemas), Ledger: rows, Digests: sums})
 	})
+}
+
+// Publish only manifests that inspect can read. This limit applies to
+// encoded metadata, not to the contents of any archived file.
+func encodeManifest(m manifest) ([]byte, error) {
+	data, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	if len(data) > manifestLimit {
+		return nil, fmt.Errorf("%w: manifest exceeds %d bytes", ErrSnapshot, manifestLimit)
+	}
+	return data, nil
+}
+
+func writeManifest(tmp string, key []byte, m manifest) error {
+	data, err := encodeManifest(m)
+	if err != nil {
+		return err
+	}
+	if err := writeFile(filepath.Join(tmp, metadata), data); err != nil {
+		return err
+	}
+	return writeFile(filepath.Join(tmp, signature), []byte(mac(key, "snapshot-v1", data)))
 }
 
 func separate(src, dest string) error {
@@ -250,7 +268,7 @@ func inspect(src string, key []byte) (manifest, error) {
 		return m, err
 	}
 	defer root.Close()
-	for name, limit := range map[string]int64{metadata: 16 << 20, signature: 64} {
+	for name, limit := range map[string]int64{metadata: manifestLimit, signature: 64} {
 		st, err := root.Lstat(name)
 		if err != nil || !st.Mode().IsRegular() || st.Size() > limit {
 			return m, ErrSnapshot
