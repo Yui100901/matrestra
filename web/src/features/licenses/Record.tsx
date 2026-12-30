@@ -4,7 +4,7 @@ import { Details } from '../../patterns/Review'
 import CopyableID from '../../patterns/CopyableID'
 import { Panel, Status } from '../../ui'
 import Seats from './Seats'
-import { actions, at, cutoverSummary, cutoverTime, duration, limit, point, remaining, states, titles } from './policy'
+import { actions, at, cutoverSummary, cutoverTime, duration, eventDuration, limit, monthRule, point, remaining, states, term, titles } from './policy'
 import s from '../../patterns/Fields.module.css'
 import styles from './Subscription.module.css'
 
@@ -31,6 +31,7 @@ type Props = {
 export default function LicenseRecord({ data, rights, busy, start }: Props) {
   const { license: v, events, cutoverReceipt: receipt } = data
   const t = v.terms
+  const firstMonths = events.find(e => e.action === 'licenses.activate' && e.durationMonths)?.durationMonths
   const expiry = data.cutover && cutoverTime(v.expiresAt)
   const started = data.cutover && cutoverTime(v.activatedAt)
   const held = v.state === 'revoked' && events[0]?.action === 'licenses.recovery_hold'
@@ -38,11 +39,12 @@ export default function LicenseRecord({ data, rights, busy, start }: Props) {
     <Panel title={'许可 · …' + v.hint} extra={<Status tone={v.state === 'active' ? 'success' : 'neutral'}>{held ? titles.recovery_hold : states[v.state]}</Status>}>
       {held && <Alert type="warning" showIcon title="历史快照中的许可已暂停。请先核对外部台账中的吊销、换机、续期和截止时间，确认仍有效后再恢复许可。" />}
       <dl aria-label="订阅期限" className={styles.period}>
-        <div><dt>已购时长</dt><dd>{duration(t.durationSeconds)}</dd></div>
+        <div><dt>已购时长</dt><dd>{term(t)}</dd>{!!firstMonths && <small>首次按 {firstMonths} 个月起算</small>}</div>
         <div><dt>{data.cutover ? '转入起算' : '首次激活'}</dt><dd>{data.cutover && !started ? '待核对' : at(v.activatedAt)}</dd></div>
         <div><dt>截止时间</dt><dd>{data.cutover && !expiry ? '待核对' : v.state === 'inactive' ? '激活后确定' : at(v.expiresAt)}</dd></div>
         <div><dt>剩余时长</dt><dd>{remaining(v, data.asOf)}</dd><small>核对于 {at(data.asOf)}</small></div>
       </dl>
+      {!!t.durationMonths && <p className={s.muted}>{monthRule}</p>}
       <Details values={[['许可标识', <CopyableID value={v.id} label="复制许可编号" />], ['修订', String(v.revision)], ['代次', String(v.generation)],
         ['授予权益', t.entitlements.join('、')],
         ['绑定上限', limit(t.bindingLimit)], ['并发上限', limit(t.seatLimit)],
@@ -72,7 +74,7 @@ export default function LicenseRecord({ data, rights, busy, start }: Props) {
     <Panel title="许可变更记录">
       {events.map(e => <div className={s.row} key={e.revision}>
         <div className={s.grow}><strong>{titles[e.action.replace('licenses.', '')] ?? e.action} · 修订 {e.revision}</strong>
-          <div className={s.muted}>{at(e.at)} · {duration(e.durationSeconds)}</div>
+          <div className={s.muted}>{[at(e.at), eventDuration(e)].filter(Boolean).join(' · ')}</div>
           <div>操作主体 <CopyableID value={e.subject} label="复制主体编号" /></div>
         </div>
         <span>截止 {at(e.expiresAt)}</span>

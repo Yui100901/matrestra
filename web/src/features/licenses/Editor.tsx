@@ -2,7 +2,7 @@ import { newRequestId } from '../../api/requestId'
 import { Alert, Button, Checkbox, Input, InputNumber, Select } from 'antd'
 import type { LicenseChange, LicenseDetail, Product } from '../../api/generated'
 import { Panel } from '../../ui'
-import { at, duration, initialTerm, titles } from './policy'
+import { at, initialTerm, term, titles } from './policy'
 import Cutover, { blankCutover, ready } from './Cutover'
 import { Interval, Limits, validInterval } from './Subscription'
 import s from '../../patterns/Fields.module.css'
@@ -35,15 +35,15 @@ export default function Editor({ draft: c, product, checking, setup, detail, edi
   const sameLimits = limits && current && limits.bindingLimit === current.terms.bindingLimit && limits.seatLimit === current.terms.seatLimit
   const invalid = !!((limits && (sameLimits || limits.bindingLimit < 0 || limits.seatLimit < 0)) ||
     (terms && (checking || unavailable.length > 0 || !terms.entitlements.length || terms.bindingLimit < 0 || terms.seatLimit < 0 ||
-      (c.cutover ? !ready(c.cutover) : !validInterval(terms.durationSeconds)) || !c.count || c.count > 1000)) ||
+      (c.cutover ? !ready(c.cutover) : !validInterval(terms.durationSeconds, terms.durationMonths)) || !c.count || c.count > 1000)) ||
     (c.action === 'transfer' && !c.destination?.trim()) ||
-    (['renew', 'shorten'].includes(c.action) && !validInterval(c.seconds ?? 0)))
+    (['renew', 'shorten'].includes(c.action) && !validInterval(c.seconds ?? 0, c.months, current, c.action)))
   const stale = current && current.revision !== c.revision
   return <Panel title={titles[c.action] + ' · ' + (product?.name || c.productId)}>
     <div className={s.stack}>
       {current && <>
         <div className={s.code}>许可 {current.id}</div>
-        <div className={s.note}>修订 {current.revision} · 当前时长 {duration(current.terms.durationSeconds)} · 截止 {at(current.expiresAt)}</div>
+        <div className={s.note}>修订 {current.revision} · 当前时长 {term(current.terms)} · 截止 {at(current.expiresAt)}</div>
         {stale && <Alert type="warning" showIcon title={'修订已从 ' + c.revision + ' 变为 ' + current.revision + '，请重新核对'}
           action={<Button disabled={busy} onClick={() => patch({ revision: current.revision, requestId: newRequestId() })}>使用最新修订</Button>} />}
       </>}
@@ -66,9 +66,10 @@ export default function Editor({ draft: c, product, checking, setup, detail, edi
           {setup && <div className={s.actions}><Button disabled={busy} onClick={setup}>为本产品设置功能权益</Button></div>}
         </div>
         <Checkbox checked={!!c.cutover} onChange={e => patch({ count: 1, cutover: e.target.checked ? blankCutover() : undefined,
-          terms: { ...terms, durationSeconds: e.target.checked ? 0 : initialTerm } })}>旧许可转入</Checkbox>
+          terms: { ...terms, durationSeconds: e.target.checked ? 0 : initialTerm, durationMonths: undefined } })}>旧许可转入</Checkbox>
         {c.cutover ? <Cutover value={c.cutover} edit={cutover => patch({ cutover })} /> :
-          <Interval action={c.action} seconds={terms.durationSeconds} update={durationSeconds => patch({ terms: { ...terms, durationSeconds } })}>
+          <Interval action={c.action} seconds={terms.durationSeconds} months={terms.durationMonths}
+            update={(durationSeconds, durationMonths) => patch({ terms: { ...terms, durationSeconds, durationMonths } })}>
             <label className={s.field}>签发份数<InputNumber aria-label="签发份数" className={styles.amount}
               min={1} max={1000} precision={0} value={c.count || null} onChange={count => patch({ count: count ?? 0 })} /></label>
           </Interval>}
@@ -76,7 +77,8 @@ export default function Editor({ draft: c, product, checking, setup, detail, edi
       </>}
       {limits && <Limits value={limits} detail={detail} edit={values => patch({ limits: { ...limits, ...values } })} />}
       {sameLimits && <div role="status" className={s.muted}>请修改绑定或并发上限后再预览。</div>}
-      {c.seconds !== undefined && <Interval action={c.action} state={current?.state} seconds={c.seconds} update={seconds => patch({ seconds })} />}
+      {(c.seconds !== undefined || c.months !== undefined) && <Interval action={c.action} current={current}
+        seconds={c.seconds ?? 0} months={c.months} update={(seconds, months) => patch({ seconds: months === undefined ? seconds : undefined, months })} />}
       {c.action === 'transfer' && <label className={s.field}>目标安装标识
         <Input aria-label="目标安装标识" value={c.destination ?? ''} maxLength={80}
           onChange={e => patch({ destination: e.target.value.trim() })} />

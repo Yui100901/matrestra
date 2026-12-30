@@ -148,6 +148,7 @@ try {
     await noOverflow(editor)
     await editor.goto(list)
     await button(editor, '签发许可').click()
+    await button(editor, '1 个月').click()
     await check(editor, '旧许可转入').check()
     assert.equal(await editor.getByRole('group', { name: '常用时长' }).count(), 0)
     assert.equal(await button(editor, '暂存条款').count(), 0)

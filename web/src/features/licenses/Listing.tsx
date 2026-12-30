@@ -3,7 +3,7 @@ import type { License, LicensePage, LicenseQuery } from '../../api/generated'
 import NextStep from '../../patterns/NextStep'
 import CopyableID from '../../patterns/CopyableID'
 import { LoadState, Panel, Status } from '../../ui'
-import { at, duration, limit, remaining, states } from './policy'
+import { at, limit, remaining, states, term } from './policy'
 import s from '../../patterns/Fields.module.css'
 
 type Props = {
@@ -39,7 +39,7 @@ export default function Listing({ canIssue, query, data, busy, failed, update, o
         <div className={s.grow}>
           <strong>{labels.get(v.productId) ?? v.productId} · …{v.hint}</strong>
           <div><CopyableID value={v.id} label="复制许可编号" /></div>
-          <div className={s.muted}>{v.activatedAt ? '截止 ' + at(v.expiresAt) : '首次激活后 ' + duration(v.terms.durationSeconds)}
+          <div className={s.muted}>{v.activatedAt ? '截止 ' + at(v.expiresAt) : '首次激活后 ' + term(v.terms)}
             {v.state === 'active' && !v.archivedAt && ' · 剩余 ' + remaining(v, data.asOf)}</div>
         </div>
         <div>

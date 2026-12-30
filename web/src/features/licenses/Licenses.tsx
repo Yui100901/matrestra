@@ -19,7 +19,7 @@ import PolicySetup from './PolicySetup'
 import Listing from './Listing'
 import { useSeats } from './useSeats'
 import LicenseRecord, { Issued } from './Record'
-import { initialTerm, snapshot, summary, titles, warning } from './policy'
+import { initialTerm, requiredUnit, snapshot, summary, term, titles, warning } from './policy'
 import s from '../../patterns/Fields.module.css'
 
 export default function Licenses({ account, client }: Context) {
@@ -166,7 +166,10 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
     }
     if (bindingId) c.bindingId = bindingId
     if (action === 'limits' && v) c.limits = { bindingLimit: v.terms.bindingLimit, seatLimit: v.terms.seatLimit }
-    if (action === 'renew' || action === 'shorten') c.seconds = 3600
+    if (action === 'renew' || action === 'shorten') {
+      if (requiredUnit(v) === 'months') c.months = 1
+      else c.seconds = 3600
+    }
     if (action === 'cleanup') c.before = Date.now()
     if (['issue', 'renew', 'shorten', 'transfer', 'limits'].includes(action)) edit(c)
     else preview(c)
@@ -252,7 +255,7 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
     {!productId && canIssue && <div className={s.muted}>选择产品后，点击「签发许可」生成订阅 Key。密钥仅在签发成功时显示一次。</div>}
     {parked && !draft && !id && <Alert showIcon type="info" title="条款已暂存，尚未签发"
       description={<div className={s.stack}>
-        <span>暂存内容仅在当前页面保留。离开、刷新或切换产品后清除。</span>
+        <span>{parked.terms && '每份 ' + term(parked.terms) + '。'}暂存内容仅在当前页面保留。离开、刷新或切换产品后清除。</span>
         <div className={s.actions}>
           {product && canConfigure && <Button disabled={busy} onClick={setup}>为本产品设置功能权益</Button>}
           <Button disabled={busy} onClick={() => discard(() => park(undefined), '清除后无法恢复暂存的条款。', '确认清除')}>清除暂存</Button>

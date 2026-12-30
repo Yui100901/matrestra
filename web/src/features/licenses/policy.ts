@@ -1,4 +1,4 @@
-import type { License, LicenseChange, LicenseCutover, LicenseImpact } from '../../api/generated'
+import type { License, LicenseChange, LicenseCutover, LicenseEvent, LicenseImpact, LicenseTerms } from '../../api/generated'
 
 export const states: Record<string, string> = {
   inactive: '未激活', active: '有效', expired: '已到期', revoked: '已吊销', banned: '已封禁', cleaned: '已清理',
@@ -24,7 +24,17 @@ const warnings: Record<string, string> = {
 }
 export const day = 86400
 export const initialTerm = 30 * day
+export const monthRule = '按 UTC+8 的同日同一时间计算。短月取月末，连续按月调整仍沿用原日。不自动扣费。'
+export const resetRule = '按固定时长调整后，下次按月将以新的截止日为准。'
 const starts = '每份许可生成一个独立 Key。首次激活时开始计时，新增绑定不会重新计时。'
+
+// Before first activation there is no date from which to convert months
+// into seconds. An empty term may be funded in either unit.
+export function requiredUnit(v?: License) {
+  if (v?.state !== 'inactive') return
+  if (v.terms.durationMonths) return 'months'
+  if (v.terms.durationSeconds) return 'fixed'
+}
 
 export function timing(action: string, state?: string) {
   if (action === 'issue') return starts
@@ -37,7 +47,7 @@ export function warning(c: LicenseChange, impact: LicenseImpact) {
   if (c.action === 'limits' && impact.displaced.length) return '将释放 ' + impact.displaced.length +
     ' 个并发席位，保留安装绑定。优先保留连续占位最早的安装，同时占位按绑定标识排序。'
   if (c.action === 'shorten' && impact.next?.state === 'expired') return '本次缩期将使许可立即到期，并释放关联席位。'
-  if (c.action === 'shorten' && impact.next?.state === 'inactive' && !impact.next.terms.durationSeconds)
+  if (c.action === 'shorten' && impact.next?.state === 'inactive' && !requiredUnit(impact.next))
     return '本次缩期将使已购时长归零。须续期后才能激活。'
   if (c.action === 'renew' || c.action === 'shorten') return timing(c.action, impact.current?.state)
   return warnings[c.action] ?? '请核对许可、修订和操作范围。'
@@ -47,7 +57,7 @@ export function warning(c: LicenseChange, impact: LicenseImpact) {
 // must not make a subscription appear to start or expire early.
 export function remaining(v: License, asOf: number) {
   if (v.archivedAt || !['inactive', 'active', 'expired'].includes(v.state)) return '不适用'
-  if (v.state === 'inactive') return v.terms.durationSeconds ? '尚未起算' : '需续期后激活'
+  if (v.state === 'inactive') return requiredUnit(v) ? '尚未起算' : '需续期后激活'
   if (v.state === 'expired') return '0 秒'
   if (!validTime(v.activatedAt) || !validTime(v.expiresAt) || !validTime(asOf) ||
     v.activatedAt > asOf || v.expiresAt <= asOf) return '待核对'
@@ -60,16 +70,26 @@ export function remaining(v: License, asOf: number) {
 export const point = (action: string) => 'licenses.' +
   (({ unbind: 'transfer', restore: 'revoke', unban: 'ban', unarchive: 'archive' } as Record<string, string>)[action] || action)
 export const limit = (n: number) => n === 0 ? '不限' : String(n)
-export const at = (v?: number) => v ? new Date(v).toLocaleString('zh-CN', { hour12: false }) : '未开始'
+export const at = (v?: number) => v ? new Date(v).toLocaleString('zh-CN', { hour12: false, timeZone: 'Asia/Shanghai' }) + ' UTC+8' : '未开始'
 export const duration = (seconds: number) => seconds === 0 ? '0 秒' : seconds % day === 0 ?
   seconds / day + ' 天' : seconds % 3600 === 0 ? seconds / 3600 + ' 小时' :
     seconds % 60 === 0 ? seconds / 60 + ' 分钟' : seconds + ' 秒'
+
+export const term = (t: LicenseTerms) => t.durationMonths ? t.durationMonths + ' 个月' : duration(t.durationSeconds)
+
+export function eventDuration(e: LicenseEvent) {
+  if (!e.durationMonths) return e.durationSeconds || e.action === 'licenses.shorten' ? duration(e.durationSeconds) : ''
+  const months = e.durationMonths + ' 个月'
+  if (e.action === 'licenses.renew' || e.action === 'licenses.shorten') return '本次' + titles[e.action.replace('licenses.', '')] + ' ' + months
+  if (e.action === 'licenses.activate') return '首次按 ' + months + '起算 · 实际时长 ' + duration(e.durationSeconds)
+  return months
+}
 
 export function actions(v: License) {
   if (v.archivedAt) return ['unarchive', 'cleanup']
   if (v.state === 'banned') return ['unban', 'archive']
   if (v.state === 'revoked') return ['restore', 'archive', 'ban']
-  return ['renew', ...(v.state !== 'expired' && v.terms.durationSeconds ? ['shorten'] : []),
+  return ['renew', ...(v.state !== 'expired' && (v.terms.durationSeconds || v.terms.durationMonths) ? ['shorten'] : []),
     'limits', 'revoke', 'ban', ...(v.state === 'expired' ? ['archive'] : [])]
 }
 
@@ -92,7 +112,7 @@ export function cutoverSummary(c: LicenseCutover): [string, string][] {
 // The server sets timestamps at commit. Compare the access outcome and the
 // live dependencies without treating a later clock sample as a conflict.
 export function snapshot(v: LicenseImpact) {
-  return JSON.stringify([v.current, v.next?.state, v.productRevision, v.destinationRevision, v.deviceRevision,
+  return JSON.stringify([v.current, v.next?.state, v.next?.terms, v.productRevision, v.destinationRevision, v.deviceRevision,
     v.affected, v.occupied, v.displaced, v.overLimit, v.repeated])
 }
 
@@ -105,16 +125,23 @@ export function summary(c: LicenseChange, impact: LicenseImpact): [string, strin
     if (c.cutover) {
       rows.push(...cutoverSummary(c.cutover), ['预计转入时长', duration(impact.cutoverSeconds ?? 0)],
         ['计时方式', '签发时重算剩余整秒并立即计时，绑定不会延长截止时间'])
-    } else rows.push(['每份时长', duration(t.durationSeconds)], ['计时方式', starts])
+    } else {
+      rows.push(['每份时长', term(t)], ['计时方式', starts])
+      if (t.durationMonths) rows.push(['按月规则', monthRule])
+    }
     rows.push(['签发份数', String(c.count)], ['授予权益', t.entitlements.join('、')],
       ['绑定上限', limit(t.bindingLimit)], ['并发上限', limit(t.seatLimit)])
   }
   if (current && next) {
     rows.push(['许可标识', c.id], ['许可修订', current.revision + ' → ' + next.revision],
       ['许可状态', states[current.state] + ' → ' + states[next.state]])
-    if (c.seconds) rows.push(['本次调整', titles[c.action] + ' ' + duration(c.seconds)],
-      ['总时长', duration(current.terms.durationSeconds) + ' → ' + duration(next.terms.durationSeconds)],
-      ['原截止时间', at(current.expiresAt)], ['预计截止时间', at(next.expiresAt)])
+    if (c.seconds || c.months) {
+      rows.push(['本次调整', titles[c.action] + ' ' + (c.months ? c.months + ' 个月' : duration(c.seconds ?? 0))],
+        ['总时长', term(current.terms) + ' → ' + term(next.terms)],
+        ['原截止时间', at(current.expiresAt)], ['预计截止时间', at(next.expiresAt)])
+      if (c.months) rows.push(['按月规则', monthRule])
+      else if (next.state === 'active') rows.push(['下次按月调整', resetRule])
+    }
     if (c.limits) rows.push(['绑定上限', limit(current.terms.bindingLimit) + ' → ' + limit(c.limits.bindingLimit)],
       ['并发上限', limit(current.terms.seatLimit) + ' → ' + limit(c.limits.seatLimit)])
     if (c.before) rows.push(['归档早于', at(c.before)])
