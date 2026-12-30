@@ -152,7 +152,9 @@ export async function delegationFilters(admin, trial, url, inspector, scope) {
   await page.reload()
   await count(13)
   assert.equal((await ids()).length, 13)
-  await page.unroute(route, narrow)
+  // A ready notification may still be fetching the reduced directory.
+  // Finish that projection before restoring unfiltered pagination.
+  await page.unrouteAll({ behavior: 'wait' })
   await page.reload()
   await first.waitFor()
   assert.equal((await ids()).length, 20)

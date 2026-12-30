@@ -234,7 +234,10 @@ try {
     await retry.click()
     assert.equal(await admin.evaluate(() => window.directoryRetry), true, 'Retry must end the simulated outage')
     await text(notes, '已授予').waitFor()
-    await admin.unroute(directoryPath, unavailable)
+    // Only the directory outage routes are installed here. Removing the
+    // last interceptor forwards pending reads, including ones still waiting
+    // for directoryRetry. Let those callbacks handle their own routes first.
+    await admin.unrouteAll({ behavior: 'wait' })
     await admin.setViewportSize({ width: 320, height: 880 })
     await noOverflow(admin)
     await button(admin, '测试部署员').click()

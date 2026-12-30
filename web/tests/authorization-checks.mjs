@@ -145,7 +145,9 @@ export async function checkWhileReading(page, review, action, target, fail = fal
         await checkReviewLabels(review, action, names)
         assert.equal(await retries(), 1)
       } finally {
-        await page.unroute(path, unavailable)
+        // This outage owns the page routes. A background read may still
+        // need the retry counter before it can fulfill or pass through.
+        await page.unrouteAll({ behavior: 'wait' })
         await outage.evaluate(state => state.events.abort())
         await outage.dispose()
       }
