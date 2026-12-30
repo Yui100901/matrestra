@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { assign, button, field, noOverflow, settledDialog } from './live.mjs'
 import { withConnectedServer } from './connected-server.mjs'
 import { withSSHFixture } from './local-ssh.mjs'
-import { peerServer } from './ops-broadcast.mjs'
+import { buttonContrast, peerServer } from './ops-broadcast.mjs'
 
 // Lose the response only after a real commit. Neither an inconclusive read nor
 // a successful lookup may trigger another preflight, review, or SSH command.
@@ -56,6 +56,10 @@ export async function checkLostReceipt(browser) {
         return plan.expectedRunId
       }
       const original = await send('lost')
+      const recipient = button(dialog, '只发给 异地机房')
+      assert.equal(await recipient.isDisabled(), true)
+      const contrast = await recipient.evaluate(buttonContrast)
+      assert.ok(contrast >= 4.5, 'disabled recipient button contrast ' + contrast)
       await page.route('**/ops/detail', route => route.fulfill({ status: 403, json: { code: 'permission_denied' } }), { times: 1 })
       await lookup.click()
       await dialog.getByText(/暂时无法核对本轮回执/).waitFor()
