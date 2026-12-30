@@ -40,11 +40,16 @@ func New(rt access.Runtime, p Providers, key []byte) (*Service, error) {
 	return &Service{rt, p, [32]byte(key)}, nil
 }
 
+const selectLicense = `SELECT id,product_id,revision,generation,status,key_version,hint,issued_at,changed_at,activated_at,
+ expires_at,archived_at,duration_seconds,duration_months,month_anchor_day,binding_limit,seat_limit,entitlements
+ FROM license_registry`
+
 func read(row interface{ Scan(...any) error }, now int64) (api.License, error) {
 	var v api.License
 	var terms []byte
 	err := row.Scan(&v.ID, &v.ProductID, &v.Revision, &v.Generation, &v.State, &v.KeyVersion, &v.Hint, &v.IssuedAt, &v.ChangedAt, &v.ActivatedAt,
-		&v.ExpiresAt, &v.ArchivedAt, &v.Terms.DurationSeconds, &v.Terms.BindingLimit, &v.Terms.SeatLimit, &terms)
+		&v.ExpiresAt, &v.ArchivedAt, &v.Terms.DurationSeconds, &v.Terms.DurationMonths, &v.MonthAnchorDay,
+		&v.Terms.BindingLimit, &v.Terms.SeatLimit, &terms)
 	if errors.Is(err, sql.ErrNoRows) {
 		return api.License{}, access.ErrDenied
 	}
@@ -58,9 +63,8 @@ func read(row interface{ Scan(...any) error }, now int64) (api.License, error) {
 	return v, nil
 }
 func load(ctx context.Context, tx *sql.Tx, space string, ref api.LicenseRef, now int64) (api.License, error) {
-	return read(tx.QueryRowContext(ctx, `SELECT id,product_id,revision,generation,status,key_version,hint,issued_at,changed_at,activated_at,
- expires_at,archived_at,duration_seconds,binding_limit,seat_limit,entitlements
- FROM license_registry WHERE space_id=? AND product_id=? AND id=? AND status!='cleaned'`, space, ref.ProductID, ref.ID), now)
+	return read(tx.QueryRowContext(ctx, selectLicense+` WHERE space_id=? AND product_id=? AND id=? AND status!='cleaned'`,
+		space, ref.ProductID, ref.ID), now)
 }
 
 func (s *Service) Search(ctx context.Context, q api.LicenseQuery) (api.LicensePage, error) {
@@ -83,9 +87,8 @@ func (s *Service) Search(ctx context.Context, q api.LicenseQuery) (api.LicensePa
 		}
 		now := s.Bus.Now().UnixMilli()
 		out.AsOf = now
-		rows, err := tx.QueryContext(ctx, `SELECT id,product_id,revision,generation,status,key_version,hint,issued_at,changed_at,activated_at,
- expires_at,archived_at,duration_seconds,binding_limit,seat_limit,entitlements
- FROM license_registry WHERE space_id=? AND (? OR product_id=?) AND status!='cleaned' AND (archived_at>0)=?
+		rows, err := tx.QueryContext(ctx, selectLicense+`
+ WHERE space_id=? AND (? OR product_id=?) AND status!='cleaned' AND (archived_at>0)=?
  AND (instr(id,?)>0 OR instr(hint,?)>0) ORDER BY issued_at DESC,id`, a.Space, q.AllProducts, q.ProductID, q.Archived, q.Match, q.Match)
 		if err != nil {
 			return err
@@ -143,12 +146,12 @@ func (s *Service) Detail(ctx context.Context, ref api.LicenseRef) (api.LicenseDe
 		// the same check if that first event is still in the recent list.
 		var issued api.LicenseEvent
 		err = tx.QueryRowContext(ctx, `SELECT c.reference,c.stopped_at,c.offline_until,c.expires_at,
- COALESCE(e.at,0),COALESCE(e.expires_at,0),COALESCE(e.duration_seconds,0)
+ COALESCE(e.at,0),COALESCE(e.expires_at,0),COALESCE(e.duration_seconds,0),COALESCE(e.duration_months,0)
  FROM license_cutovers c LEFT JOIN license_events e
  ON e.space_id=c.space_id AND e.license_id=c.license_id AND e.revision=1 AND e.action='licenses.issue'
- AND typeof(e.at)='integer' AND typeof(e.expires_at)='integer' AND typeof(e.duration_seconds)='integer'
+ AND typeof(e.at)='integer' AND typeof(e.expires_at)='integer' AND typeof(e.duration_seconds)='integer' AND typeof(e.duration_months)='integer'
  WHERE c.space_id=? AND c.license_id=?`, a.Space, v.ID).
-			Scan(&old.Reference, &old.StoppedAt, &old.OfflineUntil, &old.ExpiresAt, &issued.At, &issued.ExpiresAt, &issued.DurationSeconds)
+			Scan(&old.Reference, &old.StoppedAt, &old.OfflineUntil, &old.ExpiresAt, &issued.At, &issued.ExpiresAt, &issued.DurationSeconds, &issued.DurationMonths)
 		if err == nil {
 			out.Cutover = &old
 			out.CutoverReceipt = domain.CutoverReceipt(old, v.IssuedAt, issued)
@@ -170,9 +173,9 @@ func (s *Service) Detail(ctx context.Context, ref api.LicenseRef) (api.LicenseDe
 		}
 		out.GraceEnabled = product.Grace
 		out.Events = []api.LicenseEvent{}
-		rows, err := tx.QueryContext(ctx, `SELECT action,subject,revision,at,expires_at,duration_seconds FROM license_events e
+		rows, err := tx.QueryContext(ctx, `SELECT action,subject,revision,at,expires_at,duration_seconds,duration_months FROM license_events e
  WHERE space_id=? AND license_id=? AND (? OR revision<>1 OR (
- typeof(e.at)='integer' AND typeof(e.expires_at)='integer' AND typeof(e.duration_seconds)='integer'))
+ typeof(e.at)='integer' AND typeof(e.expires_at)='integer' AND typeof(e.duration_seconds)='integer' AND typeof(e.duration_months)='integer'))
  ORDER BY revision DESC LIMIT 100`, a.Space, v.ID, out.Cutover == nil)
 		if err != nil {
 			return err
@@ -180,7 +183,7 @@ func (s *Service) Detail(ctx context.Context, ref api.LicenseRef) (api.LicenseDe
 		defer rows.Close()
 		for rows.Next() {
 			var e api.LicenseEvent
-			if err := rows.Scan(&e.Action, &e.Subject, &e.Revision, &e.At, &e.ExpiresAt, &e.DurationSeconds); err != nil {
+			if err := rows.Scan(&e.Action, &e.Subject, &e.Revision, &e.At, &e.ExpiresAt, &e.DurationSeconds, &e.DurationMonths); err != nil {
 				return err
 			}
 			out.Events = append(out.Events, e)

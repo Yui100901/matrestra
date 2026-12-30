@@ -1,15 +1,19 @@
 package api
 
-// All duration changes use positive seconds. The permission is selected by
-// the action, never by the sign of a caller-supplied amount.
+// Before activation a term is either seconds or calendar months. Activation
+// converts the pending months into their actual length in seconds.
 type LicenseTerms struct {
 	DurationSeconds int64    `json:"durationSeconds"`
+	DurationMonths  int64    `json:"durationMonths,omitempty"`
 	BindingLimit    int      `json:"bindingLimit"`
 	SeatLimit       int      `json:"seatLimit"`
 	Entitlements    []string `json:"entitlements"`
 }
 
 type License struct {
+	// Server-side anniversary for consecutive monthly changes. It is not
+	// part of the wire contract and cannot be set by a management client.
+	MonthAnchorDay int `json:"-"`
 	// Search-only totals exclude ended bindings and stale sessions.
 	Bound       int          `json:"bound,omitempty"`
 	Occupied    int          `json:"occupied,omitempty"`
@@ -34,6 +38,9 @@ type LicenseEvent struct {
 	At              int64  `json:"at"`
 	ExpiresAt       int64  `json:"expiresAt"`
 	DurationSeconds int64  `json:"durationSeconds"`
+	// Months requested by issue, renew or shorten, or resolved on first
+	// activation. DurationSeconds remains the resulting fixed term.
+	DurationMonths int64 `json:"durationMonths,omitempty"`
 }
 type LicenseRef struct {
 	ID        string `json:"id"`
@@ -117,6 +124,7 @@ type LicenseChange struct {
 	Count       int             `json:"count,omitempty"`
 	Terms       *LicenseTerms   `json:"terms,omitempty"`
 	Seconds     int64           `json:"seconds,omitempty"`
+	Months      int64           `json:"months,omitempty"`
 	Before      int64           `json:"before,omitempty"`
 }
 type LicenseImpact struct {

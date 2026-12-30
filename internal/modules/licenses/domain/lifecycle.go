@@ -14,7 +14,8 @@ func CanAdd(base, seconds int64) bool {
 	return base > 0 && seconds > 0 && seconds <= (Latest-base)/1000
 }
 func Valid(p api.Product, t api.LicenseTerms, now int64) bool {
-	if p.State != "active" || !CanAdd(now, t.DurationSeconds) || t.BindingLimit < 0 || t.SeatLimit < 0 || t.BindingLimit > 2147483647 || t.SeatLimit > 2147483647 ||
+	_, _, valid := initialTerm(t, now)
+	if p.State != "active" || !valid || t.BindingLimit < 0 || t.SeatLimit < 0 || t.BindingLimit > 2147483647 || t.SeatLimit > 2147483647 ||
 		len(t.Entitlements) == 0 || len(t.Entitlements) > 128 {
 		return false
 	}
@@ -62,11 +63,14 @@ func Activate(v api.License, now int64) (api.License, bool) {
 	if Active(v, now) {
 		return v, true
 	}
-	if v.ArchivedAt != 0 || State(v, now) != "inactive" || !CanAdd(now, v.Terms.DurationSeconds) {
+	seconds, anchor, ok := initialTerm(v.Terms, now)
+	if v.ArchivedAt != 0 || State(v, now) != "inactive" || !ok {
 		return v, false
 	}
+	v.Terms.DurationSeconds, v.Terms.DurationMonths = seconds, 0
+	v.MonthAnchorDay = anchor
 	v.ActivatedAt = now
-	v.ExpiresAt = now + v.Terms.DurationSeconds*1000
+	v.ExpiresAt = now + seconds*1000
 	v.State = "active"
 	return v, true
 }
@@ -90,37 +94,15 @@ func Change(v api.License, c api.LicenseChange, now int64) (api.License, bool) {
 			v.State = "cleaned"
 			v.Generation++
 			v.Terms = api.LicenseTerms{Entitlements: []string{}}
+			v.MonthAnchorDay = 0
 		default:
 			return v, false
 		}
 	} else {
 		switch c.Action {
 		case "renew", "shorten":
-			if v.State == "banned" || v.State == "revoked" || c.Seconds <= 0 || c.Seconds > Latest/1000 {
+			if !changeTerm(&v, c, now) {
 				return v, false
-			}
-			if c.Action == "renew" {
-				if v.Terms.DurationSeconds > Latest/1000-c.Seconds {
-					return v, false
-				}
-				if v.ActivatedAt != 0 {
-					base := max(now, v.ExpiresAt)
-					if !CanAdd(base, c.Seconds) {
-						return v, false
-					}
-					v.ExpiresAt = base + c.Seconds*1000
-				} else if !CanAdd(now, v.Terms.DurationSeconds+c.Seconds) {
-					return v, false
-				}
-				v.Terms.DurationSeconds += c.Seconds
-			} else {
-				if v.State == "expired" || v.Terms.DurationSeconds == 0 {
-					return v, false
-				}
-				v.Terms.DurationSeconds = max(0, v.Terms.DurationSeconds-c.Seconds)
-				if v.ActivatedAt != 0 {
-					v.ExpiresAt = max(now, v.ExpiresAt-c.Seconds*1000)
-				}
 			}
 		case "unbind":
 			if v.State != "active" && v.State != "expired" {

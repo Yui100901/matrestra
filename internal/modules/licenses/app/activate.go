@@ -55,12 +55,12 @@ func (s *Service) Activate(ctx context.Context, tx *sql.Tx, d identity.Subject, 
 		return denied, access.ErrConflict
 	}
 	now := s.Bus.Now().UnixMilli()
-	v, err := read(tx.QueryRowContext(ctx, `SELECT id,product_id,revision,generation,status,key_version,hint,issued_at,changed_at,activated_at,
- expires_at,archived_at,duration_seconds,binding_limit,seat_limit,entitlements FROM license_registry
+	v, err := read(tx.QueryRowContext(ctx, selectLicense+`
  WHERE space_id=? AND product_id=? AND key_version=? AND digest=?`, d.Space, x.Product.ID, keyVersion, digest), now)
 	if err != nil {
 		return denied, err
 	}
+	months := v.Terms.DurationMonths
 	v, ok := domain.Activate(v, now)
 	if !ok || v.ChangedAt > now {
 		return denied, access.ErrDenied
@@ -79,7 +79,7 @@ func (s *Service) Activate(ctx context.Context, tx *sql.Tx, d identity.Subject, 
 		if observed != "" {
 			return denied, access.ErrDenied
 		}
-		b, err = s.start(ctx, tx, d, x.Installation, v, b, now)
+		b, err = s.start(ctx, tx, d, x.Installation, v, b, now, months)
 		if err != nil {
 			return denied, err
 		}
@@ -94,7 +94,7 @@ func (s *Service) Activate(ctx context.Context, tx *sql.Tx, d identity.Subject, 
 	return contract.Activated{BindingID: b.ID, Generation: b.Generation, ExpiresAt: v.ExpiresAt}, nil
 }
 
-func (s *Service) start(ctx context.Context, tx *sql.Tx, d identity.Subject, i api.Installation, v api.License, old binding, now int64) (binding, error) {
+func (s *Service) start(ctx context.Context, tx *sql.Tx, d identity.Subject, i api.Installation, v api.License, old binding, now, months int64) (binding, error) {
 	var count int
 	var blocked bool
 	if err := tx.QueryRowContext(ctx, `SELECT
@@ -128,7 +128,7 @@ func (s *Service) start(ctx context.Context, tx *sql.Tx, d identity.Subject, i a
 		}
 		previous.Revision++
 		previous.ChangedAt = now
-		if err := s.update(ctx, tx, a, "licenses.replace", previous); err != nil {
+		if err := s.update(ctx, tx, a, "licenses.replace", previous, 0); err != nil {
 			return binding{}, err
 		}
 	}
@@ -138,7 +138,7 @@ func (s *Service) start(ctx context.Context, tx *sql.Tx, d identity.Subject, i a
 	}
 	v.Revision++
 	v.ChangedAt = now
-	if err := s.update(ctx, tx, a, "licenses.activate", v); err != nil {
+	if err := s.update(ctx, tx, a, "licenses.activate", v, months); err != nil {
 		return binding{}, err
 	}
 	return b, nil
