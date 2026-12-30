@@ -55,7 +55,9 @@ func (s *Service) Activate(ctx context.Context, tx *sql.Tx, d identity.Subject, 
 		return denied, access.ErrConflict
 	}
 	now := s.Bus.Now().UnixMilli()
-	v, err := read(tx.QueryRowContext(ctx, selectLicense+`
+	v, err := read(tx.QueryRowContext(ctx, `SELECT id,product_id,revision,generation,status,key_version,hint,issued_at,changed_at,activated_at,
+ expires_at,archived_at,duration_seconds,duration_months,month_anchor_day,binding_limit,seat_limit,entitlements
+ FROM license_registry
  WHERE space_id=? AND product_id=? AND key_version=? AND digest=?`, d.Space, x.Product.ID, keyVersion, digest), now)
 	if err != nil {
 		return denied, err

@@ -40,10 +40,6 @@ func New(rt access.Runtime, p Providers, key []byte) (*Service, error) {
 	return &Service{rt, p, [32]byte(key)}, nil
 }
 
-const selectLicense = `SELECT id,product_id,revision,generation,status,key_version,hint,issued_at,changed_at,activated_at,
- expires_at,archived_at,duration_seconds,duration_months,month_anchor_day,binding_limit,seat_limit,entitlements
- FROM license_registry`
-
 func read(row interface{ Scan(...any) error }, now int64) (api.License, error) {
 	var v api.License
 	var terms []byte
@@ -63,7 +59,10 @@ func read(row interface{ Scan(...any) error }, now int64) (api.License, error) {
 	return v, nil
 }
 func load(ctx context.Context, tx *sql.Tx, space string, ref api.LicenseRef, now int64) (api.License, error) {
-	return read(tx.QueryRowContext(ctx, selectLicense+` WHERE space_id=? AND product_id=? AND id=? AND status!='cleaned'`,
+	return read(tx.QueryRowContext(ctx, `SELECT id,product_id,revision,generation,status,key_version,hint,issued_at,changed_at,activated_at,
+ expires_at,archived_at,duration_seconds,duration_months,month_anchor_day,binding_limit,seat_limit,entitlements
+ FROM license_registry
+ WHERE space_id=? AND product_id=? AND id=? AND status!='cleaned'`,
 		space, ref.ProductID, ref.ID), now)
 }
 
@@ -87,7 +86,9 @@ func (s *Service) Search(ctx context.Context, q api.LicenseQuery) (api.LicensePa
 		}
 		now := s.Bus.Now().UnixMilli()
 		out.AsOf = now
-		rows, err := tx.QueryContext(ctx, selectLicense+`
+		rows, err := tx.QueryContext(ctx, `SELECT id,product_id,revision,generation,status,key_version,hint,issued_at,changed_at,activated_at,
+ expires_at,archived_at,duration_seconds,duration_months,month_anchor_day,binding_limit,seat_limit,entitlements
+ FROM license_registry
  WHERE space_id=? AND (? OR product_id=?) AND status!='cleaned' AND (archived_at>0)=?
  AND (instr(id,?)>0 OR instr(hint,?)>0) ORDER BY issued_at DESC,id`, a.Space, q.AllProducts, q.ProductID, q.Archived, q.Match, q.Match)
 		if err != nil {
