@@ -51,6 +51,16 @@ matrestra serve --data ./data --key-file ./secrets/instance \
 
 成功响应正文含 `bindingId`、`generation` 和 `expiresAt`。此处正文内的代次标识安装绑定，外层代次标识设备会话。登记、会话连接、激活和会话续签都不会取得席位。会话续签不会延长商业许可。设备接入详情显示当前密钥版本最近一次通过签名检查后被拒绝的原因、时间，与最近身份变更分列。未认证流量无法改写该记录。
 
+## 客户端查看自己的订阅
+
+在当前设备会话上发出签名操作 `subscription`。正文只包含 `installationId` 和 `releaseId`。服务端根据会话、设备、安装和在用版本查找当前绑定。客户端不提交许可密钥、绑定号或产品号。HTTPS、WSS 和 MQTT 共用该操作，MQTT 走 `session` 通道。旧服务端不支持时请先升级服务端，不要反复提交激活。
+
+成功结果含本安装的 `bindingId` 和 `bindingGeneration`、订阅状态 `state`（`active` 或 `expired`）、首次生效 `activatedAt`、当前到期 `expiresAt`、签发权益 `entitlements`、绑定上限 `bindingLimit`、并发上限 `seatLimit`、本会话占席截止 `seatUntil` 与服务端核对时间 `asOf`。时间单位均为 Unix 毫秒。两个上限的 0 各表示不限，`seatUntil` 为 0 则表示当前没有席位。展示剩余时间可取 `max(0, expiresAt - asOf)`。到期后重新续期不改变首次激活时间，不能把整段跨度当作已购买的总时长。
+
+- 使用 `client.Subscription(ctx, ref)` 查询不会占席、续席、续订或生成离线许可。成功请求与其他已认证操作一样会留下回执和审计，并更新设备会话活动时间。并发满或自然过期的安装仍可核对条款。
+- 吊销、解绑、迁出后不能继续查询原绑定。无有效安装关联时返回 `business_denied`，不披露许可是否在别处使用。超时或拒绝时不能据缓存授予权限。
+- 展示条款与实际授权分开。重连后可用返回的 `Binding` 重新申请心跳。每次打开受限功能仍须调用 `Authorize`。付费功能若设置为 `seat`，仅有绑定无法使用。
+
 ## 首跳、占位和功能核验
 
 首次登记的安装完成认证和激活后，立即用 `heartbeat` 申请席位。已绑定的安装重新认证后也要主动发送首跳。请求使用 `Activated.Binding` 构造的安装、发布版本、绑定和绑定代次。每 60 秒发送一次新签名请求。

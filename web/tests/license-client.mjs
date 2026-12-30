@@ -20,8 +20,21 @@ try {
       const { call } = await register(start, fixture, 'Go 接入示例', true)
       const claim = { key: issued.key, requestId: secret() }
       await call('authorizeFree', { feature: edit }, 'business_denied')
+      await call('subscription', {}, 'business_denied')
       const active = await call('activate', claim)
+      await call('subscription', { key: issued.key }, 'invalid_message')
+      const view = (await call('subscription')).subscription
+      assert.deepEqual(Object.keys(view).sort(), ['installationId', 'releaseId', 'bindingId', 'bindingGeneration',
+        'state', 'asOf', 'activatedAt', 'expiresAt', 'bindingLimit', 'seatLimit', 'seatUntil', 'entitlements'].sort())
+      assert.equal(view.bindingId, active.bindingId)
+      assert.equal(view.state, 'active')
+      assert.equal(view.expiresAt, active.licenseUntil)
+      assert.equal(view.expiresAt - view.activatedAt, 3600000)
+      assert.deepEqual(view.entitlements, ['pro'])
+      assert.deepEqual([view.bindingLimit, view.seatLimit, view.seatUntil], [3, 2, 0])
+      assert.equal((await fixture.detail(issued.id)).occupied, 0)
       const first = await call('heartbeat')
+      assert.equal((await call('subscription')).subscription.seatUntil, first.seatUntil)
       assert.equal(first.bindingId, active.bindingId)
       assert.equal(first.seatUntil - first.refreshedAt, 120000)
       assert.equal(first.graceUntil, first.seatUntil)
@@ -46,6 +59,9 @@ try {
       await call('heartbeat', {}, 'session_required')
       assert.equal((await fixture.detail(issued.id)).occupied, 0)
       await call('connect')
+      const recovered = (await call('subscription')).subscription
+      assert.equal(recovered.bindingId, active.bindingId)
+      assert.equal(recovered.seatUntil, 0)
       assert.equal((await call('activate', claim)).bindingId, active.bindingId)
       assert.equal((await call('heartbeat')).licenseUntil, active.licenseUntil)
       await call('disconnect')

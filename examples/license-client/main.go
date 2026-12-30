@@ -55,18 +55,19 @@ type command struct {
 // Explicit public projection. Never serialize a command, packet, private
 // key, raw protocol response, session handle or underlying error.
 type result struct {
-	Code         string `json:"code"`
-	PublicKey    string `json:"publicKey,omitempty"`
-	State        string `json:"state,omitempty"`
-	BindingID    string `json:"bindingId,omitempty"`
-	Generation   int64  `json:"bindingGeneration,omitempty"`
-	IdleUntil    int64  `json:"idleUntil,omitempty"`
-	LicenseUntil int64  `json:"licenseUntil,omitempty"`
-	StartedAt    int64  `json:"startedAt,omitempty"`
-	RefreshedAt  int64  `json:"refreshedAt,omitempty"`
-	SeatUntil    int64  `json:"seatUntil,omitempty"`
-	GraceUntil   int64  `json:"graceUntil,omitempty"`
-	Allowed      *bool  `json:"allowed,omitempty"`
+	Code         string               `json:"code"`
+	PublicKey    string               `json:"publicKey,omitempty"`
+	State        string               `json:"state,omitempty"`
+	BindingID    string               `json:"bindingId,omitempty"`
+	Generation   int64                `json:"bindingGeneration,omitempty"`
+	IdleUntil    int64                `json:"idleUntil,omitempty"`
+	LicenseUntil int64                `json:"licenseUntil,omitempty"`
+	StartedAt    int64                `json:"startedAt,omitempty"`
+	RefreshedAt  int64                `json:"refreshedAt,omitempty"`
+	SeatUntil    int64                `json:"seatUntil,omitempty"`
+	GraceUntil   int64                `json:"graceUntil,omitempty"`
+	Allowed      *bool                `json:"allowed,omitempty"`
+	Subscription *device.Subscription `json:"subscription,omitempty"`
 }
 
 type installation struct {
@@ -98,6 +99,15 @@ func (x *installation) execute(ctx context.Context, in command) (result, error) 
 		}
 		x.binding = a.Binding(x.software)
 		out.BindingID, out.Generation, out.LicenseUntil = a.BindingID, a.Generation, a.ExpiresAt
+	case "subscription":
+		if in.Key != "" || in.RequestID != "" || in.Enrollment != nil || in.Feature != (device.Feature{}) {
+			return out, device.ErrInvalid
+		}
+		v, err := c.Subscription(ctx, x.software)
+		if err != nil {
+			return out, err
+		}
+		x.binding, out.Subscription = v.Binding, &v
 	case "heartbeat":
 		l, err := c.Heartbeat(ctx, x.binding)
 		if err != nil {

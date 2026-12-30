@@ -75,7 +75,7 @@ return client.Renew(ctx)
 
 | lane | 请求 | reply |
 | --- | --- | --- |
-| session | 登记、挑战、认证、续签、断开、激活、商业心跳和授权 | 会话与业务决定 |
+| session | 登记、挑战、认证、续签、断开、激活、订阅查询、商业心跳和授权 | 会话与业务决定 |
 | reports | 属性和事件 | 入库及去重结果 |
 | commands | action 的 pull | 最多一条当代指令 |
 | results | action 的 received、result、query | 动作状态 |
