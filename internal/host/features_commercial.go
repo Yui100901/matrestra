@@ -86,6 +86,21 @@ func commercialOperations(ctx context.Context, rt access.Runtime, master []byte,
 			}
 			body, err := json.Marshal(device.Activated{BindingID: result.BindingID, Generation: result.Generation, ExpiresAt: result.ExpiresAt})
 			return body, device.OK, err
+		case "subscription":
+			var ref device.SoftwareRef
+			if device.Decode(q.Body, &ref) != nil {
+				return nil, device.Invalid, nil
+			}
+			v, err := service.Subscription(ctx, tx, d, ref.InstallationID, ref.ReleaseID)
+			if err != nil {
+				return businessError(err)
+			}
+			body, err := json.Marshal(device.Subscription{
+				Binding: device.Binding{SoftwareRef: ref, BindingID: v.BindingID, BindingGeneration: v.BindingGeneration},
+				State:   v.State, AsOf: v.AsOf, ActivatedAt: v.ActivatedAt, ExpiresAt: v.ExpiresAt, SeatUntil: v.SeatUntil,
+				BindingLimit: v.BindingLimit, SeatLimit: v.SeatLimit, Entitlements: v.Entitlements,
+			})
+			return body, device.OK, err
 		case "heartbeat":
 			var input device.Heartbeat
 			if device.Decode(q.Body, &input) != nil {

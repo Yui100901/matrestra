@@ -167,6 +167,8 @@ func (c *Client) Disconnect(ctx context.Context) error { return c.invoke(ctx, "d
 
 // Invoke sends one application message. The caller retains its business
 // idempotency key across retries. Each invocation signs a new message ID.
+// A successful generic subscription read discards offline grants. Use
+// Subscription to preserve grants still covered by the current seat.
 func (c *Client) Invoke(ctx context.Context, op string, in, out any) error {
 	switch op {
 	case "probe", "connect", "enroll", "renew", "disconnect":
@@ -183,7 +185,12 @@ func (c *Client) invoke(ctx context.Context, op string, in, out any) error {
 	if op == "activate" || op == "heartbeat" {
 		c.forget()
 	}
-	return c.invokeLocked(ctx, op, in, out)
+	err := c.invokeLocked(ctx, op, in, out)
+	if op == "subscription" && err == nil {
+		// The caller may have discarded the response by passing nil for out.
+		c.forget()
+	}
+	return err
 }
 
 func (c *Client) invokeLocked(ctx context.Context, op string, in, out any) (result error) {

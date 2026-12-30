@@ -53,7 +53,7 @@ func Parse(topic string) (Route, bool) {
 }
 func Lane(q device.Request) string {
 	switch q.Operation {
-	case "enroll", "probe", "connect", "renew", "disconnect", "activate", "heartbeat", "authorize":
+	case "enroll", "probe", "connect", "renew", "disconnect", "activate", "subscription", "heartbeat", "authorize":
 		return "session"
 	case "property", "event":
 		return "reports"

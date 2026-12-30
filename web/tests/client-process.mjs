@@ -22,14 +22,15 @@ export async function withTerminals({ root, origin }, test) {
     const exit = once(child, 'exit')
     clients.push({ child, exit })
     const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
-    async function read() {
+    async function read(op) {
       const timer = setTimeout(() => child.kill(), 25000)
       try {
         const { done, value } = await lines.next()
         assert.ok(!done, 'terminal exited before a reply')
         const result = JSON.parse(value)
         assert.ok(Object.keys(result).every(k => ['code', 'publicKey', 'state', 'bindingId', 'bindingGeneration',
-          'idleUntil', 'licenseUntil', 'startedAt', 'refreshedAt', 'seatUntil', 'graceUntil', 'allowed'].includes(k)))
+          'idleUntil', 'licenseUntil', 'startedAt', 'refreshedAt', 'seatUntil', 'graceUntil', 'allowed'].includes(k) ||
+          (op === 'subscription' && k === 'subscription')))
         return result
       } finally { clearTimeout(timer) }
     }
@@ -41,7 +42,7 @@ export async function withTerminals({ root, origin }, test) {
       pending = true
       try {
         child.stdin.write(JSON.stringify({ op, ...fields }) + '\n')
-        const out = await read()
+        const out = await read(op)
         if (expected) assert.equal(out.code, expected, op + ' outcome')
         return out
       } finally { pending = false }

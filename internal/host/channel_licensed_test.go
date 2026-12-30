@@ -50,6 +50,9 @@ func TestMQTTThreeChannelsOneCommercialBinding(t *testing.T) {
 			generation++
 		}
 		h.seats(t, key.ID, 0)
+		if v, err := x.Subscription(ctx, x.ref); err != nil || v.Binding != seat.binding || v.SeatUntil != 0 {
+			t.Fatal("subscription on a fresh session", i, err)
+		}
 		expectRejection(t, seat.check(ctx, "edit", 2), device.BusinessDenied)
 		if v, err := x.Activate(ctx, claim); err != nil || v.Binding(x.ref) != seat.binding {
 			t.Fatal("changed binding", i, err)

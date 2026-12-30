@@ -67,9 +67,14 @@ func (s *Service) admit(ctx context.Context, tx *sql.Tx, d identity.Subject, c c
 	if b.ID != c.BindingID || b.Generation != c.BindingGeneration || b.License != id || b.BoundAt > now || b.Device != d.DeviceID {
 		return a, access.ErrDenied
 	}
-	who := holder{device: d.DeviceID, installation: c.InstallationID, release: c.ReleaseID, revision: x.Installation.Revision,
-		version: d.KeyVersion, session: d.Generation, binding: b.Generation, license: v.Generation}
-	return admission{x, v, b, who, now}, nil
+	return bindingAdmission(d, x, v, b, now), nil
+}
+
+func bindingAdmission(d identity.Subject, x products.Software, v api.License, b binding, now int64) admission {
+	who := holder{device: d.DeviceID, installation: x.Installation.ID, release: x.Installation.ReleaseID,
+		revision: x.Installation.Revision, version: d.KeyVersion, session: d.Generation,
+		binding: b.Generation, license: v.Generation}
+	return admission{x, v, b, who, now}
 }
 
 func (a admission) current(ctx context.Context, tx *sql.Tx, space string) (contract.Lease, error) {
