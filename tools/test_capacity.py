@@ -71,23 +71,24 @@ def fixture():
     return rows, end, checks
 
 
-def mixed_fixture():
+def mixed_fixture(last_delay_ms=0):
     rows, end, _ = fixture()
     rows[0].update(Mode="mixed", Window="mixed", Waves=4)
     last = copy.deepcopy(rows[-1])
-    last.update(Wave=3, WallMS=BASE+180000, DoneNS=3*PERIOD+30*MS, Ledger=ledger(20, 3),
-                Resources=resources(BASE+180035))
+    at = BASE + 180000 + last_delay_ms
+    start = 3*PERIOD + last_delay_ms*MS
+    last.update(Wave=3, WallMS=at, DoneNS=start+30*MS, Ledger=ledger(20, 3), Resources=resources(at+35))
     for p in last["Pulses"]:
-        p["SentNS"] += PERIOD
-        p["DoneNS"] += PERIOD
-        p["RefreshedMS"] += 60000
-        p["ExpiresMS"] += 60000
+        p["SentNS"] += PERIOD + last_delay_ms*MS
+        p["DoneNS"] += PERIOD + last_delay_ms*MS
+        p["RefreshedMS"] += 60000 + last_delay_ms
+        p["ExpiresMS"] += 60000 + last_delay_ms
     last["Pulses"][2]["LicenseMS"] += 60000
-    last["Renewals"][0].update(Client=2, Request="3"*32, SentNS=3*PERIOD, DoneNS=3*PERIOD+MS)
+    last["Renewals"][0].update(Client=2, Request="3"*32, SentNS=start, DoneNS=start+MS)
     rows.append(last)
-    end.update(EndMS=BASE+180040, ElapsedNS=180040*MS, Waves=4, Heartbeats=80, Renewals=3, Replays=3)
+    end.update(EndMS=at+40, ElapsedNS=start+40*MS, Waves=4, Heartbeats=80, Renewals=3, Replays=3)
     for index, w in enumerate(rows[1:]):
-        target = index * PERIOD
+        target = (w["WallMS"] - BASE) * MS
 
         def operations(count, offset):
             return [dict(Client=i, Reference=f"{index * 100 + offset + i:032x}", SentNS=target+MS,
@@ -109,12 +110,15 @@ class CapacityTest(unittest.TestCase):
         self.normal = self.root / "normal-20.jsonl"
         self.controls = self.root / "controls-20.json"
 
-    def save(self, rows, end, checks):
+    def save(self, rows, end, checks=None):
         # Recompute the digest after tampering to exercise business checks too.
         raw = b"".join((json.dumps(row) + "\n").encode() for row in rows)
-        end["SHA256"] = checks["NormalSHA256"] = hashlib.sha256(raw).hexdigest()
-        self.normal.write_bytes(raw + (json.dumps(end) + "\n").encode())
-        self.controls.write_bytes((json.dumps(checks) + "\n").encode())
+        end["SHA256"] = hashlib.sha256(raw).hexdigest()
+        path = self.normal if checks is not None else self.root / "mixed-20.jsonl"
+        path.write_bytes(raw + (json.dumps(end) + "\n").encode())
+        if checks is not None:
+            checks["NormalSHA256"] = end["SHA256"]
+            self.controls.write_bytes((json.dumps(checks) + "\n").encode())
 
     def test_real_time_plan_includes_both_endpoints(self):
         for clients, waves, beats in [(10000, 4321, 43210000), (30000, 1441, 43230000)]:
@@ -269,15 +273,30 @@ class CapacityTest(unittest.TestCase):
         with self.assertRaisesRegex(Invalid, "profile"):
             verify(self.root, "soak")
 
+    def test_all_operations_respect_scheduled_and_observed_wave_start(self):
+        # With a late start the common launch signal, less the existing
+        # cross-clock tolerance, is stricter than the planned 60 s cadence.
+        failures = {"Pulses": "heartbeat interval", "Renewals": "renewal interval",
+                    "Properties": "mixed operation interval", "Commands": "mixed operation interval",
+                    "Readers": "log subscription"}
+        for delay_ms, earliest in ((0, 3*PERIOD), (500, 3*PERIOD+400*MS)):
+            for key, reason in failures.items():
+                with self.subTest(delay_ms=delay_ms, operation=key):
+                    rows, end = mixed_fixture(delay_ms)
+                    wave = rows[-1]
+                    group = wave if key in wave else wave["Mix"]
+                    operation = group[key][-1]
+                    operation["SentNS"] = earliest
+                    self.save(rows, end)
+                    verify(self.root, "mixed")
+                    operation["SentNS"] -= 1
+                    self.save(rows, end)
+                    with self.assertRaisesRegex(Invalid, reason):
+                        verify(self.root, "mixed")
+
     def test_mixture_requires_each_layer_and_all_three_command_receipts(self):
         fixture_rows, end = mixed_fixture()
-
-        def write(rows):
-            self.save(rows, end, {})
-            self.controls.unlink()
-            self.normal.replace(self.root / "mixed-20.jsonl")
-
-        write(fixture_rows)
+        self.save(fixture_rows, end)
         summary = verify(self.root, "mixed")["reports"][0]
         self.assertEqual(summary["heartbeats"], 80)
         self.assertEqual(set(summary["by_wave"][2]["mix"]["commands"]), set(PROTOCOLS))
@@ -287,7 +306,7 @@ class CapacityTest(unittest.TestCase):
         # interrupted first mixed run independently of the completion marker.
         case = copy.deepcopy(fixture_rows)
         case[3]["Resources"]["FailedWrites"] = 1
-        write(case)
+        self.save(case, end)
         with self.assertRaisesRegex(Invalid, "unexpected database write failure"):
             verify(self.root, "mixed")
         # Three slow MQTT TLS heartbeats in one wave fail its P95 even
@@ -298,10 +317,10 @@ class CapacityTest(unittest.TestCase):
             wave["Pulses"][i]["DoneNS"] = PERIOD + 1051 * MS
         wave["DoneNS"] = PERIOD + 1474 * MS
         wave["Resources"]["AtMS"] = BASE + 61480
-        write(case)
+        self.save(case, end)
         with self.assertRaisesRegex(Invalid, "heartbeat latency limit"):
             verify(self.root, "mixed")
-        write(fixture_rows)
+        self.save(fixture_rows, end)
         path = self.root / "mixed-20.jsonl"
         path.write_bytes(b"".join(path.read_bytes().splitlines(keepends=True)[:4]))
         with self.assertRaisesRegex(Invalid, "incomplete record"):
@@ -318,7 +337,7 @@ class CapacityTest(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(Invalid):
                 case = copy.deepcopy(fixture_rows)
                 edit(case[-1]["Mix"])
-                write(case)
+                self.save(case, end)
                 verify(self.root, "mixed")
 
     def test_inclusive_latency_limits_and_nearest_rank(self):

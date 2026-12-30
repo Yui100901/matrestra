@@ -13,6 +13,7 @@ import time
 
 SECOND = 1_000_000_000
 PERIOD = 60 * SECOND
+CLOCK_TOLERANCE_MS = 100
 PROTOCOLS = ("https", "wss", "mqtts")
 SOAK_HOURS = {10_000: 72, 30_000: 24}
 STEPS = (20, 40, 100)
@@ -158,18 +159,18 @@ def manifest(m, mode):
               m["RegisterMS"] + r["DoneNS"] // 1_000_000 <= m["Registered"]["AtMS"],
               "registration interval")
         activation = r["LicenseMS"] - m["InitialSeconds"] * 1000
-        check(m["RegisterMS"] + r["SentNS"] // 1_000_000 - 100 <= activation <=
-              m["RegisterMS"] + r["DoneNS"] // 1_000_000 + 100, "activation term mismatch")
+        check(m["RegisterMS"] + r["SentNS"] // 1_000_000 - CLOCK_TOLERANCE_MS <= activation <=
+              m["RegisterMS"] + r["DoneNS"] // 1_000_000 + CLOCK_TOLERANCE_MS, "activation term mismatch")
     return goal
 
 
-def beat(b, i, start_ms, target, done):
+def beat(b, i, start_ms, earliest_send, done):
     fields(b, "Client SentNS DoneNS StartedMS RefreshedMS ExpiresMS LicenseMS", "OK")
     check(b["Client"] == i and b["OK"] is True, "missing, duplicate or rejected heartbeat")
-    check(target <= b["SentNS"] <= b["DoneNS"] <= done, "invalid heartbeat interval")
+    check(earliest_send <= b["SentNS"] <= b["DoneNS"] <= done, "invalid heartbeat interval")
     refreshed = b["RefreshedMS"]
-    check(start_ms + b["SentNS"] // 1_000_000 - 100 <= refreshed <=
-          start_ms + b["DoneNS"] // 1_000_000 + 100, "refresh outside request window")
+    check(start_ms + b["SentNS"] // 1_000_000 - CLOCK_TOLERANCE_MS <= refreshed <=
+          start_ms + b["DoneNS"] // 1_000_000 + CLOCK_TOLERANCE_MS, "refresh outside request window")
     check(0 < b["StartedMS"] <= refreshed and refreshed + 120_000 == b["ExpiresMS"] <= b["LicenseMS"],
           "invalid 120-second lease")
     return ms(b["DoneNS"] - b["SentNS"])
@@ -183,7 +184,7 @@ def continuity(previous, current):
           "broken lease continuity")
 
 
-def renewals(rows, wave, size, done, terms, seconds, seen):
+def renewals(rows, wave, size, earliest_send, done, terms, seconds, seen):
     array(rows, size // 20 if wave else 0)
     changed = {}
     retries = 0
@@ -191,7 +192,7 @@ def renewals(rows, wave, size, done, terms, seconds, seen):
         fields(r, "Client SentNS DoneNS BeforeMS AfterMS Applied Replays", "Request")
         i = j * 20 + (wave - 1) % 20
         check(r["Client"] == i and r["Applied"] == 1, "wrong renewal rotation or duplicate effect")
-        check(wave * PERIOD <= r["SentNS"] <= r["DoneNS"] <= done, "invalid renewal interval")
+        check(earliest_send <= r["SentNS"] <= r["DoneNS"] <= done, "invalid renewal interval")
         check(r["BeforeMS"] == terms[i] and r["AfterMS"] == terms[i] + seconds * 1000, "incorrect extension")
         check(type(r["Request"]) is str and re.fullmatch("[0-9a-f]{32}", r["Request"]), "invalid renewal reference")
         try:
@@ -203,16 +204,15 @@ def renewals(rows, wave, size, done, terms, seconds, seen):
     return changed, retries
 
 
-def mixture(mix, index, done, references):
+def mixture(mix, index, earliest_send, done, references):
     fields(mix, "Collections", "Properties Commands Readers")
     report = {}
-    target = index * PERIOD
     for name, count in (("Properties", 20 if index >= 1 else 0), ("Commands", 3 if index >= 2 else 0)):
         array(mix[name], count)
         durations = {p: Counter() for p in PROTOCOLS}
         for i, r in enumerate(mix[name]):
             fields(r, "Client SentNS DoneNS", "Reference Accepted Replayed Settled")
-            check(i == r["Client"] and target <= r["SentNS"] <= r["DoneNS"] <= done,
+            check(i == r["Client"] and earliest_send <= r["SentNS"] <= r["DoneNS"] <= done,
                   "mixed operation interval or client")
             check(r["Accepted"] is True and r["Replayed"] is True and r["Settled"] is True,
                   "missing mixed receipt or duplicate handling")
@@ -228,7 +228,7 @@ def mixture(mix, index, done, references):
     check(mix["Collections"] == int(readers > 0), "log collection was not coalesced")
     for i, r in enumerate(mix["Readers"]):
         fields(r, "Reader SentNS DoneNS", "Redacted")
-        check(i == r["Reader"] and target <= r["SentNS"] <= r["DoneNS"] <= done and r["Redacted"] is True,
+        check(i == r["Reader"] and earliest_send <= r["SentNS"] <= r["DoneNS"] <= done and r["Redacted"] is True,
               "invalid log subscription evidence")
     return dict(**report, readers=readers, collections=mix["Collections"])
 
@@ -257,18 +257,21 @@ def normal(stream, mode, seen, earliest=0):
         target, done = index * PERIOD, w["DoneNS"]
         check(target <= done < target + PERIOD, "wave did not finish within 60 seconds")
         wall = w["WallMS"] - m["StartMS"]
-        check(target // 1_000_000 - 100 <= wall <= done // 1_000_000 + 100, "invalid wave wall clock")
+        check(target // 1_000_000 - CLOCK_TOLERANCE_MS <= wall <= done // 1_000_000 + CLOCK_TOLERANCE_MS,
+              "invalid wave wall clock")
         check(last["AtMS"] <= w["WallMS"], "previous snapshot follows wave start")
+        # measure() records WallMS before releasing all jobs together. Apply
+        # clock tolerance only to that observation, never to the schedule.
+        earliest_send = max(target, (wall - CLOCK_TOLERANCE_MS) * 1_000_000)
         longest_wave = max(longest_wave, done - target)
         array(w["Pulses"], size)
-        changes, replayed = renewals(w["Renewals"], index, size, done, terms, m["RenewSeconds"], seen)
+        changes, replayed = renewals(w["Renewals"], index, size, earliest_send, done, terms, m["RenewSeconds"], seen)
         if mode != "soak":
             check(all(r["Replays"] == 1 for r in changes.values()), "short replay control missing")
         retries += replayed
         counts = Counter()
         for i, b in enumerate(w["Pulses"]):
-            elapsed = beat(b, i, m["StartMS"], target, done)
-            check(wall <= b["SentNS"] // 1_000_000 + 100, "heartbeat precedes wave")
+            elapsed = beat(b, i, m["StartMS"], earliest_send, done)
             # The renewal and heartbeat can race for the same SQLite writer.
             # Permit either committed term only when the two calls overlap.
             renewal = changes.get(i)
@@ -294,7 +297,7 @@ def normal(stream, mode, seen, earliest=0):
         resources(w["Resources"], last, required=mode == "soak")
         writer_ns = w["Resources"]["WriterWaitNS"] - last["WriterWaitNS"]
         last = w["Resources"]
-        check(last["AtMS"] >= w["WallMS"] and last["AtMS"] + 100 >= m["StartMS"] + done // 1_000_000,
+        check(last["AtMS"] >= w["WallMS"] and last["AtMS"] + CLOCK_TOLERANCE_MS >= m["StartMS"] + done // 1_000_000,
               "resources precede wave")
         for key in peak:
             peak[key] = max(peak[key], last[key])
@@ -303,7 +306,7 @@ def normal(stream, mode, seen, earliest=0):
                                     renewals=len(changes), retries=replayed, writer_wait_ms=ms(writer_ns),
                                     **summary(counts)))
         if mode == "mixed":
-            wave_report[-1]["mix"] = mixture(w["Mix"], index, done, references)
+            wave_report[-1]["mix"] = mixture(w["Mix"], index, earliest_send, done, references)
 
     body_bytes = stream.tell() - body_start
     end = line(stream)
