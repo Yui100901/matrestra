@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { pauseResponse, resumeResponse } from './authorization-checks.mjs'
 import { observeSpaces, switchAfterCheck } from './space-picker.mjs'
 import { api, apply, field, settledDialog, verify } from './live.mjs'
 import { memberSaves } from './member-saves.mjs'
@@ -83,6 +84,23 @@ async function checkSessionRevocation(person, other, url) {
   assert.ok(after[0].current && after[0].id === current.id)
 }
 
+// Hold just the enable notification. Its inventory refresh can otherwise
+// disable the next confirmation between pointer down and pointer up.
+async function observeActivation(page) {
+  await page.addInitScript(() => {
+    const on = EventSource.prototype.addEventListener
+    EventSource.prototype.addEventListener = function (type, callback, ...args) {
+      if (type !== 'modules' || !this.url.endsWith('/me/events')) return on.call(this, type, callback, ...args)
+      on.call(this, 'ready', () => { window.moduleConnection = true }, { once: true })
+      return on.call(this, type, event => {
+        if (!window.holdActivation) return callback.call(this, event)
+        window.holdActivation = false
+        window.releaseActivation = () => callback.call(this, event)
+      }, ...args)
+    }
+  })
+}
+
 const browser = await launch()
 try {
   await withHost('dist', async (url, code) => {
@@ -97,6 +115,7 @@ try {
       return page
     }
     const admin = await view(320)
+    await observeActivation(admin)
     await admin.goto(url)
     await heading(admin, '初始化管理员')
     await noOverflow(admin)
@@ -160,11 +179,27 @@ try {
     await button(admin, '取消').click()
     await text(notes, '已停用').waitFor()
     await button(details, '预检启用').click()
+    await admin.waitForFunction(() => window.moduleConnection)
+    await admin.evaluate(() => { window.holdActivation = true })
     await button(admin, '确认启用').click()
     await text(notes, '已启用').waitFor()
     await button(details, '预检停用').click()
-    await admin.getByRole('dialog').getByText(/停用影响所有空间.*保留已有数据/).waitFor()
-    await button(admin, '确认停用').click()
+    const stop = await settledDialog(admin, { name: '变更影响预览' })
+    await stop.getByText(/停用影响所有空间.*保留已有数据/).waitFor()
+    const confirmStop = button(stop, '确认停用')
+    await admin.waitForFunction(() => !!window.releaseActivation)
+    await pauseResponse(admin, '/api/v1/modules')
+    await admin.evaluate(() => window.releaseActivation())
+    await admin.waitForFunction(() => !!window.finishInspection)
+    await text(stop, '正在重新核对模块状态…').waitFor()
+    assert.ok(await confirmStop.isDisabled())
+    await resumeResponse(admin)
+    const [stopped] = await Promise.all([
+      admin.waitForResponse(url + '/api/v1/modules/apply'),
+      confirmStop.click(),
+    ])
+    assert.equal(stopped.status(), 200)
+    assert.equal((await stopped.json()).state, 'disabled')
     await text(notes, '已停用').waitFor()
     console.log('Live module dependency and change confirmation passed')
     const addCalls = observeRequests(admin)
