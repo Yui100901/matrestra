@@ -39,7 +39,8 @@ export default function Listing({ canIssue, query, data, busy, failed, update, o
         <div className={s.grow}>
           <strong>{labels.get(v.productId) ?? v.productId} · …{v.hint}</strong>
           <div><CopyableID value={v.id} label="复制许可编号" /></div>
-          <div className={s.muted}>{v.activatedAt ? '截止 ' + at(v.expiresAt) : '首次激活后 ' + term(v.terms)}
+          <div className={s.muted}>{v.activatedAt ? '截止 ' + at(v.expiresAt) :
+            v.terms.durationMonths || v.terms.durationSeconds ? '首次激活后 ' + term(v.terms) : remaining(v, data.asOf)}
             {v.state === 'active' && !v.archivedAt && ' · 剩余 ' + remaining(v, data.asOf)}</div>
         </div>
         <div>

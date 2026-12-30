@@ -216,7 +216,7 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
   }
 
   async function unchanged({ change, impact }: Plan) {
-    return snapshot(await client.call('licensePreview', change)) === snapshot(impact)
+    return snapshot(await client.call('licensePreview', change), change) === snapshot(impact, change)
   }
 
   function setup() {

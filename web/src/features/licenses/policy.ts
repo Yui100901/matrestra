@@ -109,11 +109,13 @@ export function cutoverSummary(c: LicenseCutover): [string, string][] {
     ['操作人已核验', '原许可有效，旧端已拒绝登记、兑换、补发、续期和心跳']]
 }
 
-// The server sets timestamps at commit. Compare the access outcome and the
-// live dependencies without treating a later clock sample as a conflict.
-export function snapshot(v: LicenseImpact) {
+// The server sets timestamps at commit. An expired monthly renewal also
+// takes its anniversary from that UTC+8 date, even for equal month lengths.
+export function snapshot(v: LicenseImpact, change: LicenseChange) {
+  const renewalDate = change.action === 'renew' && change.months && v.current?.state === 'expired'
+    ? Math.floor((v.asOf + 8 * 3600 * 1000) / (day * 1000)) : undefined
   return JSON.stringify([v.current, v.next?.state, v.next?.terms, v.productRevision, v.destinationRevision, v.deviceRevision,
-    v.affected, v.occupied, v.displaced, v.overLimit, v.repeated])
+    v.affected, v.occupied, v.displaced, v.overLimit, v.repeated, renewalDate])
 }
 
 export function summary(c: LicenseChange, impact: LicenseImpact): [string, string][] {

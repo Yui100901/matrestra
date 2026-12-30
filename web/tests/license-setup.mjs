@@ -196,6 +196,9 @@ async function calendarSubscription(page, url, productId, password) {
     await text(period, total ? total + ' 个月' : '需续期后激活').waitFor()
     await page.getByText('本次' + action + ' ' + count + ' 个月').waitFor()
   }
+  await button(page, '返回清单').click()
+  await text(row, '需续期后激活').waitFor()
+  await button(row, '许可详情').click()
   await button(page, '续期').click()
   await month(1).click()
   await days.click()

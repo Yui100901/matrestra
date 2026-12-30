@@ -7,6 +7,7 @@ import (
 
 	identity "github.com/Yui100901/matrestra/internal/modules/identity/contract"
 	"github.com/Yui100901/matrestra/internal/modules/licenses/contract"
+	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
 // Reconciliation and disabling commercial admission both discard ephemeral
@@ -70,9 +71,11 @@ type occupied struct {
 	since, last, until, grace int64
 }
 
-func holders(ctx context.Context, tx *sql.Tx, space, id string, now int64) ([]occupied, error) {
+// Match the capacity predicate used by occupy and reconcileSeats. A
+// refresh ahead of our clock still reserves capacity but grants no access.
+func unexpiredSeats(ctx context.Context, tx *sql.Tx, space, id string, now int64) ([]occupied, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT binding_id,installation_id,session_generation,key_version,started_at,refreshed_at,expires_at,grace_until
- FROM license_leases WHERE space_id=? AND license_id=? AND refreshed_at<=? AND expires_at>? ORDER BY started_at,binding_id`, space, id, now, now)
+ FROM license_leases WHERE space_id=? AND license_id=? AND expires_at>? ORDER BY started_at,binding_id`, space, id, now)
 	if err != nil {
 		return nil, err
 	}
@@ -97,11 +100,21 @@ func planDisplacement(ctx context.Context, tx *sql.Tx, space string, o *operatio
 	default:
 		return nil
 	}
-	all, err := holders(ctx, tx, space, c.ID, o.now)
+	all, err := unexpiredSeats(ctx, tx, space, c.ID, o.now)
 	if err != nil {
 		return err
 	}
+	// During a clock rollback, never rank a hidden holder against the
+	// reviewed installations or truncate a lease before its last refresh.
+	rank := c.Limits != nil && c.Limits.SeatLimit > 0 && len(all) > c.Limits.SeatLimit
+	truncate := c.Action == "shorten" && o.next.ExpiresAt > o.now
 	for i, v := range all {
+		if v.last > o.now {
+			if rank || truncate {
+				return access.ErrConflict
+			}
+			continue
+		}
 		if c.BindingID != "" && c.BindingID != v.binding {
 			continue
 		}
