@@ -8,6 +8,7 @@ import { useRead } from '../../patterns/useRead'
 import { Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { has } from '../inventory/labels'
+import AgentMetrics from './AgentMetrics'
 import Onboarding from '../inventory/Onboarding'
 import s from '../../patterns/Fields.module.css'
 import css from './Servers.module.css'
@@ -36,6 +37,8 @@ export default function NodeAgent({ context, server, device, now, refresh, error
   const tls = useRead(client, 'deviceTLSStatus', !interrupted && !!endpoints.deviceTLSStatus &&
     account.member.installationRoot && account.permissions.includes('identity.listener'), scope)
   const rights = caps.data?.objects.find(o => o.id === server.id && o.module === 'identity')?.actions
+  const metrics = server.typeId === 'builtin.server' && server.version === 2
+  const observe = !!caps.data?.objects.some(o => o.id === server.id && o.module === 'telemetry' && o.actions.includes('telemetry.read'))
   const listener = tls.data
   const unavailable = modules.data?.filter(m => ['identity', 'https'].includes(m.id) && m.state !== 'enabled')
   const problem = !endpoints.deviceList ? '当前安装包未包含设备接入，请使用 resources、sensors 或 complete 组合。' :
@@ -58,7 +61,9 @@ export default function NodeAgent({ context, server, device, now, refresh, error
         ['空闲截止', date(device.idleUntil)], ['能力版本', String(server.version)], ['密钥版本', String(device.keyVersion || '—')],
         ['公钥指纹前缀', device.keyHint || '未签发'], ['登记截止', date(device.expiresAt)],
       ]} />}
-      {device && device.state !== 'new' && <Onboarding client={client} account={account} node={server}
+      {device && metrics && <AgentMetrics key={device.generation} client={client} device={device} allowed={observe} scope={scope} />}
+      {!metrics && <span>当前类型版本不提供代理采集。内置服务器 v1 可在编辑服务器时选择升级至 v2。</span>}
+      {device && !metrics && device.state !== 'new' && <Onboarding client={client} account={account} node={server}
         device={device} caps={caps.data} refresh={refresh} />}
       {device && rights && !rights.includes('identity.enroll') && <span>签发注册码需要这台服务器的接入登记权限。</span>}
       <strong>1 · 核对设备 HTTPS 入口</strong>
@@ -75,6 +80,7 @@ export default function NodeAgent({ context, server, device, now, refresh, error
       <strong>3 · 核对身份并连接</strong>
       <span>打开本机的接入操作，粘贴公钥，逐字核对指纹前缀后签发。在目标机按一次性窗口提示登记，人工准入需另一人批准。</span>
       <code className={s.code}>matrestra-node run --state ./node-data</code>
+      {metrics && <span>要采集 CPU、物理内存和系统盘使用率，请在 run 命令后追加 --metrics。默认关闭。</span>}
       <span>连接后刷新接入。需要中止时，从同一入口核对会话并强制下线、撤销或轮换。代理连接不代表 SSH 已通过测试。</span>
     </div>
   </Panel>

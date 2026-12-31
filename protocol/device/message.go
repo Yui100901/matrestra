@@ -69,6 +69,7 @@ type Challenge struct {
 	ExpiresAt int64  `json:"expiresAt"`
 }
 type Connect struct {
+	Metrics         bool   `json:"metrics,omitempty"`
 	ExclusiveServer bool   `json:"exclusiveServer,omitempty"`
 	Nonce           string `json:"nonce"`
 }

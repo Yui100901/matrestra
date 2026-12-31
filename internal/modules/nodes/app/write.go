@@ -86,6 +86,15 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 			return x, access.ErrInvalid
 		}
 		if c.Version != current.Version {
+			if c.TypeID == serverTypeID {
+				linked, err := s.Index.ReferencedBy(ctx, tx, a.Space, c.ID, "identity")
+				if err != nil {
+					return x, err
+				}
+				if linked {
+					return x, access.ErrConflict
+				}
+			}
 			if err := s.Check(ctx, tx, "nodes.types"); err != nil {
 				return x, err
 			}
@@ -196,7 +205,7 @@ func (s *Service) save(ctx context.Context, in api.SaveNode, profile *api.Server
 }
 
 func (s *Service) persist(ctx context.Context, tx *sql.Tx, space string, v *api.NodeDetail) error {
-	if v.TypeID == serverTypeID && v.Revision == 1 {
+	if v.TypeID == serverTypeID && (v.Revision == 1 || v.Version == 2) {
 		if err := ensureServerType(ctx, tx, space, v.Version); err != nil {
 			return err
 		}

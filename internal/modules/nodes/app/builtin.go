@@ -14,25 +14,41 @@ import (
 const serverTypeID = "builtin.server"
 
 // This is an immutable release. Keep v1 resolvable if a newer head is added.
-func serverType() api.NodeType {
-	return api.NodeType{
-		ID: serverTypeID, Builtin: true, Name: "服务器", Kind: "server", Version: 1,
+func serverType(version int64) api.NodeType {
+	v := api.NodeType{
+		ID: serverTypeID, Builtin: true, Name: "服务器", Kind: "server", Version: version,
 		Schema: api.NodeSchema{Properties: []api.FieldSpec{}, Actions: []api.ActionSpec{}, Events: []api.EventSpec{}},
 	}
+	if version == 2 {
+		low, high := 0.0, 100.0
+		props := []api.FieldSpec{
+			{Key: "system", Type: "string", MaxLength: 16, Choices: []string{"linux", "windows"}},
+			{Key: "architecture", Type: "string", MaxLength: 16, Choices: []string{"amd64", "arm64", "386", "arm", "riscv64", "ppc64le", "s390x", "loong64"}},
+		}
+		for _, key := range []string{"cpu", "memory", "disk"} {
+			props = append(props, api.FieldSpec{Key: key, Type: "number", Unit: "%", Minimum: &low, Maximum: &high},
+				api.FieldSpec{Key: key + "_status", Type: "string", MaxLength: 16, Choices: []string{"ok", "unavailable", "permission", "reset", "empty"}})
+		}
+		for i := range props {
+			props[i].FreshSeconds = 150
+		}
+		v.Schema.Properties = props
+	}
+	return v
 }
 
 // The definition is available immediately, also in spaces with no rows in
 // this module. Materialize its foreign keys only on the first real write,
 // in the same transaction as the instance (including table imports).
 func ensureServerType(ctx context.Context, tx *sql.Tx, space string, version int64) error {
-	v := serverType()
-	if version != v.Version {
+	v := serverType(version)
+	if version != 1 && version != 2 {
 		return access.ErrInvalid
 	}
 	// The empty directory key is illegal for users. The release carries the
 	// visible name, leaving the existing unique user name index untouched.
 	if _, err := tx.ExecContext(ctx, `INSERT INTO node_types(space_id,id,kind,name,version)
- VALUES(?,?,?,'',?) ON CONFLICT(space_id,id) DO NOTHING`, space, v.ID, v.Kind, v.Version); err != nil {
+ VALUES(?,?,?,'',?) ON CONFLICT(space_id,id) DO UPDATE SET version=max(node_types.version,excluded.version) WHERE node_types.version<excluded.version`, space, v.ID, v.Kind, v.Version); err != nil {
 		return err
 	}
 	data, err := json.Marshal(v.Schema)

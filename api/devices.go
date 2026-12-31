@@ -3,6 +3,7 @@ package api
 // Device is a safe operational projection. Public keys, session references
 // and one-time registration credentials have no place in the list.
 type Device struct {
+	AgentMetrics  bool   `json:"agentMetrics,omitempty"`
 	NodeAgent     bool   `json:"nodeAgent,omitempty"`
 	AgentLastSeen int64  `json:"agentLastSeen,omitempty"`
 	ChannelReady  bool   `json:"channelReady"`

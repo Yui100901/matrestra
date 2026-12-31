@@ -62,7 +62,7 @@ func enroll(ctx context.Context, dir string, s state, id terminal.Identity, inpu
 		}
 		return errUnknown
 	}
-	s.Phase, s.Identity = phase, client.Identity()
+	s.Phase, s.Identity, s.TypeID = phase, client.Identity(), input.TypeID
 	if s.save(dir) != nil {
 		return errUnknown
 	}
@@ -86,9 +86,10 @@ func pause(ctx context.Context, d time.Duration) bool {
 }
 
 type runner struct {
-	client *terminal.Client
-	out    io.Writer
-	wait   func(context.Context, time.Duration) bool
+	client  *terminal.Client
+	options terminal.NodeOptions
+	out     io.Writer
+	wait    func(context.Context, time.Duration) bool
 }
 
 // Keep the same session through short outages. After idle expiry only
@@ -96,8 +97,16 @@ type runner struct {
 func (r runner) run(ctx context.Context) error {
 	c := r.client
 	var generation int64
+	var stopReports context.CancelFunc
+	stop := func() {
+		if stopReports != nil {
+			stopReports()
+			stopReports = nil
+		}
+	}
 	delay := time.Second
 	defer func() {
+		stop()
 		if c.Generation() == 0 {
 			return
 		}
@@ -112,7 +121,8 @@ func (r runner) run(ctx context.Context) error {
 	for ctx.Err() == nil {
 		var err error
 		if c.Generation() == 0 {
-			err = c.ConnectServer(ctx, generation)
+			stop()
+			err = c.ConnectNode(ctx, generation, r.options)
 		} else {
 			err = c.Renew(ctx)
 			if errors.Is(err, terminal.ErrSession) {
@@ -126,12 +136,16 @@ func (r runner) run(ctx context.Context) error {
 				fmt.Fprintln(r.out, "会话已续签")
 			}
 			generation = c.Generation()
+			if r.options.Metrics && stopReports == nil {
+				stopReports = startReporting(ctx, c, generation)
+			}
 			delay = time.Second
 			if !r.wait(ctx, time.Minute) {
 				break
 			}
 			continue
 		}
+		stop()
 		if ctx.Err() != nil {
 			break
 		}
