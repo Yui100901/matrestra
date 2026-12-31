@@ -44,7 +44,7 @@ export default function GlobalSearch({ client, links, menu, navigate }: Props) {
     <Button ref={trigger} className={s.trigger} aria-label="全局搜索" aria-haspopup="dialog"
       aria-keyshortcuts="Control+k Meta+k" title="全局搜索 · Ctrl / ⌘ K"
       icon={<SearchOutlined aria-hidden="true" />} onClick={start}>
-      <span className={s.caption}>搜索 <kbd>Ctrl / ⌘ K</kbd></span>
+      <span className={s.caption}>全局搜索 <kbd>Ctrl / ⌘ K</kbd></span>
     </Button>
     <Modal open={open} width={640} title="全局搜索" footer={null} centered destroyOnHidden
       className={s.dialog} onCancel={() => show(false)} focusable={{ focusTriggerAfterClose: false }}
@@ -77,7 +77,10 @@ function Picker({ client, links, menu, input, pick }: Omit<Props, 'navigate'> & 
   const { data, error, loading, retry } = useResourceSearch(client, remote ? keyword : '', kind, offset)
   const matches = !keyword || kind && kind !== 'menu' || offset ? [] : findMenu(menu, keyword)
   const menuFirst = matches[0]?.rank === 0
-  const menus: Choice[] = matches.map(({ link, title, href }) => ({ name: title, href, icon: link.icon, label: link.section || '功能' }))
+  const menus: Choice[] = matches.map(({ link, title, href }) => ({
+    name: title, href, icon: link.icon,
+    label: link.domain && title !== link.domain.label ? link.domain.label : link.section || '功能',
+  }))
   const results: Choice[] = (data?.items ?? []).flatMap(hit => {
     const link = resourceTarget(hit, links)
     if (!link) return []

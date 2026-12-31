@@ -264,6 +264,7 @@ try {
     await open()
     await kind.selectOption('menu')
     await query.fill('节点清单')
+    await text(results.first(), '节点清单').waitFor()
     await text(results.first(), '节点管理').waitFor()
     await query.press('Enter')
     await page.waitForURL(url + '/console/nodes')

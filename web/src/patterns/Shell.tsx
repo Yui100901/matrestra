@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Button, Drawer, Input } from 'antd'
-import { DownOutlined, MenuOutlined, SearchOutlined } from '@ant-design/icons'
+import { DownOutlined, ExpandAltOutlined, MenuOutlined, SearchOutlined, ShrinkOutlined } from '@ant-design/icons'
 import mark from '../design/mark.svg'
 import { matchesSearch } from './search'
 import s from './Shell.module.css'
@@ -49,6 +49,7 @@ export function Shell({ context, active, links, actions, children, footer, navig
   const [query, search] = useState('')
   const [collapsed, fold] = useState<string[]>([])
   const domain = links.find(link => link.domain?.current)?.domain
+  const currentSection = links.find(link => link.domain?.current || link.id === active)?.section
   const rail = useRef<HTMLElement>(null)
   const focusAfterClose = useRef<HTMLElement | null>(null)
   useEffect(() => {
@@ -79,6 +80,27 @@ export function Shell({ context, active, links, actions, children, footer, navig
   }, [open])
 
   const term = query.trim().toLowerCase()
+  // Follow a deep link in the rail without moving the page or taking focus
+  // from an editor. A manual collapse remains in effect until navigation.
+  useEffect(() => {
+    if (currentSection) fold(list => list.includes(currentSection) ? list.filter(v => v !== currentSection) : list)
+  }, [active, currentSection])
+  useEffect(() => {
+    if (term || !currentSection) return
+    function reveal() {
+      const entry = rail.current?.querySelector<HTMLElement>('a[aria-current="page"]')
+      if (!entry?.offsetWidth) return
+      const pane = entry.closest<HTMLElement>(matchMedia('(max-height: 460px)').matches ? '.' + s.entries : '.' + s.groups)
+      if (!pane) return
+      const box = entry.getBoundingClientRect()
+      const bounds = pane.getBoundingClientRect()
+      if (box.top < bounds.top) pane.scrollTop += box.top - bounds.top - 32
+      else if (box.bottom > bounds.bottom) pane.scrollTop += box.bottom - bounds.bottom + 12
+    }
+    const frame = requestAnimationFrame(reveal)
+    window.addEventListener('resize', reveal)
+    return () => { cancelAnimationFrame(frame); window.removeEventListener('resize', reveal) }
+  }, [term, active, currentSection])
   // Exact page names and IDs take precedence over keywords and group names.
   const exact = term && links.find(link => link.label.toLowerCase() === term || link.id === term)
   const fixed = term ? [] : links.filter(link => link.pinned && !link.searchOnly)
@@ -95,6 +117,9 @@ export function Shell({ context, active, links, actions, children, footer, navig
   // Keep the supplied order after the exact match and ungrouped links.
   const rank = (section: string) => exact && exact.section === section ? -2 : !section ? -1 : 0
   const groups = Array.from(grouped).sort(([a], [b]) => rank(a) - rank(b))
+  const sections = groups.map(([name]) => name).filter(Boolean)
+  const expanding = sections.some(name => collapsed.includes(name))
+  const label = expanding ? '展开所有分组' : '收起所有分组'
   function go(href: string) {
     if (!navigate) return
     const section = links.find(item => item.href === href)?.section
@@ -109,13 +134,16 @@ export function Shell({ context, active, links, actions, children, footer, navig
   const row = (link: Link) => <MenuLink key={link.id} link={link} root={!term} active={active} go={navigate ? go : undefined} />
   const nav = <nav aria-label="功能导航" className={s.nav}>
     {navigate && links.length > 1 && <div className={s.search}>
-      <Input prefix={<SearchOutlined />} aria-label="查找菜单" placeholder={extraSearch ? '查找菜单或节点' : '查找菜单'} value={query} allowClear
+      <Input prefix={<SearchOutlined />} aria-label="查找菜单" placeholder={extraSearch ? '菜单或节点' : '查找菜单'} value={query} allowClear
         onChange={e => search(e.target.value)} onPressEnter={e => {
           const first = groups[0]?.[1][0]
           if (first && term && !e.nativeEvent.isComposing) go(first.href)
         }} onKeyDown={e => {
           if (e.key === 'Escape' && query) { e.stopPropagation(); search('') }
         }} />
+      {!term && sections.length > 1 && <Button type="text" aria-label={label} title={label}
+        icon={expanding ? <ExpandAltOutlined /> : <ShrinkOutlined />}
+        onClick={() => fold(expanding ? [] : sections)} />}
     </div>}
     <div className={s.entries}>
       {fixed.length > 0 && <div className={s.pinned}>{fixed.map(row)}</div>}
