@@ -1,7 +1,7 @@
 import { useLayoutEffect } from 'react'
 
 const storage = 'matrestra.audit.filters.v1'
-export const initial = { category: 'people', query: '', field: '', start: '', end: '', outcome: '' }
+export const initial = { category: 'people', query: '', subject: '', target: '', field: '', start: '', end: '', outcome: '' }
 type Ordinary = typeof initial
 
 // A reload starts a fresh query with the signed-in session's current scope.
@@ -14,12 +14,13 @@ export function restoredAudit(owner: string): { filter: Ordinary; expanded: bool
     if (!raw || raw.length > 4096) return
     const saved = JSON.parse(raw)
     if (saved.owner !== owner || !saved.filter) return
-    const { category, query, start, end, outcome, field } = saved.filter
-    if (!['people', 'devices', ''].includes(category) || !['', 'action', 'target', 'subject'].includes(field) ||
+    const { category, query, subject = '', target = '', start, end, outcome, field } = saved.filter
+    if (!['people', 'devices', ''].includes(category) || !['', 'action', 'target', 'subject', 'combined'].includes(field) ||
       !['', 'ok', 'denied', 'failed', 'unknown'].includes(outcome) ||
-      typeof query !== 'string' || query.length > 160 ||
+      ![query, subject, target].every(v => typeof v === 'string' && v.length <= 160 && !v.includes('\0')) ||
+      (field !== 'combined' && (subject || target)) ||
       ![start, end].every(v => typeof v === 'string' && (!v || v.length <= 32 && Number.isFinite(Date.parse(v))))) return
-    return { filter: { category, query, start, end, field, outcome }, expanded: saved.expanded === true }
+    return { filter: { category, query, subject, target, start, end, field, outcome }, expanded: saved.expanded === true }
   } catch { return }
 }
 

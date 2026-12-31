@@ -5771,6 +5771,8 @@ export interface AuditPage {
 }
 export interface AuditQuery {
   category?: string;
+  subject?: string;
+  target?: string;
   before: string;
   field: string;
   query: string;

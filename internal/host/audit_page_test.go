@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Yui100901/matrestra/api"
@@ -76,14 +77,49 @@ func TestAuditPageFiltersAndCursor(t *testing.T) {
 			t.Fatal("escaped scope or filter", filter, err)
 		}
 	}
-	for _, filter := range []api.AuditQuery{{Field: "actor"}, {Outcome: "wrong"}, {Start: 2, End: 2}, {Start: -1}} {
+	for _, filter := range []api.AuditQuery{
+		{Field: "actor"}, {Outcome: "wrong"}, {Start: 2, End: 2}, {Start: -1},
+		{Field: "combined", Subject: " ", Target: " "}, {Field: "combined", Target: "a\x00b"},
+		{Field: "combined", Subject: strings.Repeat("x", 641)}, {Field: "cause", Query: "id", Target: "a"},
+		{Subject: "unexpected"}, {Field: "target", Target: "unexpected"},
+	} {
 		if _, err := h.s.SearchAudit(ctx, filter); !errors.Is(err, app.ErrInvalid) {
 			t.Fatal("bad filter accepted", filter, err)
 		}
 	}
 	c := h.server(t)
 	_, key := c.send("/api/v1/login", api.Login{Space: "east", Handle: m.Handle, Password: testSecret + "-rotated"}, "", 200)
-	raw, _ := c.send("/api/v1/iam/audit/search", api.AuditQuery{Field: "target", Query: "asset-001"}, key, 200)
+	// Apply all terms before LIMIT, including on a resumed page. A term is
+	// literal, never a wildcard, and must match its own column.
+	both := api.AuditQuery{Field: "combined", Subject: " worKER ", Target: "ASSET-", Query: "CuSTom", Outcome: "ok"}
+	first, err := h.s.SearchAudit(ctx, both)
+	if err != nil || len(first.Items) != 100 || first.Next == "" || first.Items[0].Target != "asset-208" ||
+		!slices.Equal(first.Items[0].Matched, []string{"action", "subject", "target"}) {
+		t.Fatal("combined page", len(first.Items), err)
+	}
+	both.Before = first.Next
+	both.Target = "asset-001"
+	both.Query = ""
+	last, err := h.s.SearchAudit(ctx, both)
+	if err != nil || len(last.Items) != 1 || last.Items[0].Target != "asset-001" ||
+		!slices.Equal(last.Items[0].Matched, []string{"subject", "target"}) || last.HasTrace {
+		t.Fatal("combined cursor", last, err)
+	}
+	for _, q := range []api.AuditQuery{
+		{Field: "combined", Target: "asset-000"}, {Field: "combined", Target: "asset_%"},
+		{Field: "combined", Query: "internal-cause", Subject: "worker"}, {Field: "combined", Subject: "internal-principal"},
+		{Field: "combined", Target: "asset", Subject: "asset"}, {Field: "combined", Target: "asset", Query: "worker"},
+		{Field: "combined", Query: "custom", Subject: "worker", Outcome: "denied"},
+	} {
+		if v, err := h.s.SearchAudit(ctx, q); err != nil || len(v.Items) != 0 || v.HasTrace {
+			t.Fatal("nonmatching criteria", q, err)
+		}
+	}
+	raw, _ := c.send("/api/v1/iam/audit/search", both, key, 200)
+	if bytes.Contains(raw, []byte("internal-")) || !bytes.Contains(raw, []byte("asset-001")) {
+		t.Fatal("unexpected combined audit projection")
+	}
+	raw, _ = c.send("/api/v1/iam/audit/search", api.AuditQuery{Field: "target", Query: "asset-001"}, key, 200)
 	var view api.AuditPage
 	if json.Unmarshal(raw, &view) != nil || len(view.Items) != 1 || view.Items[0].Subject != "worker" || bytes.Contains(raw, []byte("internal-")) {
 		t.Fatal("wrong HTTP projection")
@@ -305,7 +341,20 @@ func TestAuditDirectoryAndCategories(t *testing.T) {
 	if v, err := h.s.SearchAudit(ctx, q); err != nil || len(v.Items) != 0 {
 		t.Fatal("login name without directory grant", v, err)
 	}
+	combined := api.AuditQuery{Field: "combined", Category: "people", Query: "群控", Subject: "WORKER1", Target: "target", Start: 10, End: 200}
+	checkCombined := func(n int) {
+		t.Helper()
+		v, err := h.s.SearchAudit(ctx, combined)
+		if err != nil || len(v.Items) != n || n > 0 && (v.Items[0].Subject != one.ID || v.Items[0].Action != "batches.accept") {
+			t.Fatal("combined directory filter", n, v, err)
+		}
+	}
+	checkCombined(0)
 	binding := h.bind(t, auditor, h.create(t, "成员目录", "iam.members"), domain.Whole)
+	checkCombined(1)
+	combined.Subject, combined.Target = "target", "WORKER1"
+	checkCombined(0)
+	combined.Subject, combined.Target = "WORKER1", "target"
 	q.Query = "WORKER1"
 	if v, err := h.s.SearchAudit(ctx, q); err != nil || len(v.Items) != 1 || v.Items[0].Subject != one.ID || v.Items[0].SubjectName != "值班员" || !slices.Equal(v.Items[0].Matched, []string{"subject"}) {
 		t.Fatal("visible login must distinguish identical display names", v, err)
@@ -353,6 +402,7 @@ func TestAuditDirectoryAndCategories(t *testing.T) {
 	if v, err := h.s.SearchAudit(ctx, q); err != nil || len(v.Items) != 0 {
 		t.Fatal(v, err)
 	}
+	checkCombined(0)
 	q.Query = "worker1"
 	if v, err := h.s.SearchAudit(ctx, q); err != nil || len(v.Items) != 0 {
 		t.Fatal("login name after revocation", v, err)
