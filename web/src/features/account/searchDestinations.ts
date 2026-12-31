@@ -15,6 +15,7 @@ const sources: Record<string, Source> = {
   repository: { label: '代码仓库', page: 'delivery', field: 'repository', parent: 'project' },
   build: { label: '构建记录', page: 'delivery', field: 'build', parent: 'project' },
   artifact: { label: '构建产物', page: 'delivery', field: 'artifact', parent: 'project' },
+  image: { label: 'Docker 镜像', page: 'images', field: 'image', parent: 'project' },
   container: { label: '容器操作', page: 'containers', field: 'operation', parent: 'project' },
   graph: { label: '执行图', page: 'engine', field: 'graph' },
   scene: { label: '场景', page: 'scenes', field: 'scene', parent: 'project' },
@@ -44,11 +45,21 @@ export function resourceTarget(hit: ResourceHit, links: Destination[]) {
   const query = new URLSearchParams()
   if (parent) query.set(parent, hit.parentId!)
   if (field === 'environment') query.set('tab', 'environments')
-  query.set(field, page === 'devices' ? hit.parentId! : hit.id)
+  if (hit.kind === 'image') {
+    if (hit.catalog || !hit.parentId || hit.targetId && !/^[A-Za-z0-9_.:-]{1,128}$/.test(hit.targetId)) return
+    if (hit.targetId) query.set('target', hit.targetId)
+    if (hit.status === 'registry' && /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$/.test(hit.id)) {
+      query.set('view', hit.targetId ? 'registry' : 'project-registry')
+      query.set('tag', hit.id)
+    } else if (hit.status === 'inventoried' && hit.targetId && /^sha256:[0-9a-f]{64}$/.test(hit.id)) {
+      query.set('image', hit.id)
+    } else return
+  } else query.set(field, page === 'devices' ? hit.parentId! : hit.id)
   return { href: projectRoute(link.href + '?' + query), label: source.label, icon: link.icon }
 }
 
 const states: Record<string, string> = {
+  inventoried: '近期盘点', registry: '仓库标签',
   active: '有效', enabled: '已启用', disabled: '已停用', draft: '草稿', published: '已发布',
   scheduled: '待发布', expired: '已过期', revoked: '已撤销', suspended: '已暂停', paused: '已暂停',
   pending: '待处理', issued: '已发放', bound: '已绑定', released: '已发布', available: '可用',

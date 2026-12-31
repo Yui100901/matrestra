@@ -20,7 +20,7 @@ import { BundleDownload } from './ArchiveBundle'
 import ImageInventory from './ImageInventory'
 import ImageTransfers from './ImageTransfers'
 import RecordView from './Record'
-import RegistrySettings, { ProjectRegistry } from './RegistrySettings'
+import RegistrySettings, { ProjectRegistry, validTag } from './RegistrySettings'
 import s from '../../patterns/Fields.module.css'
 import css from './Images.module.css'
 
@@ -60,12 +60,15 @@ function Main({ client, project, picker, fleet }: { client: Client; project: Pro
   const id = params.get('operation') ?? ''
   const targetId = params.get('target') ?? ''
   const image = params.get('image') ?? ''
+  const tag = params.get('tag') ?? ''
   const view = params.get('view') ?? 'local'
   const records = view === 'records' || !!id
   const projectSource = view === 'project-settings' || view === 'project-registry'
-  const invalid = ['operation', 'target', 'image', 'view'].some(k => params.getAll(k).length > 1) ||
+  const invalid = ['operation', 'target', 'image', 'view', 'tag'].some(k => params.getAll(k).length > 1) ||
     !views.includes(view) || projectSource && (params.has('target') || params.has('image') || params.has('operation')) || params.has('operation') && !identifier.test(id) ||
     params.has('target') && !identifier.test(targetId) ||
+    params.has('tag') && (!validTag.test(tag) || params.has('operation') ||
+      (view !== 'project-registry' && (view !== 'registry' || !targetId))) ||
     params.has('image') && (!targetId || !/^sha256:[0-9a-f]{64}$/.test(image) || view !== 'local')
   const { data: page, error, reload } = useQuery(client, 'containerList', {
     projectId: project.id, id, offset: view === 'records' && !id ? offset : 0,
@@ -83,7 +86,7 @@ function Main({ client, project, picker, fleet }: { client: Client; project: Pro
   function go(mode: string, server?: ContainerHost, selected = '', operation = '') {
     prepare(undefined)
     replaceQuery(q => {
-      for (const k of ['operation', 'image', 'target', 'view']) q.delete(k)
+      for (const k of ['operation', 'image', 'target', 'view', 'tag']) q.delete(k)
       q.set('project', project.id)
       if (mode !== 'local') q.set('view', mode)
       if (server) q.set('target', server.targetId)
@@ -154,7 +157,7 @@ function Main({ client, project, picker, fleet }: { client: Client; project: Pro
       </> :
       records ? <Records page={page} offset={offset} move={move} open={open} client={client} reload={reload} /> :
       projectSource ? (page.canImage ?
-        <ProjectRegistry key={project.id + view} client={client} projectId={project.id}
+        <ProjectRegistry key={JSON.stringify([project.id, view, tag])} initialTag={tag} client={client} projectId={project.id}
           mode={view === 'project-settings' ? 'settings' : 'list'}
           changed={() => { go('project-registry'); reload() }} /> :
         <NextStep kind="readonly" message="请先申请项目镜像管理权限。" />) :
@@ -174,7 +177,7 @@ function Main({ client, project, picker, fleet }: { client: Client; project: Pro
         </div>
       </Panel> :
       view === 'settings' || view === 'registry' ?
-        <RegistrySettings key={JSON.stringify([host, view])} client={client} host={host} canImage={page.canImage}
+        <RegistrySettings key={JSON.stringify([host, view, tag])} initialTag={tag} client={client} host={host} canImage={page.canImage}
           changed={() => { go('local', host); reload() }} mode={view === 'registry' ? 'list' : 'settings'}
           onPull={(tag, manifest) => prepare({ kind: 'pull', host, tag, manifest })} /> :
         <ImageInventory key={JSON.stringify(host)} client={client} page={page} host={host}
@@ -187,7 +190,7 @@ function Main({ client, project, picker, fleet }: { client: Client; project: Pro
 export default function Images({ client, account, generation }: Context) {
   const { params, replaceQuery } = useNavigation()
   const canRead = account.scoped.includes('projects.read')
-  const [target, selectProject] = useProjectTarget(['target', 'image', 'operation', 'view'].some(k => params.has(k)))
+  const [target, selectProject] = useProjectTarget(['target', 'image', 'operation', 'view', 'tag'].some(k => params.has(k)))
   const detail = useQuery(client, 'projectDetail', { id: target ?? '' }, !!target && canRead)
   useProjectAddress(target, detail.data?.project, !canRead || !!detail.error)
   const [initial, choose] = useState<Project>()
@@ -210,7 +213,7 @@ export default function Images({ client, account, generation }: Context) {
       options={(project && !options.some(v => v.id === project.id) ? [project, ...options] : options)
         .map(v => ({ value: v.id, label: v.name }))}
       onChange={id => requestLeave(() => {
-        replaceQuery(q => { q.delete('target'); q.delete('view'); q.delete('image') })
+        replaceQuery(q => { q.delete('target'); q.delete('view'); q.delete('image'); q.delete('tag'); q.delete('operation') })
         selectProject(id)
       })} />
     {project && <span className={s.muted}>项目编号 <CopyableID value={project.id} label="复制项目编号" /></span>}

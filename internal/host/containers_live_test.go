@@ -18,6 +18,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/containers/domain"
 	remote "github.com/Yui100901/matrestra/internal/modules/ssh/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/search"
 )
 
 // With explicit lab opt-in, exercise the seven installed handlers in one
@@ -101,15 +102,32 @@ func TestContainerGraphOnEngine(t *testing.T) {
 		t.Fatal("unverified image product copy", err)
 	}
 	query := api.RegistryQuery{Target: h.source, Tag: "candidate"}
+	tags, err := h.service.RegistryTags(h.actor, api.RegistryTagQuery{Target: h.source, PolicyRevision: p.Revision})
+	if err != nil || !slices.Contains(tags.Tags, query.Tag) {
+		t.Fatal("missing published registry tag", err)
+	}
+	index := &search.Registry{Runtime: h.roleLab.runtime()}
+	index.RegisterNames("projects", h.projectLab.service.ProjectNames)
+	index.Register("containers", h.service.FindImages, "image")
+	tagSearch := api.ResourceQuery{Keyword: query.Tag, Kind: "image"}
+	hits := lookup(t, index, h.actor, tagSearch, 1)
+	if hit := hits.Items[0]; hit.ID != query.Tag || hit.TargetID != h.source.TargetID || hit.Status != "registry" {
+		t.Fatal("wrong registry link", hit)
+	}
+	lookup(t, index, h.reviewer, tagSearch, 0)
 	pin, err := h.service.Resolve(h.actor, query)
 	if err != nil || pin.Digest != results["push"].Manifest || pin.Platform != p.Platform {
 		t.Fatal("registry pin", err)
 	}
-	report, err := json.Marshal([]any{page, run, pin})
+	digestSearch := api.ResourceQuery{Keyword: pin.Digest, Kind: "image"}
+	lookup(t, index, h.actor, digestSearch, 1)
+	report, err := json.Marshal([]any{page, run, pin, hits})
 	if err != nil || bytes.Contains(report, []byte(f.Password)) || bytes.Contains(report, []byte(base64.StdEncoding.EncodeToString([]byte(f.Server.Username+":"+f.Password)))) {
 		t.Fatal("unexpected credential disclosure")
 	}
 	change(api.VaultChange{Action: "rotate", ID: c.ID, Revision: c.Revision}, rand.Text())
+	lookup(t, index, h.actor, tagSearch, 0)
+	lookup(t, index, h.actor, digestSearch, 0)
 	if _, err := h.service.Resolve(h.actor, query); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("rotated credential still in use")
 	}

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { launch } from './runtime.mjs'
-import { api, button, noOverflow, settledDialog } from './live.mjs'
+import { api, button, field, noOverflow, settledDialog } from './live.mjs'
 
 const { TEST_CONTAINER_URL: url, TEST_CONTAINER_LOGIN: password, TEST_IMAGE_FILE: file } = process.env
 assert.ok(url && new URL(url).hostname === '127.0.0.1' && password && file)
@@ -27,6 +27,28 @@ try {
     throw e
   })
   await button(page, '添加标签').waitFor()
+  const location = new URL(page.url()).searchParams
+  const digest = location.get('image')
+  assert.match(digest, /^sha256:[0-9a-f]{64}$/)
+  await page.goto(url + '/console/home')
+  const remote = []
+  const observe = request => {
+    if (request.url().includes('/containers/')) remote.push(new URL(request.url()).pathname)
+  }
+  page.on('request', observe)
+  await button(page, '全局搜索').click()
+  const dialog = page.getByRole('dialog', { name: '全局搜索' })
+  await field(dialog, '搜索类型').selectOption('image')
+  const query = field(dialog, '查找资源和功能')
+  await query.fill('stable')
+  const result = dialog.getByRole('option').filter({ hasText: digest })
+  await result.getByText('registry.example/project/app:stable', { exact: true }).waitFor()
+  assert.deepEqual(remote, [])
+  page.off('request', observe)
+  await query.press('Enter')
+  await button(page, '添加标签').waitFor()
+  const arrived = new URL(page.url()).searchParams
+  for (const key of ['project', 'target', 'image']) assert.equal(arrived.get(key), location.get(key))
   assert.ok(await button(page, '删除镜像').isDisabled())
   await noOverflow(page)
   await page.getByRole('button', { name: /返回镜像清单/ }).click()
@@ -53,6 +75,28 @@ try {
   ])
   assert.equal(await download.failure(), null)
   assert.deepEqual(await readFile(await download.path()), await readFile(file))
+  // An old tag may have moved off page one. A bookmark only seeds the
+  // local filter. It never initiates a resolve, pull or write operation.
+  const resolved = []
+  await page.route('**/containers/resolve', route => {
+    resolved.push(route.request().postDataJSON().tag)
+    return route.abort()
+  })
+  await page.route('**/containers/registry/config', route => route.fulfill({ json: {
+    target: { projectId: project.id, revision: 0, targetId: '' }, host: 'fixture.example',
+    repository: 'team/app', policyRevision: 4, version: 0, readOnly: true,
+  } }))
+  await page.route('**/containers/registry/tags', route => route.fulfill({ json: { tags: ['ordinary'], next: '' } }))
+  await page.goto(path + '&view=project-registry&tag=v2')
+  await page.getByText('当前页没有匹配的标签。').waitFor()
+  assert.equal(await field(page, '查找仓库标签').inputValue(), 'v2')
+  await noOverflow(page)
+  for (const bad of ['&view=project-registry&tag=v1&tag=v2', '&tag=v2', '&view=project-registry&tag=bad%20tag']) {
+    await page.goto(path + bad)
+    await page.getByText('镜像来源或记录不可用，请重新选择。').waitFor()
+    assert.equal(await field(page, '查找仓库标签').count(), 0)
+  }
+  assert.deepEqual(resolved, [])
   assert.deepEqual(problems, [])
 } finally {
   await browser.close()

@@ -79,7 +79,7 @@ func Includes(text string, parts []string) bool {
 	return true
 }
 
-type key struct{ kind, parent, id string }
+type key struct{ kind, parent, target, id string }
 type ranked struct {
 	hit  api.ResourceHit
 	rank int
@@ -88,7 +88,7 @@ type ranked struct {
 func compare(a, b ranked) int {
 	return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(a.hit.Name, b.hit.Name),
 		cmp.Compare(a.hit.Kind, b.hit.Kind), cmp.Compare(a.hit.Parent, b.hit.Parent),
-		cmp.Compare(a.hit.ParentID, b.hit.ParentID), cmp.Compare(a.hit.ID, b.hit.ID))
+		cmp.Compare(a.hit.ParentID, b.hit.ParentID), cmp.Compare(a.hit.TargetID, b.hit.TargetID), cmp.Compare(a.hit.ID, b.hit.ID))
 }
 
 // Keep at most the requested prefix of the ordered results. The exact count
@@ -156,7 +156,7 @@ func (c *Collector) Add(v api.ResourceHit, aliases ...string) {
 	if v.ID == "" || v.Kind == "" || c.kind != "" && c.kind != v.Kind {
 		return
 	}
-	k := key{v.Kind, v.ParentID, v.ID}
+	k := key{v.Kind, v.ParentID, v.TargetID, v.ID}
 	if _, ok := c.prev[k]; ok {
 		return
 	}
