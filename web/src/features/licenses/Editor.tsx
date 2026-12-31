@@ -36,11 +36,24 @@ export default function Editor({ draft: c, product, checking, setup, detail, edi
   const invalid = !!((limits && (sameLimits || limits.bindingLimit < 0 || limits.seatLimit < 0)) ||
     (terms && (checking || unavailable.length > 0 || !terms.entitlements.length || terms.bindingLimit < 0 || terms.seatLimit < 0 ||
       (c.cutover ? !ready(c.cutover) : !validInterval(terms.durationSeconds, terms.durationMonths)) || !c.count || c.count > 1000)) ||
+    (c.action === 'archive_batch' && (!c.before || c.before < 1 || c.before > Date.now())) ||
     (c.action === 'transfer' && !c.destination?.trim()) ||
     (['renew', 'shorten'].includes(c.action) && !validInterval(c.seconds ?? 0, c.months, current, c.action)))
   const stale = current && current.revision !== c.revision
   return <Panel title={titles[c.action] + ' · ' + (product?.name || c.productId)}>
     <div className={s.stack}>
+      {c.action === 'archive_batch' && <>
+        <div className={s.note}>只处理当前产品。按到期时间从早到晚选取截止时间之前的许可，每次最多 20 份。清单上的搜索和筛选不参与选取。</div>
+        <label className={s.field}>截止时间（UTC）
+          <Input aria-label="归档截止时间" type="datetime-local" step="0.001" max="9999-12-31T23:59:59.999"
+            value={c.before ? new Date(c.before).toISOString().slice(0, -1) : ''}
+            onChange={e => patch({ before: e.target.valueAsNumber || 0, archiveBatch: undefined })} />
+        </label>
+        {!!c.before && <div className={s.muted}>{at(c.before)}{c.before > Date.now() && ' · 请选择当前时间或更早'}</div>}
+        <Checkbox checked={!!c.includeRevoked} onChange={e => patch({ includeRevoked: e.target.checked, archiveBatch: undefined })}>
+          同时归档已吊销许可（按最后变更时间）
+        </Checkbox>
+      </>}
       {current && <>
         <div className={s.code}>许可 {current.id}</div>
         <div className={s.note}>修订 {current.revision} · 当前时长 {term(current.terms)} · 截止 {at(current.expiresAt)}</div>

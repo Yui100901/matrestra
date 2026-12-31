@@ -27,7 +27,7 @@ func permission(action string) string {
 		return "licenses.revoke"
 	case "unban":
 		return "licenses.ban"
-	case "unarchive":
+	case "unarchive", "archive_batch":
 		return "licenses.archive"
 	}
 	return ""
@@ -43,6 +43,13 @@ func valid(c api.LicenseChange) bool {
 		return false
 	}
 	if (c.Action == "limits") != (c.Limits != nil) || (c.Action == "transfer" || c.Action == "unbind") != (c.BindingID != "") || (c.Action == "transfer") != (c.Destination != "") {
+		return false
+	}
+	if c.Action == "archive_batch" {
+		return c.ID == "" && c.Revision == 0 && c.Count == 0 && c.Terms == nil && c.Before > 0 &&
+			(c.ArchiveBatch == nil || len(c.ArchiveBatch.Entries) > 0 && len(c.ArchiveBatch.Entries) <= archiveLimit)
+	}
+	if c.IncludeRevoked || c.ArchiveBatch != nil {
 		return false
 	}
 	if c.Action == "issue" {
@@ -76,6 +83,8 @@ type decision struct {
 }
 type operation struct {
 	decision
+	batch            *api.LicenseArchiveBatch
+	archives         []operation
 	terms            api.LicenseTerms
 	next             *api.License
 	now              int64
@@ -92,6 +101,11 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 	}
 	if err := s.Demand(ctx, tx, permission(c.Action), products.Scope(c.ProductID)); err != nil {
 		return o, err
+	}
+	if c.Action == "archive_batch" {
+		if err := s.Demand(ctx, tx, "licenses.read", products.Scope(c.ProductID)); err != nil {
+			return o, err
+		}
 	}
 	o.now = s.Bus.Now().UnixMilli()
 	raw, err := json.Marshal(c)
@@ -117,6 +131,10 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 		return o, nil
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
+		return o, err
+	}
+	if c.Action == "archive_batch" {
+		err := s.planArchives(ctx, tx, a.Space, &o)
 		return o, err
 	}
 	if c.Action == "issue" {
@@ -181,7 +199,8 @@ func (s *Service) Preview(ctx context.Context, c api.LicenseChange) (api.License
 			return err
 		}
 		out = api.LicenseImpact{
-			Affected: o.Affected, OverLimit: o.OverLimit, Occupied: o.Occupied, Displaced: o.Displaced,
+			ArchiveBatch: o.batch,
+			Affected:     o.Affected, OverLimit: o.OverLimit, Occupied: o.Occupied, Displaced: o.Displaced,
 			Current: o.Current, Next: o.next, ProductRevision: o.ProductRevision,
 			AsOf: o.now, Repeated: o.receipt != nil,
 		}
@@ -198,7 +217,7 @@ func (s *Service) Preview(ctx context.Context, c api.LicenseChange) (api.License
 }
 
 func (s *Service) Review(ctx context.Context, in api.LicenseReview) (api.Ticket, error) {
-	if !valid(in.Change) {
+	if !valid(in.Change) || in.Change.Action == "archive_batch" && in.Change.ArchiveBatch == nil {
 		return api.Ticket{}, access.ErrInvalid
 	}
 	op := "licenses." + in.Change.Action
@@ -229,6 +248,9 @@ func (s *Service) Review(ctx context.Context, in api.LicenseReview) (api.Ticket,
 
 func (s *Service) Apply(ctx context.Context, in api.ApplyLicense) (api.LicenseResult, error) {
 	var out api.LicenseResult
+	if in.Change.Action == "archive_batch" && in.Change.ArchiveBatch == nil {
+		return out, access.ErrInvalid
+	}
 	err := s.Run(ctx, "licenses.apply", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
 		o, err := s.inspect(ctx, tx, a, in.Change)
 		if err != nil {
@@ -253,12 +275,7 @@ func (s *Service) Apply(ctx context.Context, in api.ApplyLicense) (api.LicenseRe
 			if err := s.ConsumeImpact(ctx, tx, in.Token, op, o.decision); err != nil {
 				return err
 			}
-			if err := s.applyBindings(ctx, tx, a.Space, o); err != nil {
-				return err
-			}
-			v := *o.next
-			err = s.update(ctx, tx, a, op, v, in.Change.Months)
-			out = api.LicenseResult{IDs: []string{v.ID}, Revision: v.Revision}
+			out, err = s.applyChanges(ctx, tx, a, o)
 		}
 		if err != nil {
 			return err

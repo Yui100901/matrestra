@@ -4052,7 +4052,19 @@ export interface LicenseRef {
   id: string;
   productId: string;
 }
+export interface LicenseArchiveEntry {
+  id: string;
+  revision: number;
+  state: string;
+  referenceAt: number;
+  bindings: number;
+}
+export interface LicenseArchiveBatch {
+  entries: Array<LicenseArchiveEntry>;
+  more: boolean;
+}
 export interface LicenseImpact {
+  archiveBatch?: LicenseArchiveBatch | null;
   occupied: Array<string>;
   destinationRevision?: number;
   deviceRevision?: number;
@@ -4071,6 +4083,8 @@ export interface LicenseLimits {
   seatLimit: number;
 }
 export interface LicenseChange {
+  archiveBatch?: LicenseArchiveBatch | null;
+  includeRevoked?: boolean;
   cutover?: LicenseCutover | null;
   limits?: LicenseLimits | null;
   bindingId?: string;

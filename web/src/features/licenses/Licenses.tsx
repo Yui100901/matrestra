@@ -112,6 +112,7 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
   const [excess, block] = useState<string[]>([])
   const [keys, reveal] = useState<IssuedKey[]>([])
   const [notice, announce] = useState('')
+  const [emptyBatch, setEmptyBatch] = useState(false)
   const { run, busy, error, clear } = useAction()
   useSeats(client, draft || plan || busy ? undefined : detail, display, fail)
   const discard = useDraft(!!draft || !!plan || !!parked || keys.length > 0, parked && !draft ? leaveTerms : undefined)
@@ -158,6 +159,7 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
     const v = detail?.license
     clear()
     announce('')
+    setEmptyBatch(false)
     block([])
     const c: LicenseChange = { action, requestId: newRequestId(), productId, id: v?.id ?? '', revision: v?.revision ?? 0 }
     if (action === 'issue') {
@@ -171,7 +173,7 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
       else c.seconds = 3600
     }
     if (action === 'cleanup') c.before = Date.now()
-    if (['issue', 'renew', 'shorten', 'transfer', 'limits'].includes(action)) edit(c)
+    if (['issue', 'renew', 'shorten', 'transfer', 'limits', 'archive_batch'].includes(action)) edit(c)
     else preview(c)
   }
   function finish(c: LicenseChange, r: LicenseResult) {
@@ -180,9 +182,9 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
     if (c.action === 'issue') park(undefined)
     if (r.keys?.length) reveal(r.keys)
     announce(r.repeated ? '已核对原回执，未重复执行。许可标识 ' + r.ids.join('、') :
-      titles[c.action] + '成功 · ' + (c.action === 'issue' ? r.ids.length + ' 份' : '修订 ' + r.revision))
-    if (['archive', 'unarchive', 'cleanup', 'issue'].includes(c.action)) {
-      search({ ...query, overview: false, archived: c.action === 'archive' || c.action === 'cleanup', offset: 0, state: '', match: '' })
+      titles[c.action] + '成功 · ' + (c.action === 'issue' || c.action === 'archive_batch' ? r.ids.length + ' 份' : '修订 ' + r.revision))
+    if (['archive', 'archive_batch', 'unarchive', 'cleanup', 'issue'].includes(c.action)) {
+      search({ ...query, overview: false, archived: ['archive', 'archive_batch', 'cleanup'].includes(c.action), offset: 0, state: '', match: '' })
       open('')
     } else open(c.id)
   }
@@ -200,9 +202,13 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
     }
   }
   function preview(c: LicenseChange) {
+    setEmptyBatch(false)
     void run(async () => {
       const impact = await client.call('licensePreview', c).catch(err => {
-        if (err instanceof Failure && err.status === 409) reconcile(false)
+        if (err instanceof Failure && err.status === 409) {
+          reconcile(false)
+          if (c.archiveBatch) edit({ ...c, requestId: newRequestId(), archiveBatch: undefined })
+        }
         throw err
       })
       if (impact.repeated) {
@@ -210,6 +216,10 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
       } else {
         reconcile(false)
         if (impact.overLimit.length) block(impact.overLimit)
+        else if (c.action === 'archive_batch') {
+          if (!impact.archiveBatch?.entries.length) setEmptyBatch(true)
+          else review({ change: { ...c, archiveBatch: impact.archiveBatch }, impact })
+        }
         else review({ change: c, impact })
       }
     })
@@ -250,6 +260,8 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
         <Button disabled={busy} onClick={() => void run(async () => { await reload(); open(id) })}>刷新状态</Button>
         {!id && rights.includes('licenses.issue') && <Button type="primary" disabled={busy} onClick={() => start('issue')}>
           {parked ? '继续编辑条款' : '签发许可'}</Button>}
+        {!id && !parked && productId && !query.archived && !query.overview && rights.includes('licenses.archive') &&
+          <Button disabled={busy} onClick={() => start('archive_batch')}>批量归档</Button>}
       </div>}
     </div>
     {!productId && canIssue && <div className={s.muted}>选择产品后，点击「签发许可」生成订阅 Key。密钥仅在签发成功时显示一次。</div>}
@@ -262,6 +274,7 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
         </div>
       </div>} />}
     {notice && <Alert showIcon type="success" title={notice} />}
+    {emptyBatch && <Alert showIcon type="info" title="没有符合条件的许可，未执行归档。" />}
     {(failure || error) && <Alert showIcon type="error" title={failure || error} />}
     {excess.length > 0 && <Alert showIcon type="warning" title="绑定数超过新上限，请先明确解绑"
       description={'超限安装 ' + excess.join('、')} />}
@@ -276,7 +289,7 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
           clear()
           edit(undefined)
         }}
-        edit={next => { clear(); block([]); edit(next) }} check={() => preview(draft)}
+        edit={next => { clear(); block([]); setEmptyBatch(false); edit(next) }} check={() => preview(draft)}
         latest={() => void run(async () => { display(await client.call('licenseDetail', { id, productId })) })} /></ConfigProvider> :
       id ? detail ? <LicenseRecord client={client} data={detail} rights={rights} busy={busy} start={start} /> :
         !failure && <LoadState state="loading" /> :
