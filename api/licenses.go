@@ -46,6 +46,20 @@ type LicenseRef struct {
 	ID        string `json:"id"`
 	ProductID string `json:"productId"`
 }
+
+// Before is an exclusive revision cursor. Zero starts with the newest event.
+type LicenseHistoryQuery struct {
+	LicenseRef
+	Before int64  `json:"before"`
+	Action string `json:"action"`
+	Limit  int    `json:"limit"`
+}
+
+type LicenseHistoryPage struct {
+	Events []LicenseEvent `json:"events"`
+	Next   int64          `json:"next"`
+}
+
 type LicenseQuery struct {
 	AllProducts bool   `json:"allProducts,omitempty"`
 	ProductID   string `json:"productId"`
@@ -87,14 +101,15 @@ type LicenseCutoverReceipt struct {
 }
 
 type LicenseDetail struct {
-	Cutover        *LicenseCutover        `json:"cutover,omitempty"`
-	CutoverReceipt *LicenseCutoverReceipt `json:"cutoverReceipt,omitempty"`
-	AsOf           int64                  `json:"asOf"`
-	Occupied       int                    `json:"occupied"`
-	GraceEnabled   bool                   `json:"graceEnabled"`
-	Bindings       []LicenseBinding       `json:"bindings"`
-	License        License                `json:"license"`
-	Events         []LicenseEvent         `json:"events"`
+	ActivationMonths int64                  `json:"activationMonths,omitempty"`
+	Cutover          *LicenseCutover        `json:"cutover,omitempty"`
+	CutoverReceipt   *LicenseCutoverReceipt `json:"cutoverReceipt,omitempty"`
+	AsOf             int64                  `json:"asOf"`
+	Occupied         int                    `json:"occupied"`
+	GraceEnabled     bool                   `json:"graceEnabled"`
+	Bindings         []LicenseBinding       `json:"bindings"`
+	License          License                `json:"license"`
+	Events           []LicenseEvent         `json:"events"`
 }
 
 // LicenseCutover records an operator's check of the legacy system. Reference

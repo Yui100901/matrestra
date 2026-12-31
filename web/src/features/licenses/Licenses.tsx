@@ -278,7 +278,7 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
         }}
         edit={next => { clear(); block([]); edit(next) }} check={() => preview(draft)}
         latest={() => void run(async () => { display(await client.call('licenseDetail', { id, productId })) })} /></ConfigProvider> :
-      id ? detail ? <LicenseRecord data={detail} rights={rights} busy={busy} start={start} /> :
+      id ? detail ? <LicenseRecord client={client} data={detail} rights={rights} busy={busy} start={start} /> :
         !failure && <LoadState state="loading" /> :
         <Listing canIssue={rights.includes('licenses.issue')} query={query} data={page} busy={busy} failed={!!failure}
           labels={new Map(options.map(o => [o.value, o.label]))}

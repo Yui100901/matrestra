@@ -1,10 +1,12 @@
 import { Alert, Button, Modal } from 'antd'
 import type { IssuedKey, LicenseDetail } from '../../api/generated'
+import type { Client } from '../../api/client'
+import History from './History'
 import { Details } from '../../patterns/Review'
 import CopyableID from '../../patterns/CopyableID'
 import { Panel, Status } from '../../ui'
 import Seats from './Seats'
-import { actions, at, cutoverSummary, cutoverTime, duration, eventDuration, limit, monthRule, point, remaining, states, term, titles } from './policy'
+import { actions, at, cutoverSummary, cutoverTime, duration, limit, monthRule, point, remaining, states, term, titles } from './policy'
 import s from '../../patterns/Fields.module.css'
 import styles from './Subscription.module.css'
 
@@ -22,16 +24,17 @@ export function Issued({ values, close }: { values: IssuedKey[]; close: () => vo
 }
 
 type Props = {
+  client: Client
   data: LicenseDetail
   rights: string[]
   busy: boolean
   start: (action: string, bindingId?: string) => void
 }
 
-export default function LicenseRecord({ data, rights, busy, start }: Props) {
+export default function LicenseRecord({ client, data, rights, busy, start }: Props) {
   const { license: v, events, cutoverReceipt: receipt } = data
   const t = v.terms
-  const firstMonths = events.find(e => e.action === 'licenses.activate' && e.durationMonths)?.durationMonths
+  const firstMonths = data.activationMonths ?? events.find(e => e.action === 'licenses.activate' && e.durationMonths)?.durationMonths
   const expiry = data.cutover && cutoverTime(v.expiresAt)
   const started = data.cutover && cutoverTime(v.activatedAt)
   const held = v.state === 'revoked' && events[0]?.action === 'licenses.recovery_hold'
@@ -71,14 +74,6 @@ export default function LicenseRecord({ data, rights, busy, start }: Props) {
       <p className={s.muted}>回退前先阻断新端调用并吊销许可，核对零绑定和零占席，再独立确认新端离线授权已到期。经授权后方可恢复旧端。</p>
     </Panel>}
     <Seats data={data} transfer={rights.includes('licenses.transfer')} busy={busy} start={start} />
-    <Panel title="许可变更记录">
-      {events.map(e => <div className={s.row} key={e.revision}>
-        <div className={s.grow}><strong>{titles[e.action.replace('licenses.', '')] ?? e.action} · 修订 {e.revision}</strong>
-          <div className={s.muted}>{[at(e.at), eventDuration(e)].filter(Boolean).join(' · ')}</div>
-          <div>操作主体 <CopyableID value={e.subject} label="复制主体编号" /></div>
-        </div>
-        <span>截止 {at(e.expiresAt)}</span>
-      </div>)}
-    </Panel>
+    <History key={v.id} client={client} data={data} />
   </>
 }

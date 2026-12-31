@@ -291,6 +291,7 @@ var Endpoints = []Endpoint{
 	{"graphVersion", "POST", "/api/v1/engine/version", PublishedGraph{}, GraphRef{}},
 
 	{"licenseSearch", "POST", "/api/v1/licenses/search", LicensePage{}, LicenseQuery{}},
+	{"licenseHistory", "POST", "/api/v1/licenses/history", LicenseHistoryPage{}, LicenseHistoryQuery{}},
 	{"licenseDetail", "POST", "/api/v1/licenses/detail", LicenseDetail{}, LicenseRef{}},
 	{"licensePreview", "POST", "/api/v1/licenses/preview", LicenseImpact{}, LicenseChange{}},
 	{"licenseReview", "POST", "/api/v1/licenses/review", Ticket{}, LicenseReview{}},

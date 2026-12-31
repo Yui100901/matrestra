@@ -52,8 +52,10 @@ export default function Listing({ canIssue, query, data, busy, failed, update, o
       </article>)}
       <div className={s.row}>
         <span>共 {data.total} 份</span>
-        <Button disabled={busy || !query.offset} onClick={() => update({ offset: Math.max(0, query.offset - query.limit) })}>上一页</Button>
-        <Button disabled={busy || query.offset + query.limit >= data.total} onClick={() => update({ offset: query.offset + query.limit })}>下一页</Button>
+        {(!!query.offset || data.total > query.limit) && <>
+          <Button disabled={busy || !query.offset} onClick={() => update({ offset: Math.max(0, query.offset - query.limit) })}>上一页</Button>
+          <Button disabled={busy || query.offset + query.limit >= data.total} onClick={() => update({ offset: query.offset + query.limit })}>下一页</Button>
+        </>}
       </div>
     </>}
   </Panel>

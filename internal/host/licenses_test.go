@@ -156,6 +156,24 @@ func TestLicenseBatchOneDisplayAndArchive(t *testing.T) {
 	}
 	v = h.alter(t, v, "revoke", 0)
 	v = h.alter(t, v, "archive", 0)
+	events := api.LicenseHistoryQuery{LicenseRef: api.LicenseRef{ID: v.ID, ProductID: v.ProductID}, Limit: 1}
+	history, err := h.licensing.History(h.seller, events)
+	if err != nil || len(history.Events) != 1 || history.Events[0].Action != "licenses.archive" || history.Next != v.Revision {
+		t.Fatal("archive history", history, err)
+	}
+	for _, bad := range []api.LicenseHistoryQuery{
+		{LicenseRef: events.LicenseRef}, {LicenseRef: events.LicenseRef, Limit: 101},
+		{LicenseRef: events.LicenseRef, Limit: 1, Before: -1}, {LicenseRef: events.LicenseRef, Limit: 1, Action: "issue"},
+	} {
+		if got, err := h.licensing.History(h.seller, bad); !errors.Is(err, access.ErrInvalid) || len(got.Events) != 0 {
+			t.Fatal("invalid history request", got, err)
+		}
+	}
+	wrong := events
+	wrong.ProductID = h.product(t, "other history").ID
+	if got, err := h.licensing.History(h.seller, wrong); !errors.Is(err, access.ErrDenied) || len(got.Events) != 0 {
+		t.Fatal("mismatched product", got, err)
+	}
 	q.Match, q.Archived = v.Hint, true
 	if items, err := h.licensing.Search(h.seller, q); err != nil || items.Total != 1 {
 		t.Fatal("archived hint", err)
@@ -175,6 +193,9 @@ func TestLicenseBatchOneDisplayAndArchive(t *testing.T) {
 	h.writeLicense(t, purge)
 	if _, err := h.licensing.Detail(h.seller, api.LicenseRef{ProductID: v.ProductID, ID: v.ID}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("cleaned record usable")
+	}
+	if gone, err := h.licensing.History(h.seller, events); !errors.Is(err, access.ErrDenied) || len(gone.Events) != 0 || gone.Next != 0 {
+		t.Fatal("cleaned history usable", gone, err)
 	}
 	var gone bool
 	if err := h.db.Read().QueryRowContext(t.Context(), `SELECT digest IS NULL AND hint='' AND status='cleaned' AND
