@@ -164,14 +164,44 @@ func (s *Service) Test(ctx context.Context, in api.SMTPTest) (api.MailItem, erro
 	return out, nil
 }
 
+// A preference change advances the recipient revision. Pending deliveries
+// and manual retries check that revision again in authorize.
+func (p profile) accepts(level string) bool {
+	minimum := severity(p.Minimum)
+	return minimum > 0 && severity(level) >= minimum
+}
+
+func deviceLevel(kind string) string {
+	switch kind {
+	case "sustained":
+		return "warning"
+	case "recovery":
+		return "normal"
+	}
+	return ""
+}
+
+func serviceLevel(e api.ServiceEvent) string {
+	switch e.Kind {
+	case "recovered", "retired":
+		return "normal"
+	case "open":
+		if e.Cause == "latency" || e.Cause == "certificate_expiring" {
+			return "warning"
+		}
+		return "failure"
+	}
+	return ""
+}
+
 // DeviceAlert is called only after the authorized local notice is recorded.
 // Persisting an intent is the only side effect in the source transaction.
-func (s *Service) DeviceAlert(ctx context.Context, tx *sql.Tx, a access.Subject, node, event string) error {
+func (s *Service) DeviceAlert(ctx context.Context, tx *sql.Tx, a access.Subject, node, event, kind string) error {
 	if err := s.Bus.Require(ctx, tx, moduleID); err != nil {
 		return err
 	}
 	p, err := personal(ctx, tx, a)
-	if err != nil || !p.Devices {
+	if err != nil || !p.Devices || !p.accepts(deviceLevel(kind)) {
 		return err
 	}
 	c, err := readChannel(ctx, tx, a.Space)
@@ -201,7 +231,20 @@ func (s *Service) ServiceAlert(ctx context.Context, tx *sql.Tx, space, target st
 	if !c.Settings.Enabled {
 		return work.ErrUnavailable
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT member_id FROM notification_email WHERE space_id=? AND services=1 AND verified IS NOT NULL`, space)
+	// The monitor tracks delivery per incident. A closing transition may
+	// only go to recipients admitted for the opening on this channel and
+	// subscription revision. The ordinary current grants still apply.
+	opening := ""
+	level := serviceLevel(e)
+	if level == "normal" {
+		opening = e.IncidentID + ".open"
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT p.member_id FROM notification_email p
+ WHERE p.space_id=? AND p.services=1 AND p.verified IS NOT NULL
+ AND (?='' OR EXISTS (SELECT 1 FROM notification_mail m
+ WHERE m.space_id=p.space_id AND m.member_id=p.member_id AND m.kind='service' AND m.source_id=?
+ AND m.target=? AND m.revision=p.revision AND m.channel=? AND m.state NOT IN ('cancelled','failed','abandoned')))`,
+		space, opening, opening, target, c.Settings.Revision)
 	if err != nil {
 		return err
 	}
@@ -215,6 +258,9 @@ func (s *Service) ServiceAlert(ctx context.Context, tx *sql.Tx, space, target st
 		p, err := readProfile(ctx, tx, space, id)
 		if err != nil {
 			return err
+		}
+		if !p.accepts(level) {
+			continue
 		}
 		_, err = s.enqueue(ctx, tx, p, c.Settings.Revision, "service", e.IncidentID+"."+e.Kind, target)
 		if err == nil {

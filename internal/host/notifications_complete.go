@@ -40,7 +40,7 @@ func (p *featurePorts) attachNotifications(s *mail.Service) {
 			if e.Kind == "event" {
 				return nil
 			}
-			return s.DeviceAlert(ctx, tx, a, n.ID, e.ID)
+			return s.DeviceAlert(ctx, tx, a, n.ID, e.ID, e.Kind)
 		}
 	}
 	if p.services != nil {

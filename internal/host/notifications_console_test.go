@@ -58,7 +58,16 @@ func TestNotificationConsole(t *testing.T) {
 	if tag != "notifications" && tag != "complete" {
 		t.Fatal("unknown assembly")
 	}
-	h := mailFixture(t, featureFixture(t, vault.Bundle, notifications.Bundle))
+	var h *mailLab
+	if tag == "complete" {
+		fixture, ok := any(featurePorts{}).(interface{ serviceMailbox(*testing.T) *mailLab })
+		if !ok {
+			t.Fatal("complete console requires complete host")
+		}
+		h = fixture.serviceMailbox(t)
+	} else {
+		h = mailFixture(t, featureFixture(t, vault.Bundle, notifications.Bundle))
+	}
 	base, start := h.now, time.Now()
 	h.bus.Now = func() time.Time { return base.Add(time.Since(start)) }
 	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
@@ -78,7 +87,7 @@ func TestNotificationConsole(t *testing.T) {
 	defer srv.Close()
 	cmd := exec.CommandContext(ctx, "node", "tests/mail-receipt.mjs")
 	cmd.Dir = dir
-	cmd.Env = append(os.Environ(), "TEST_MAIL_URL="+srv.URL, "TEST_MAIL_LOGIN="+operatorProof().Password)
+	cmd.Env = append(os.Environ(), "TEST_MAIL_URL="+srv.URL, "TEST_MAIL_LOGIN="+operatorProof().Password, "TEST_MAIL_BUILD="+tag)
 	inbox, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)

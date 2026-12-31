@@ -278,7 +278,7 @@ func suspend(ctx context.Context, tx *sql.Tx, restored bool) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE notification_smtp SET enabled=0,revision=revision+1 WHERE enabled=1`); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE notification_email SET pending=NULL,nonce='',expires_at=0,devices=0,services=0,revision=revision+1`); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE notification_email SET pending=NULL,nonce='',expires_at=0,devices=0,services=0,minimum='normal',revision=revision+1`); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE notification_mail SET state=CASE WHEN state='sending' OR ? THEN 'unknown' ELSE 'cancelled' END,reason='suspended',next_at=0 WHERE state IN ('queued','sending')`, restored)

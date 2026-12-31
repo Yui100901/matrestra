@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { setTimeout as delay } from 'node:timers/promises'
 import { launch } from './runtime.mjs'
-import { acknowledge, api, button, field, noOverflow, settledDialog, text } from './live.mjs'
+import { acknowledge, api, button, check, choose, field, noOverflow, settledDialog, text } from './live.mjs'
 
 const { TEST_MAIL_URL: url, TEST_MAIL_LOGIN: password } = process.env
 assert.ok(url && new URL(url).hostname === '127.0.0.1' && password)
@@ -40,6 +40,21 @@ try {
   await field(page, '邮箱验证码').fill(readFileSync(0, 'utf8'))
   await button(page, '验证邮箱').click()
   await text(page, '已验证邮箱，请选择通知偏好').waitFor()
+  assert.equal((await api(page, url, 'notifications/email')).minimum, 'normal')
+  assert.equal(await field(page, '邮件最低级别').count(), 0)
+  if (process.env.TEST_MAIL_BUILD === 'complete') {
+    await page.setViewportSize({ width: 320, height: 846 })
+    const monitor = check(page, '接收有读取权限的服务告警')
+    await monitor.click()
+    await field(page, '邮件最低级别').waitFor()
+    assert.ok(await monitor.isChecked())
+    await choose(page, '邮件最低级别', '仅服务故障')
+    await page.locator('.ant-select').filter({ hasText: '仅服务故障' }).waitFor()
+    await page.reload()
+    await page.locator('.ant-select').filter({ hasText: '仅服务故障' }).waitFor()
+    assert.equal((await api(page, url, 'notifications/email')).minimum, 'failure')
+    await noOverflow(page)
+  }
   await cancel('向本人发送测试邮件', 'o***@example.org')
   assert.equal((await history()).length, 1)
   await button(page, '向本人发送测试邮件').click()
@@ -89,6 +104,7 @@ try {
   await acknowledge(page, '/email/verify-review')
   await text(page, '已解除邮箱绑定').waitFor()
   await text(page, '尚未绑定邮箱').waitFor()
+  assert.equal((await api(page, url, 'notifications/email')).minimum, 'normal')
   assert.equal(await button(page, '向本人发送测试邮件').count(), 0)
   assert.deepEqual(unexpected, [])
   assert.deepEqual(errors, [])
