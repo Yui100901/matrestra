@@ -46,6 +46,7 @@ export interface ResourceHit {
   id: string;
   name: string;
   parentId?: string;
+  targetId?: string;
   parent?: string;
   status?: string;
   catalog?: boolean;

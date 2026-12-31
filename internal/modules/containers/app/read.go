@@ -198,7 +198,9 @@ func (s *Service) inventory(ctx context.Context, in api.ContainerTarget, report 
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	var out api.ContainerInventory
+	var observed binding
 	err := s.observe(ctx, in, "containers.read", false, func(b binding, p Policy, guard Guard) error {
+		observed = b
 		return s.Connect(ctx, b.Actor, b.Machine, p, guard, func(c Engine) error {
 			v, err := c.Inventory(ctx)
 			if err == nil {
@@ -223,6 +225,7 @@ func (s *Service) inventory(ctx context.Context, in api.ContainerTarget, report 
 	if err != nil {
 		return api.ContainerInventory{}, err
 	}
+	s.rememberImages(observed, out.Images)
 	return out, nil
 }
 
@@ -255,11 +258,14 @@ func (s *Service) Resolve(ctx context.Context, in api.RegistryQuery) (api.Regist
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
 	var out api.RegistryPin
+	var observed binding
+	var repo string
 	err := s.observe(ctx, in.Target, "containers.image", true, func(b binding, p Policy, guard Guard) error {
 		if (in.Target.TargetID == "" || in.PolicyRevision != 0) && in.PolicyRevision != b.Host.PolicyRevision {
 			return access.ErrConflict
 		}
 		return s.private(ctx, b, p, guard, func(c *registry.Client, password []byte) error {
+			observed, repo = b, p.Registry.Repository
 			pin, err := c.Resolve(ctx, password, in.Tag)
 			if err != nil {
 				return err
@@ -284,5 +290,6 @@ func (s *Service) Resolve(ctx context.Context, in api.RegistryQuery) (api.Regist
 	if err != nil {
 		return api.RegistryPin{}, err
 	}
+	s.rememberTags(observed, repo, "pin:"+in.Tag, []string{in.Tag}, out.Digest)
 	return out, nil
 }

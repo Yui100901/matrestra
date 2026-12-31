@@ -3,6 +3,7 @@ package host
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/engine"
@@ -117,4 +118,51 @@ func TestBusinessSearchContainerRecord(t *testing.T) {
 	}
 	_, noArtifacts, _ := h.operator(t, "norecord", "projects.read", "delivery.read", "containers.read")
 	lookup(t, registry, noArtifacts, api.ResourceQuery{Keyword: queued.ID}, 0)
+}
+
+func TestBusinessSearchImages(t *testing.T) {
+	h := newContainerLab(t, "test")
+	r := &search.Registry{Runtime: h.roleLab.runtime()}
+	r.RegisterNames("projects", h.projectLab.service.ProjectNames)
+	r.Register("containers", h.service.FindImages, "image")
+	q := api.ResourceQuery{Keyword: "stable", Kind: "image"}
+	lookup(t, r, h.actor, q, 0)
+	for _, ref := range []api.ContainerTarget{h.source, h.destination, h.source} {
+		if _, err := h.service.Inventory(h.actor, ref); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Even a successful search must never consult Docker or SSH.
+	h.service.Connect = nil
+	image := fixtureImage().Pin("linux/amd64")
+	for _, word := range []string{"sTabLe", "project/app", image.ID, image.Manifest, "Docker 镜像"} {
+		q.Keyword = word
+		got := lookup(t, r, h.actor, q, 2)
+		a, b := got.Items[0], got.Items[1]
+		if a.ID != image.ID || b.ID != image.ID || a.ParentID != h.source.ProjectID ||
+			a.Name != "registry.example/project/app:stable" || a.TargetID == b.TargetID ||
+			a.TargetID == "" || b.TargetID == "" || a.Status != "inventoried" {
+			t.Fatal("missing or ambiguous inventory", got)
+		}
+	}
+	q.Limit = 1
+	first := lookup(t, r, h.actor, q, 2)
+	q.Offset = 1
+	second := lookup(t, r, h.actor, q, 2)
+	if first.Items[0].TargetID == second.Items[0].TargetID {
+		t.Fatal("repeated image across pages")
+	}
+	q.Offset = 0
+	lookup(t, r, h.reviewer, q, 0)
+	lookup(t, r, h.admin, q, 0)
+	h.service.Policies[1].Revision++
+	if got := lookup(t, r, h.actor, q, 1); got.Items[0].TargetID != h.source.TargetID {
+		t.Fatal("stale target retained", got)
+	}
+	if err := h.s.Withdraw(h.admin, withdraw(h.role)); err != nil {
+		t.Fatal(err)
+	}
+	lookup(t, r, h.actor, q, 0)
+	h.now = h.now.Add(15 * time.Minute)
+	lookup(t, r, h.actor, q, 0)
 }

@@ -17,6 +17,7 @@ type ResourceHit struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
 	ParentID string `json:"parentId,omitempty"`
+	TargetID string `json:"targetId,omitempty"`
 	Parent   string `json:"parent,omitempty"`
 	Status   string `json:"status,omitempty"`
 	Catalog  bool   `json:"catalog,omitempty"`

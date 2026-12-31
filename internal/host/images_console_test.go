@@ -12,12 +12,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Yui100901/matrestra/api"
 	containershttp "github.com/Yui100901/matrestra/internal/modules/containers/http"
 	deliveryhttp "github.com/Yui100901/matrestra/internal/modules/delivery/http"
 	"github.com/Yui100901/matrestra/internal/modules/iam/domain"
 	iamhttp "github.com/Yui100901/matrestra/internal/modules/iam/http"
 	projectshttp "github.com/Yui100901/matrestra/internal/modules/projects/http"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/httpx"
+	"github.com/Yui100901/matrestra/internal/platform/search"
 )
 
 // The normal API, storage, authorization and worker are live. Only the
@@ -71,10 +74,14 @@ func testImageConsole(t *testing.T, script string) {
 	}
 	r := router(func() bool { return true })
 	mountIdentity(ctx, r, h.s, h.Manager, nil)
-	api := r.With(iamhttp.Protect(h.s))
-	projectshttp.Mount(api, h.projectLab.service)
-	containershttp.Mount(api, h.service)
-	deliveryhttp.Mount(api, h.svc)
+	routes := r.With(iamhttp.Protect(h.s))
+	index := &search.Registry{Runtime: h.roleLab.runtime()}
+	index.RegisterNames("projects", h.projectLab.service.ProjectNames)
+	index.Register("containers", h.service.FindImages, "image")
+	routes.Post(api.Path("resourceSearch"), httpx.Post(index.Search))
+	projectshttp.Mount(routes, h.projectLab.service)
+	containershttp.Mount(routes, h.service)
+	deliveryhttp.Mount(routes, h.svc)
 	dir := filepath.Join("..", "..", "web")
 	assets := os.Getenv("MATRESTRA_TEST_CONTAINER_ASSETS")
 	if assets == "" {

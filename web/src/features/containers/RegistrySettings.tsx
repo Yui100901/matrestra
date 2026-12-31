@@ -18,9 +18,10 @@ type Props = {
   canImage: boolean
   onPull: (tag: string, manifest: string) => void
   mode: 'list' | 'settings'
+  initialTag?: string
 }
 
-const validTag = /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$/
+export const validTag = /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$/
 const validRepo = /^[a-z0-9]+(?:[._/-][a-z0-9]+)*$/
 
 function RegistryCheck({ client, config }: { client: Client; config: RegistryConfig }) {
@@ -136,15 +137,17 @@ function RegistryEditor({ client, host, initial, changed }: Pick<Props, 'client'
 type BrowseProps = {
   client: Client
   destination: ContainerTarget
+  initialTag?: string
   policyRevision: number
   registry: string
   version: number
   platform?: string
   onPull?: Props['onPull']
 }
-function RegistryBrowser({ client, destination, policyRevision, registry, version, platform, onPull }: BrowseProps) {
+function RegistryBrowser({ client, destination, policyRevision, registry, version, platform, onPull, initialTag }: BrowseProps) {
   const [pages, page] = useState([''])
-  const [search, filter] = useState('')
+  // A bookmark can prefill the filter but cannot trigger a resolve or pull.
+  const [search, filter] = useState(initialTag ?? '')
   const [tag, inspect] = useState('')
   const list = useQuery(client, 'registryTags', { target: destination, policyRevision, after: pages.at(-1) ?? '' })
   const pin = useQuery(client, 'containerResolve', { target: destination, tag, policyRevision }, !!tag)
@@ -161,6 +164,9 @@ function RegistryBrowser({ client, destination, policyRevision, registry, versio
           maxLength={128} onChange={e => { filter(e.target.value); inspect('') }} />
         <Button disabled={!validTag.test(search.trim())} onClick={() => check(search.trim())}>核验指定标签</Button>
       </div>
+      {!!initialTag && search === initialTag && !tag && <span className={s.muted}>
+        搜索结果来自近期浏览，标签可能已变更。请核验指定标签以确认当前摘要。
+      </span>}
       {!!tag && <div className={s.note} aria-live="polite">
         <strong className={s.wrap}>{tag}</strong> {(platform || pin.data?.platform) && ' · ' + (platform || pin.data?.platform)}
         {pin.error ? <Alert type="error" title="无法核验此标签" description="请检查标签、凭据、平台及镜像格式。" /> :
@@ -194,7 +200,7 @@ export default function RegistrySettings(props: Props) {
   if (host.stage !== 'test') return <Alert type="info" title="请选择测试主机管理仓库。生产主机不开放直接拉取和推送。" />
   if (!canImage) return <Alert type="info" title="需要项目镜像操作权限才能访问仓库。" />
   if (mode === 'list') return host.registry ? <RegistryBrowser key={JSON.stringify(host)} client={client} destination={target(host)}
-    policyRevision={host.policyRevision} registry={host.registry} version={host.registryVersion} platform={host.platform} onPull={props.onPull} /> :
+    initialTag={props.initialTag} policyRevision={host.policyRevision} registry={host.registry} version={host.registryVersion} platform={host.platform} onPull={props.onPull} /> :
     <Alert type="info" title="请先在仓库配置中关联此主机的镜像仓库。" />
   return <Panel title="仓库配置">
     {config.error ? <Alert type="warning" title="无法读取仓库配置"
@@ -204,7 +210,7 @@ export default function RegistrySettings(props: Props) {
   </Panel>
 }
 
-export function ProjectRegistry({ client, projectId, mode, changed }: Pick<Props, 'client' | 'mode' | 'changed'> & { projectId: string }) {
+export function ProjectRegistry({ client, projectId, mode, changed, initialTag }: Pick<Props, 'client' | 'mode' | 'changed' | 'initialTag'> & { projectId: string }) {
   const config = useQuery(client, 'registryConfig', { projectId, targetId: '', revision: 0 })
   const v = config.data
   if (config.error) return <Alert type="warning" title="无法读取项目仓库" description={config.error} action={<Button onClick={config.reload}>重试</Button>} />
@@ -215,5 +221,5 @@ export function ProjectRegistry({ client, projectId, mode, changed }: Pick<Props
   if (!v.host) return <Alert type="info" title="尚未设置项目镜像仓库"
     description={v.readOnly ? '请联系项目管理员关联仓库。' : '点击上方「项目仓库配置」填写地址和镜像路径。无需先接入服务器。'} />
   return <RegistryBrowser key={JSON.stringify(v)} client={client} destination={v.target} policyRevision={v.policyRevision}
-    registry={v.host + '/' + v.repository} version={v.version} />
+    initialTag={initialTag} registry={v.host + '/' + v.repository} version={v.version} />
 }

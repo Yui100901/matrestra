@@ -26,6 +26,19 @@ assert.equal(resourceTarget({ kind: 'server', catalog: true, id: 'a&resource=b' 
   [{ id: 'catalog', href: '/console/catalog' }]).href, '/console/catalog?resource=a%26resource%3Db')
 assert.equal(resourceTarget({ kind: 'constructor', id: 'x' }, []), undefined)
 
+const imageLink = [{ id: 'images', href: '/console/images' }]
+const digest = 'sha256:' + 'c'.repeat(64)
+const local = { kind: 'image', id: digest, status: 'inventoried', parentId: 'proj', targetId: 'docker:1' }
+const tag = { ...local, id: 'build_3', status: 'registry' }
+assert.equal(resourceTarget(local, imageLink).href, '/console/images?project=proj&target=docker%3A1&image=' + encodeURIComponent(digest))
+assert.equal(resourceTarget(tag, imageLink).href, '/console/images?project=proj&target=docker%3A1&view=registry&tag=build_3')
+assert.equal(resourceTarget({ ...tag, targetId: '' }, imageLink).href, '/console/images?project=proj&view=project-registry&tag=build_3')
+for (const bad of [{ ...local, targetId: '' }, { ...local, id: 'unknown' }, { ...tag, parentId: '' },
+  { ...tag, id: 'x&operation=change' }, { ...tag, targetId: '/other' }, { ...tag, status: 'other' }]) {
+  assert.equal(resourceTarget(bad, imageLink), undefined)
+}
+assert.equal(resourceTarget(local, []), undefined)
+
 const browser = await launch()
 try {
   await withHost('dist-complete', async (url, code) => {

@@ -306,6 +306,8 @@ func (s *Service) RegistryApply(ctx context.Context, in api.RegistryApply) (api.
 
 func (s *Service) RegistryTags(ctx context.Context, in api.RegistryTagQuery) (api.RegistryTags, error) {
 	var out api.RegistryTags
+	var observed binding
+	var repo string
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	err := s.observe(ctx, in.Target, "containers.image", true, func(b binding, p Policy, guard Guard) error {
@@ -313,6 +315,7 @@ func (s *Service) RegistryTags(ctx context.Context, in api.RegistryTagQuery) (ap
 			return access.ErrConflict
 		}
 		return s.private(ctx, b, p, guard, func(c *registry.Client, secret []byte) error {
+			observed, repo = b, p.Registry.Repository
 			tags, next, err := c.Tags(ctx, secret, in.After)
 			if err != nil {
 				return err
@@ -324,5 +327,6 @@ func (s *Service) RegistryTags(ctx context.Context, in api.RegistryTagQuery) (ap
 	if err != nil {
 		return api.RegistryTags{}, err
 	}
+	s.rememberTags(observed, repo, in.After, out.Tags, "")
 	return out, nil
 }
