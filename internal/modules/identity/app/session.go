@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/Yui100901/matrestra/internal/modules/identity/contract"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 	"github.com/Yui100901/matrestra/protocol/device"
 )
 
@@ -59,7 +60,7 @@ func (o *operation) run(kid string, effect Effect) (device.Code, error) {
 		return device.Denied, nil
 	}
 	var ref string
-	err := o.tx.QueryRowContext(o.ctx, `SELECT id FROM device_sessions WHERE device_id=? AND generation=? AND key_version=?
+	err := store.Repeated(o.tx).QueryRowContext(o.ctx, `SELECT id FROM device_sessions WHERE device_id=? AND generation=? AND key_version=?
  AND ended_at IS NULL AND idle_until>? AND channel=? AND link=? AND detached_at=0`, r.ID, r.Generation, r.KeyVersion, o.now, o.link.Channel, o.link.ID).Scan(&ref)
 	if errors.Is(err, sql.ErrNoRows) {
 		return device.Denied, nil
@@ -107,7 +108,7 @@ func (o *operation) run(kid string, effect Effect) (device.Code, error) {
 		return device.OK, nil
 	}
 	o.idle = o.now + device.SessionIdle.Milliseconds()
-	res, err := o.tx.ExecContext(o.ctx, `UPDATE device_sessions SET last_seen=?,idle_until=?
+	res, err := store.Repeated(o.tx).ExecContext(o.ctx, `UPDATE device_sessions SET last_seen=?,idle_until=?
  WHERE id=? AND generation=? AND ended_at IS NULL AND idle_until>?`, o.now, o.idle, ref, r.Generation, o.now)
 	if err != nil {
 		return "", err

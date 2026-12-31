@@ -16,6 +16,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/identity/contract"
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 	"github.com/Yui100901/matrestra/protocol/device"
 )
@@ -107,7 +108,7 @@ func Generation(ctx context.Context, tx *sql.Tx, space string, n api.Node) (int6
 }
 
 func load(ctx context.Context, tx *sql.Tx, space string, n api.Node, now int64) (record, error) {
-	v, err := scan(tx.QueryRowContext(ctx, projection, space, n.ID, n.ID), now)
+	v, err := scan(store.Repeated(tx).QueryRowContext(ctx, projection, space, n.ID, n.ID), now)
 	if errors.Is(err, sql.ErrNoRows) {
 		return record{Device: api.Device{Node: n, State: "new"}, space: space, node: n.ID, typeID: n.TypeID}, nil
 	}

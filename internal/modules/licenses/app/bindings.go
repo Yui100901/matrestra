@@ -9,6 +9,7 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/licenses/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 )
 
 type binding struct {
@@ -23,7 +24,7 @@ func readBinding(row interface{ Scan(...any) error }) (binding, error) {
 }
 
 func primary(ctx context.Context, tx *sql.Tx, space, id string) (binding, error) {
-	b, err := readBinding(tx.QueryRowContext(ctx, `SELECT id,license_id,product_id,installation_id,device_id,generation,bound_at
+	b, err := readBinding(store.Repeated(tx).QueryRowContext(ctx, `SELECT id,license_id,product_id,installation_id,device_id,generation,bound_at
  FROM license_bindings WHERE space_id=? AND installation_id=? AND ended_at=0`, space, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return binding{}, nil

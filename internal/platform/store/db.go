@@ -41,6 +41,7 @@ var (
 var bootstrap string
 
 type DB struct {
+	plans      writerPlans
 	writer     *sql.DB
 	reader     *sql.DB
 	dir        string
@@ -57,7 +58,7 @@ type Stats struct {
 func (db *DB) Stats() Stats  { return Stats{db.reader.Stats(), db.writer.Stats(), db.failed.Load()} }
 func (db *DB) Read() *sql.DB { return db.reader }
 func (db *DB) Close() error {
-	return errors.Join(db.reader.Close(), db.writer.Close(), db.lock.Close())
+	return errors.Join(db.reader.Close(), db.plans.close(), db.writer.Close(), db.lock.Close())
 }
 
 func dsn(filename string, read bool) string {

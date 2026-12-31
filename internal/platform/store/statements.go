@@ -3,12 +3,16 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"sync"
+	"time"
 )
 
 type statementsKey struct{}
 
 type statements struct {
+	plans   *writerPlans
+	missing []string
 	tx      *sql.Tx
 	mu      sync.Mutex
 	byQuery map[string]*sql.Stmt
@@ -40,11 +44,24 @@ func (r repeated) statement(ctx context.Context, query string) (*sql.Stmt, error
 	if stmt := s.byQuery[query]; stmt != nil {
 		return stmt, nil
 	}
+	if s.plans != nil {
+		if plan, ok := s.plans.items.Load(query); ok {
+			stmt := r.tx.StmtContext(ctx, plan.(*sql.Stmt))
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			s.byQuery[query] = stmt
+			return stmt, nil
+		}
+	}
 	stmt, err := r.tx.PrepareContext(ctx, query)
 	if err != nil {
 		return nil, err
 	}
 	s.byQuery[query] = stmt
+	if s.plans != nil && len(s.missing) < maxWriterPlans {
+		s.missing = append(s.missing, query)
+	}
 	return stmt, nil
 }
 
@@ -72,4 +89,79 @@ func (r repeated) QueryRowContext(ctx context.Context, query string, args ...any
 		return r.tx.QueryRowContext(ctx, query, args...)
 	}
 	return stmt.QueryRowContext(ctx, args...)
+}
+
+// A plan belongs to one writer pool. Bind it back to each current Tx with
+// StmtContext, never execute it on the pool or carry results across requests.
+const maxWriterPlans = 32
+
+type writerPlans struct {
+	mu     sync.Mutex
+	items  sync.Map // static SQL -> *sql.Stmt
+	count  int
+	closed bool
+}
+
+// WriteRepeated has the same commit and cancellation semantics as Write.
+// Opt in only on hot paths that mark constant SQL with Repeated. Collect
+// cold templates locally so a rollback cannot populate the next request.
+func (db *DB) WriteRepeated(ctx context.Context, fn func(context.Context, *sql.Tx) error) error {
+	var pending []string
+	err := db.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		s := &statements{tx: tx, plans: &db.plans, byQuery: make(map[string]*sql.Stmt)}
+		if err := fn(context.WithValue(ctx, statementsKey{}, s), tx); err != nil {
+			return err
+		}
+		s.mu.Lock()
+		pending = s.missing
+		s.mu.Unlock()
+		return nil
+	})
+	if err == nil && len(pending) > 0 {
+		db.plans.prepare(ctx, db.writer, pending)
+	}
+	return err
+}
+
+// The transaction must release the sole writer before PrepareContext.
+// Warming is optional. Never retry the operation or replace its committed
+// result when another request owns the writer or a schema has changed.
+func (p *writerPlans) prepare(ctx context.Context, db *sql.DB, queries []string) {
+	if !p.mu.TryLock() {
+		return
+	}
+	defer p.mu.Unlock()
+	if p.closed || p.count == maxWriterPlans {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, 25*time.Millisecond)
+	defer cancel()
+	for _, q := range queries {
+		if _, ok := p.items.Load(q); ok {
+			continue
+		}
+		stmt, err := db.PrepareContext(ctx, q)
+		if err != nil {
+			return
+		}
+		p.items.Store(q, stmt)
+		p.count++
+		if p.count == maxWriterPlans {
+			return
+		}
+	}
+}
+
+func (p *writerPlans) close() error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.closed = true
+	var err error
+	p.items.Range(func(_, v any) bool {
+		err = errors.Join(err, v.(*sql.Stmt).Close())
+		return true
+	})
+	p.items.Clear()
+	p.count = 0
+	return err
 }

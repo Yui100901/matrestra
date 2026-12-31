@@ -9,6 +9,7 @@ import (
 
 	"github.com/Yui100901/matrestra/internal/modules/identity/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 	"github.com/Yui100901/matrestra/protocol/device"
 )
@@ -23,10 +24,10 @@ func (s *Service) lookup(ctx context.Context, tx *sql.Tx, signed device.Signed, 
 	var space, node string
 	var err error
 	if kind == "enroll" {
-		err = tx.QueryRowContext(ctx, `SELECT d.space_id,d.node_id FROM device_codes c JOIN device_identities d
+		err = store.Repeated(tx).QueryRowContext(ctx, `SELECT d.space_id,d.node_id FROM device_codes c JOIN device_identities d
  ON d.id=c.device_id AND d.key_version=c.key_version WHERE c.id=?`, id).Scan(&space, &node)
 	} else {
-		err = tx.QueryRowContext(ctx, "SELECT space_id,node_id FROM device_identities WHERE id=?", id).Scan(&space, &node)
+		err = store.Repeated(tx).QueryRowContext(ctx, "SELECT space_id,node_id FROM device_identities WHERE id=?", id).Scan(&space, &node)
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		return record{}, access.ErrDenied
@@ -65,7 +66,7 @@ func (s *Service) exchange(ctx context.Context, packet []byte, effect Effect, li
 	}
 	out := reject(device.Denied)
 	var notify contract.Invalidation
-	err = s.Bus.DB.Write(ctx, func(ctx context.Context, tx *sql.Tx) error {
+	err = s.Bus.DB.WriteRepeated(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		err := s.Bus.Require(ctx, tx, "identity")
 		if err == nil && link.Channel != "" {
 			err = s.Bus.Require(ctx, tx, link.Channel)
@@ -118,11 +119,11 @@ func (s *Service) exchange(ctx context.Context, packet []byte, effect Effect, li
 		out = device.Reply(now, req, device.Denied)
 		// Expired signed packets fail the freshness check before this lookup.
 		// Keep receipts an additional day and trim in bounded batches.
-		if _, err := tx.ExecContext(ctx, `DELETE FROM device_receipts WHERE rowid IN
+		if _, err := store.Repeated(tx).ExecContext(ctx, `DELETE FROM device_receipts WHERE rowid IN
  (SELECT rowid FROM device_receipts WHERE expires_at<=? ORDER BY expires_at LIMIT 32)`, now.Add(-24*time.Hour).UnixMilli()); err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO device_receipts(device_id,message_id,expires_at)
+		res, err := store.Repeated(tx).ExecContext(ctx, `INSERT INTO device_receipts(device_id,message_id,expires_at)
  VALUES(?,?,?) ON CONFLICT(device_id,message_id) DO NOTHING`, r.ID, req.ID, req.ExpiresAt)
 		if err != nil {
 			return err

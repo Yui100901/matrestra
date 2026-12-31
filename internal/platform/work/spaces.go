@@ -7,6 +7,7 @@ import (
 	"fmt"
 
 	"github.com/Yui100901/matrestra/api"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 )
 
 const (
@@ -54,7 +55,7 @@ func (b *Bus) ScheduleExclusions(ctx context.Context, tx *sql.Tx) (string, error
 func (b *Bus) SpaceState(ctx context.Context, tx *sql.Tx, space string) (string, int64, error) {
 	var state string
 	var at int64
-	err := tx.QueryRowContext(ctx, "SELECT state,changed_at FROM platform_space_states WHERE space_id=?", space).Scan(&state, &at)
+	err := store.Repeated(tx).QueryRowContext(ctx, "SELECT state,changed_at FROM platform_space_states WHERE space_id=?", space).Scan(&state, &at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SpaceActive, 0, nil
 	}
