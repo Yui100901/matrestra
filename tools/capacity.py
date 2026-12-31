@@ -5,6 +5,7 @@ from collections import Counter
 import hashlib
 import json
 import re
+import shutil
 import sqlite3
 from contextlib import closing
 from pathlib import Path
@@ -529,6 +530,24 @@ def verify(directory, mode):
                 deployment_approved=False, reports=reports)
 
 
+def budget(directory, target, reserve=0):
+    """Estimate space for keeping both baseline tiers. Never create a file on target."""
+    check(type(reserve) is int and reserve >= 0, "invalid reserve")
+    reports = verify(directory, "short")["reports"]
+    check(tuple(r["clients"] for r in reports) == STEPS, "budget requires the complete short ladder")
+    check(target.is_dir(), "budget target must be an existing directory")
+    free = shutil.disk_usage(target).free
+    tiers = []
+    for row in reports[-1]["linear_estimates"]:
+        required = row["wave_json_bytes"] + row["database_bytes"]
+        tiers.append(dict(**row, estimated_bytes=required, shortfall_bytes=max(0, required + reserve - free)))
+    total = sum(row["estimated_bytes"] for row in tiers)
+    return dict(mode="budget", evidence="linear-estimate-only", deployment_approved=False,
+                source_clients=reports[-1]["clients"], source_sha256=reports[-1]["sha256"],
+                build=reports[-1]["build"], tiers=tiers, estimated_bytes=total,
+                reserve_bytes=reserve, available_bytes=free, shortfall_bytes=max(0, total + reserve - free))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     choice = parser.add_mutually_exclusive_group(required=True)
@@ -537,10 +556,17 @@ def main():
     choice.add_argument("--restart", type=Path, metavar="FILE", help="verify a three-client process restart record")
     choice.add_argument("--soak", type=Path, metavar="DIR", help="require both full real-time normal windows")
     choice.add_argument("--plan", action="store_true", help="show target counts without accepting evidence")
+    choice.add_argument("--budget", type=Path, nargs=2, metavar=("SHORT_DIR", "TARGET"),
+                        help="verify all short tiers and estimate disk space to retain both normal windows")
+    parser.add_argument("--reserve-bytes", type=int, help="additional space to leave free on the budget target")
     args = parser.parse_args()
+    if args.reserve_bytes is not None and not args.budget:
+        parser.error("--reserve-bytes requires --budget")
     try:
         if args.plan:
             report = dict(evidence="none", targets=[plan(n, "soak") for n in SOAK_HOURS])
+        elif args.budget:
+            report = budget(*args.budget, reserve=args.reserve_bytes or 0)
         elif args.restart:
             with args.restart.open("rb") as stream:
                 report = restart(stream)
@@ -554,7 +580,7 @@ def main():
         print("capacity evidence unreadable", file=sys.stderr)
         return 1
     print(json.dumps(report, indent=2))
-    return 0
+    return 3 if args.budget and report["shortfall_bytes"] else 0
 
 
 if __name__ == "__main__":

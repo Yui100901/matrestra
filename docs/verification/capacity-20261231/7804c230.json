@@ -1,0 +1,672 @@
+{
+  "commit": "7804c23043b0dfe3fbe739df53242c64b1bad78e",
+  "short": {
+    "mode": "short",
+    "evidence": "short-only",
+    "deployment_approved": false,
+    "reports": [
+      {
+        "clients": 20,
+        "seconds": 120,
+        "waves": 3,
+        "heartbeats": 60,
+        "renewals": 2,
+        "build": "851e7cf104a14d384d3492a184dc280ddfe960cb4402188d2d3609591401a0a0",
+        "sha256": "a1ce2ba228d5f7c15949398feddb958f60a5995c15fc1cc413550b88188c9349",
+        "start_ms": 1798737136912,
+        "end_ms": 1798737257198,
+        "config_sha256": "5ad1d05401ebcc37f674fd72c80f9fca4743f780f4d2827c3703c16cf0807ccf",
+        "retries": 2,
+        "added_seconds": 120,
+        "unexpected": 0,
+        "longest_gap_ms": 60164,
+        "longest_wave_ms": 267,
+        "latency": {
+          "count": 60,
+          "p50_ms": 113,
+          "p95_ms": 211,
+          "p99_ms": 261
+        },
+        "protocols": {
+          "https": {
+            "clients": 7,
+            "count": 21,
+            "p50_ms": 110,
+            "p95_ms": 191,
+            "p99_ms": 228
+          },
+          "wss": {
+            "clients": 7,
+            "count": 21,
+            "p50_ms": 103,
+            "p95_ms": 175,
+            "p99_ms": 207
+          },
+          "mqtts": {
+            "clients": 6,
+            "count": 18,
+            "p50_ms": 162,
+            "p95_ms": 261,
+            "p99_ms": 261
+          }
+        },
+        "registration": {
+          "count": 20,
+          "p50_ms": 424,
+          "p95_ms": 532,
+          "p99_ms": 536
+        },
+        "registration_writer_wait_ms": 4946,
+        "peak_rss_bytes": 170881024,
+        "peak_handles": 51,
+        "peak_heap_bytes": 19018776,
+        "peak_log_frames": 864,
+        "peak_checkpointed_frames": 0,
+        "cpu_ms": 4749,
+        "database_growth_bytes": 106496,
+        "peak_wal_bytes": 4161232,
+        "writer_wait_ms": 8610,
+        "writer_waits": 146,
+        "reader_wait_ms": 88,
+        "linear_estimates": [
+          {
+            "clients": 10000,
+            "wave_json_bytes": 8659284000,
+            "database_bytes": 35397632000
+          },
+          {
+            "clients": 30000,
+            "wave_json_bytes": 8663292000,
+            "database_bytes": 35414016000
+          }
+        ],
+        "by_wave": [
+          {
+            "wave": 0,
+            "wave_ms": 80,
+            "seats": 20,
+            "renewals": 0,
+            "retries": 0,
+            "writer_wait_ms": 372,
+            "count": 20,
+            "p50_ms": 48,
+            "p95_ms": 74,
+            "p99_ms": 78
+          },
+          {
+            "wave": 1,
+            "wave_ms": 191,
+            "seats": 20,
+            "renewals": 1,
+            "retries": 1,
+            "writer_wait_ms": 1283,
+            "count": 20,
+            "p50_ms": 122,
+            "p95_ms": 173,
+            "p99_ms": 175
+          },
+          {
+            "wave": 2,
+            "wave_ms": 267,
+            "seats": 20,
+            "renewals": 1,
+            "retries": 1,
+            "writer_wait_ms": 2010,
+            "count": 20,
+            "p50_ms": 164,
+            "p95_ms": 233,
+            "p99_ms": 261
+          }
+        ],
+        "controls": {
+          "recovery": {
+            "broker": {
+              "affected": 6,
+              "recovered_ms": 1393,
+              "persistent_seats": 20,
+              "restored_seats": 20
+            },
+            "gateway-reopen": {
+              "affected": 20,
+              "recovered_ms": 476,
+              "persistent_seats": 20,
+              "restored_seats": 20
+            }
+          },
+          "foreign_denials": 3,
+          "quota_denials": 1,
+          "hot_bindings": 3,
+          "hot_seats": 2
+        }
+      },
+      {
+        "clients": 40,
+        "seconds": 120,
+        "waves": 3,
+        "heartbeats": 120,
+        "renewals": 4,
+        "build": "851e7cf104a14d384d3492a184dc280ddfe960cb4402188d2d3609591401a0a0",
+        "sha256": "a5aa5cba52f83d6930595820b1b28ae5f97c098c4eea645fc1054f4f799fae66",
+        "start_ms": 1798737272612,
+        "end_ms": 1798737392967,
+        "config_sha256": "5ad1d05401ebcc37f674fd72c80f9fca4743f780f4d2827c3703c16cf0807ccf",
+        "retries": 4,
+        "added_seconds": 240,
+        "unexpected": 0,
+        "longest_gap_ms": 60209,
+        "longest_wave_ms": 329,
+        "latency": {
+          "count": 120,
+          "p50_ms": 141,
+          "p95_ms": 290,
+          "p99_ms": 316
+        },
+        "protocols": {
+          "https": {
+            "clients": 14,
+            "count": 42,
+            "p50_ms": 128,
+            "p95_ms": 194,
+            "p99_ms": 267
+          },
+          "wss": {
+            "clients": 13,
+            "count": 39,
+            "p50_ms": 83,
+            "p95_ms": 206,
+            "p99_ms": 220
+          },
+          "mqtts": {
+            "clients": 13,
+            "count": 39,
+            "p50_ms": 205,
+            "p95_ms": 316,
+            "p99_ms": 317
+          }
+        },
+        "registration": {
+          "count": 40,
+          "p50_ms": 550,
+          "p95_ms": 740,
+          "p99_ms": 748
+        },
+        "registration_writer_wait_ms": 12117,
+        "peak_rss_bytes": 153878528,
+        "peak_handles": 77,
+        "peak_heap_bytes": 28528088,
+        "peak_log_frames": 957,
+        "peak_checkpointed_frames": 0,
+        "cpu_ms": 4331,
+        "database_growth_bytes": 208896,
+        "peak_wal_bytes": 4190072,
+        "writer_wait_ms": 20215,
+        "writer_waits": 249,
+        "reader_wait_ms": 5,
+        "linear_estimates": [
+          {
+            "clients": 10000,
+            "wave_json_bytes": 8146525333,
+            "database_bytes": 38347434666
+          },
+          {
+            "clients": 30000,
+            "wave_json_bytes": 8150296000,
+            "database_bytes": 38365184000
+          }
+        ],
+        "by_wave": [
+          {
+            "wave": 0,
+            "wave_ms": 215,
+            "seats": 40,
+            "renewals": 0,
+            "retries": 0,
+            "writer_wait_ms": 2451,
+            "count": 40,
+            "p50_ms": 138,
+            "p95_ms": 208,
+            "p99_ms": 214
+          },
+          {
+            "wave": 1,
+            "wave_ms": 238,
+            "seats": 40,
+            "renewals": 2,
+            "retries": 2,
+            "writer_wait_ms": 2386,
+            "count": 40,
+            "p50_ms": 122,
+            "p95_ms": 216,
+            "p99_ms": 231
+          },
+          {
+            "wave": 2,
+            "wave_ms": 329,
+            "seats": 40,
+            "renewals": 2,
+            "retries": 2,
+            "writer_wait_ms": 3263,
+            "count": 40,
+            "p50_ms": 166,
+            "p95_ms": 305,
+            "p99_ms": 317
+          }
+        ],
+        "controls": {
+          "recovery": {
+            "broker": {
+              "affected": 13,
+              "recovered_ms": 1919,
+              "persistent_seats": 40,
+              "restored_seats": 40
+            },
+            "gateway-reopen": {
+              "affected": 40,
+              "recovered_ms": 1258,
+              "persistent_seats": 40,
+              "restored_seats": 40
+            }
+          },
+          "foreign_denials": 3,
+          "quota_denials": 1,
+          "hot_bindings": 3,
+          "hot_seats": 2
+        }
+      },
+      {
+        "clients": 100,
+        "seconds": 120,
+        "waves": 3,
+        "heartbeats": 300,
+        "renewals": 10,
+        "build": "851e7cf104a14d384d3492a184dc280ddfe960cb4402188d2d3609591401a0a0",
+        "sha256": "a3e734a5e8fa2f5d91e36986a1863014585dc59b26a67f70afae574ef785af5d",
+        "start_ms": 1798737427944,
+        "end_ms": 1798737548506,
+        "config_sha256": "5ad1d05401ebcc37f674fd72c80f9fca4743f780f4d2827c3703c16cf0807ccf",
+        "retries": 10,
+        "added_seconds": 600,
+        "unexpected": 0,
+        "longest_gap_ms": 60447,
+        "longest_wave_ms": 758,
+        "latency": {
+          "count": 300,
+          "p50_ms": 348,
+          "p95_ms": 655,
+          "p99_ms": 713
+        },
+        "protocols": {
+          "https": {
+            "clients": 34,
+            "count": 102,
+            "p50_ms": 267,
+            "p95_ms": 499,
+            "p99_ms": 526
+          },
+          "wss": {
+            "clients": 33,
+            "count": 99,
+            "p50_ms": 193,
+            "p95_ms": 488,
+            "p99_ms": 587
+          },
+          "mqtts": {
+            "clients": 33,
+            "count": 99,
+            "p50_ms": 503,
+            "p95_ms": 690,
+            "p99_ms": 726
+          }
+        },
+        "registration": {
+          "count": 100,
+          "p50_ms": 2123,
+          "p95_ms": 2792,
+          "p99_ms": 2822
+        },
+        "registration_writer_wait_ms": 118675,
+        "peak_rss_bytes": 233779200,
+        "peak_handles": 157,
+        "peak_heap_bytes": 103517920,
+        "peak_log_frames": 732,
+        "peak_checkpointed_frames": 0,
+        "cpu_ms": 10959,
+        "database_growth_bytes": 688128,
+        "peak_wal_bytes": 4260112,
+        "writer_wait_ms": 160598,
+        "writer_waits": 592,
+        "reader_wait_ms": 641,
+        "linear_estimates": [
+          {
+            "clients": 10000,
+            "wave_json_bytes": 7851833133,
+            "database_bytes": 38347434666
+          },
+          {
+            "clients": 30000,
+            "wave_json_bytes": 7855467400,
+            "database_bytes": 38365184000
+          }
+        ],
+        "by_wave": [
+          {
+            "wave": 0,
+            "wave_ms": 758,
+            "seats": 100,
+            "renewals": 0,
+            "retries": 0,
+            "writer_wait_ms": 18058,
+            "count": 100,
+            "p50_ms": 459,
+            "p95_ms": 680,
+            "p99_ms": 718
+          },
+          {
+            "wave": 1,
+            "wave_ms": 555,
+            "seats": 100,
+            "renewals": 5,
+            "retries": 5,
+            "writer_wait_ms": 11906,
+            "count": 100,
+            "p50_ms": 334,
+            "p95_ms": 527,
+            "p99_ms": 549
+          },
+          {
+            "wave": 2,
+            "wave_ms": 549,
+            "seats": 100,
+            "renewals": 5,
+            "retries": 5,
+            "writer_wait_ms": 11961,
+            "count": 100,
+            "p50_ms": 286,
+            "p95_ms": 480,
+            "p99_ms": 514
+          }
+        ],
+        "controls": {
+          "recovery": {
+            "broker": {
+              "affected": 33,
+              "recovered_ms": 3047,
+              "persistent_seats": 100,
+              "restored_seats": 100
+            },
+            "gateway-reopen": {
+              "affected": 100,
+              "recovered_ms": 4750,
+              "persistent_seats": 100,
+              "restored_seats": 100
+            }
+          },
+          "foreign_denials": 3,
+          "quota_denials": 1,
+          "hot_bindings": 3,
+          "hot_seats": 2
+        }
+      }
+    ]
+  },
+  "interrupted": {
+    "mode": "mixed",
+    "evidence": "interrupted",
+    "deployment_approved": false,
+    "build": "851e7cf104a14d384d3492a184dc280ddfe960cb4402188d2d3609591401a0a0",
+    "raw_sha256": "81fdc8dac765aec762970c269fdb414166c2d5c5881db80f3b5f130b81f0e6a7",
+    "start_ms": 1798737575373,
+    "wave_ms": 1798737635379,
+    "clients": 20,
+    "wave": 1,
+    "expected_waves": 4,
+    "complete": false,
+    "p50_ns": 679506061,
+    "p95_ns": 1143228795,
+    "p99_ns": 1144976021,
+    "unexpected": 0,
+    "bindings": 20,
+    "seats": 20,
+    "renewals": 1,
+    "failed_writes": 0,
+    "writer_wait_ns": 12392622379,
+    "properties": 20
+  },
+  "mixed_repeat": {
+    "mode": "mixed",
+    "evidence": "short-only",
+    "deployment_approved": false,
+    "reports": [
+      {
+        "clients": 20,
+        "seconds": 180,
+        "waves": 4,
+        "heartbeats": 80,
+        "renewals": 3,
+        "build": "851e7cf104a14d384d3492a184dc280ddfe960cb4402188d2d3609591401a0a0",
+        "sha256": "57dec2ff2a16d4f0bcfec661c0c70a6b05c25196c5ae880c11a311060a81a9b5",
+        "start_ms": 1798737671202,
+        "end_ms": 1798737851811,
+        "config_sha256": "8a91e6f9f8a39859107dd1c77ac0980d30941c20ce021efef983705dfdf456c3",
+        "retries": 3,
+        "added_seconds": 180,
+        "unexpected": 0,
+        "longest_gap_ms": 60481,
+        "longest_wave_ms": 763,
+        "latency": {
+          "count": 80,
+          "p50_ms": 285,
+          "p95_ms": 623,
+          "p99_ms": 648
+        },
+        "protocols": {
+          "https": {
+            "clients": 7,
+            "count": 28,
+            "p50_ms": 265,
+            "p95_ms": 498,
+            "p99_ms": 535
+          },
+          "wss": {
+            "clients": 7,
+            "count": 28,
+            "p50_ms": 153,
+            "p95_ms": 511,
+            "p99_ms": 522
+          },
+          "mqtts": {
+            "clients": 6,
+            "count": 24,
+            "p50_ms": 417,
+            "p95_ms": 639,
+            "p99_ms": 648
+          }
+        },
+        "registration": {
+          "count": 20,
+          "p50_ms": 139,
+          "p95_ms": 184,
+          "p99_ms": 187
+        },
+        "registration_writer_wait_ms": 1635,
+        "peak_rss_bytes": 222748672,
+        "peak_handles": 51,
+        "peak_heap_bytes": 109047960,
+        "peak_log_frames": 874,
+        "peak_checkpointed_frames": 0,
+        "cpu_ms": 7307,
+        "database_growth_bytes": 311296,
+        "peak_wal_bytes": 4202432,
+        "writer_wait_ms": 18001,
+        "writer_waits": 282,
+        "reader_wait_ms": 0,
+        "by_wave": [
+          {
+            "wave": 0,
+            "wave_ms": 45,
+            "seats": 20,
+            "renewals": 0,
+            "retries": 0,
+            "writer_wait_ms": 234,
+            "count": 20,
+            "p50_ms": 22,
+            "p95_ms": 41,
+            "p99_ms": 42,
+            "mix": {
+              "readers": 0,
+              "collections": 0
+            }
+          },
+          {
+            "wave": 1,
+            "wave_ms": 455,
+            "seats": 20,
+            "renewals": 1,
+            "retries": 1,
+            "writer_wait_ms": 3781,
+            "count": 20,
+            "p50_ms": 317,
+            "p95_ms": 417,
+            "p99_ms": 421,
+            "mix": {
+              "properties": {
+                "https": {
+                  "count": 7,
+                  "p50_ms": 344,
+                  "p95_ms": 356,
+                  "p99_ms": 356
+                },
+                "wss": {
+                  "count": 7,
+                  "p50_ms": 282,
+                  "p95_ms": 365,
+                  "p99_ms": 365
+                },
+                "mqtts": {
+                  "count": 6,
+                  "p50_ms": 388,
+                  "p95_ms": 445,
+                  "p99_ms": 445
+                }
+              },
+              "readers": 0,
+              "collections": 0
+            }
+          },
+          {
+            "wave": 2,
+            "wave_ms": 763,
+            "seats": 20,
+            "renewals": 1,
+            "retries": 1,
+            "writer_wait_ms": 4589,
+            "count": 20,
+            "p50_ms": 319,
+            "p95_ms": 639,
+            "p99_ms": 648,
+            "mix": {
+              "properties": {
+                "https": {
+                  "count": 7,
+                  "p50_ms": 354,
+                  "p95_ms": 460,
+                  "p99_ms": 460
+                },
+                "wss": {
+                  "count": 7,
+                  "p50_ms": 232,
+                  "p95_ms": 481,
+                  "p99_ms": 481
+                },
+                "mqtts": {
+                  "count": 6,
+                  "p50_ms": 591,
+                  "p95_ms": 719,
+                  "p99_ms": 719
+                }
+              },
+              "commands": {
+                "https": {
+                  "count": 1,
+                  "p50_ms": 493,
+                  "p95_ms": 493,
+                  "p99_ms": 493
+                },
+                "wss": {
+                  "count": 1,
+                  "p50_ms": 545,
+                  "p95_ms": 545,
+                  "p99_ms": 545
+                },
+                "mqtts": {
+                  "count": 1,
+                  "p50_ms": 761,
+                  "p95_ms": 761,
+                  "p99_ms": 761
+                }
+              },
+              "readers": 0,
+              "collections": 0
+            }
+          },
+          {
+            "wave": 3,
+            "wave_ms": 598,
+            "seats": 20,
+            "renewals": 1,
+            "retries": 1,
+            "writer_wait_ms": 7763,
+            "count": 20,
+            "p50_ms": 481,
+            "p95_ms": 535,
+            "p99_ms": 557,
+            "mix": {
+              "properties": {
+                "https": {
+                  "count": 7,
+                  "p50_ms": 419,
+                  "p95_ms": 525,
+                  "p99_ms": 525
+                },
+                "wss": {
+                  "count": 7,
+                  "p50_ms": 467,
+                  "p95_ms": 507,
+                  "p99_ms": 507
+                },
+                "mqtts": {
+                  "count": 6,
+                  "p50_ms": 563,
+                  "p95_ms": 573,
+                  "p99_ms": 573
+                }
+              },
+              "commands": {
+                "https": {
+                  "count": 1,
+                  "p50_ms": 532,
+                  "p95_ms": 532,
+                  "p99_ms": 532
+                },
+                "wss": {
+                  "count": 1,
+                  "p50_ms": 529,
+                  "p95_ms": 529,
+                  "p99_ms": 529
+                },
+                "mqtts": {
+                  "count": 1,
+                  "p50_ms": 593,
+                  "p95_ms": 593,
+                  "p99_ms": 593
+                }
+              },
+              "readers": 5,
+              "collections": 1
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "mode": "budget",
+  "evidence": "linear-estimate-only",
+  "deployment_approved": false,
+  "source_clients": 100,
+  "source_sha256": "a3e734a5e8fa2f5d91e36986a1863014585dc59b26a67f70afae574ef785af5d",
+  "build": "851e7cf104a14d384d3492a184dc280ddfe960cb4402188d2d3609591401a0a0",
+  "tiers": [
+    {
+      "clients": 10000,
+      "wave_json_bytes": 7851833133,
+      "database_bytes": 38347434666,
+      "estimated_bytes": 46199267799,
+      "shortfall_bytes": 26387485143
+    },
+    {
+      "clients": 30000,
+      "wave_json_bytes": 7855467400,
+      "database_bytes": 38365184000,
+      "estimated_bytes": 46220651400,
+      "shortfall_bytes": 26408868744
+    }
+  ],
+  "estimated_bytes": 92419919199,
+  "reserve_bytes": 0,
+  "available_bytes": 19811782656,
+  "shortfall_bytes": 72608136543
+}
