@@ -18,10 +18,10 @@ func currentSeat(d identity.Record, session, version, now int64) bool {
 	return online(d, now) && d.Generation == session && d.KeyVersion == version
 }
 
-// usage reads only the authorized page. Bindings without a live lease collapse
+// usage reads only authorized rows. Bindings without a live lease collapse
 // into one count per license. Resolve each remaining device once in this same
 // transaction, without projecting identity or installation data into the list.
-func (s *Service) usage(ctx context.Context, tx *sql.Tx, space string, items []api.License, now int64) error {
+func (s *Service) usage(ctx context.Context, tx *sql.Tx, space string, items []api.License, now int64, nodes map[string]struct{}) error {
 	devices := make(map[string]identity.Record)
 	for batch := range slices.Chunk(items, 16) {
 		args := make([]any, 19)
@@ -74,6 +74,9 @@ func (s *Service) usage(ctx context.Context, tx *sql.Tx, space string, items []a
 			}
 			if currentSeat(d, row.session, row.version, now) {
 				byID[row.id].Occupied += row.count
+				if nodes != nil && d.NodeID != "" {
+					nodes[d.NodeID] = struct{}{}
+				}
 			}
 		}
 	}

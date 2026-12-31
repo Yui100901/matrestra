@@ -61,6 +61,7 @@ type LicenseHistoryPage struct {
 }
 
 type LicenseQuery struct {
+	Overview    bool   `json:"overview,omitempty"`
 	AllProducts bool   `json:"allProducts,omitempty"`
 	ProductID   string `json:"productId"`
 	Archived    bool   `json:"archived"`
@@ -70,9 +71,19 @@ type LicenseQuery struct {
 	Limit       int    `json:"limit"`
 }
 type LicensePage struct {
-	AsOf  int64     `json:"asOf"`
-	Total int       `json:"total"`
-	Items []License `json:"items"`
+	Overview *LicenseOccupancy `json:"overview,omitempty"`
+	AsOf     int64             `json:"asOf"`
+	Total    int               `json:"total"`
+	Items    []License         `json:"items"`
+}
+
+// LicenseOccupancy spans the authorized result set before pagination.
+// A node with multiple active seats counts just once in Nodes.
+type LicenseOccupancy struct {
+	Nodes    int `json:"nodes"`
+	Occupied int `json:"occupied"`
+	Bound    int `json:"bound"`
+	Full     int `json:"full"`
 }
 type LicenseLimits struct {
 	BindingLimit int `json:"bindingLimit"`

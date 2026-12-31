@@ -18,8 +18,9 @@ type Props = {
 }
 
 export default function Listing({ canIssue, query, data, busy, failed, update, open, labels }: Props) {
+  const totals = data?.overview
   return <Panel title={query.archived ? '已归档许可' : '许可清单'} extra={<Button disabled={busy}
-    onClick={() => update({ archived: !query.archived, state: '', match: '' })}>{query.archived ? '返回当前许可' : '查看归档'}</Button>}>
+    onClick={() => update({ archived: !query.archived, state: '', match: '', overview: false })}>{query.archived ? '返回当前许可' : '查看归档'}</Button>}>
     <div className={s.fields}>
       <Input aria-label="搜索许可" value={query.match} allowClear maxLength={64} placeholder="输入许可标识或提示末六位"
         onChange={e => update({ match: e.target.value })} />
@@ -27,6 +28,19 @@ export default function Listing({ canIssue, query, data, busy, failed, update, o
         ...Object.entries(states).filter(([key]) => key !== 'cleaned').map(([value, label]) => ({ value, label }))]}
         onChange={state => update({ state })} />
     </div>
+    {!query.archived && <div className={s.actions}>
+      <Button type="link" size="small" aria-expanded={!!query.overview} disabled={busy}
+        onClick={() => update({ overview: !query.overview, offset: query.offset })}>
+        {query.overview ? '收起席位汇总' : '查看席位汇总'}
+      </Button>
+      {totals && <div className={s.muted}>按当前条件汇总全部 {data?.total} 份许可，同一节点只计一次。</div>}
+    </div>}
+    {totals && <div className={s.actions} role="group" aria-label="席位汇总">
+      <span>在线占位节点 {totals.nodes}</span>
+      <span>使用中席位 {totals.occupied}</span>
+      <span>当前绑定 {totals.bound}</span>
+      <span>满额许可 {totals.full}</span>
+    </div>}
     {!data ? !failed && <LoadState state="loading" /> : <>
       {!data.items.length && (query.match || query.state || query.offset ?
         <NextStep kind="filtered" clear={() => update({ match: '', state: '', offset: 0 })} /> :

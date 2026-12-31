@@ -69,11 +69,16 @@ func load(ctx context.Context, tx *sql.Tx, space string, ref api.LicenseRef, now
 func (s *Service) Search(ctx context.Context, q api.LicenseQuery) (api.LicensePage, error) {
 	out := api.LicensePage{Items: []api.License{}}
 	q.Match = strings.TrimSpace(q.Match)
-	if (q.ProductID == "") != q.AllProducts || len(q.Match) > 64 || q.Limit < 1 || q.Limit > 100 || q.Offset < 0 ||
+	if (q.ProductID == "") != q.AllProducts || q.Overview && q.Archived || len(q.Match) > 64 || q.Limit < 1 || q.Limit > 100 || q.Offset < 0 ||
 		!slices.Contains([]string{"", "inactive", "active", "expired", "revoked", "banned"}, q.State) {
 		return out, access.ErrInvalid
 	}
-	err := s.Run(ctx, "licenses.search", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+	// Read the list and any expanded totals from the same snapshot, without
+	// blocking the writer used by incoming heartbeats. Keep the space gate.
+	err := s.LocalRead(ctx, "licenses.search", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
+		if err := s.Bus.RequireSpace(ctx, tx, a.Space); err != nil {
+			return err
+		}
 		var allow access.Filter
 		if q.AllProducts {
 			var err error
@@ -95,6 +100,29 @@ func (s *Service) Search(ctx context.Context, q api.LicenseQuery) (api.LicensePa
 			return err
 		}
 		defer rows.Close()
+		var batch []api.License
+		var nodes map[string]struct{}
+		if q.Overview {
+			out.Overview = &api.LicenseOccupancy{}
+			nodes = map[string]struct{}{}
+		}
+		flush := func() error {
+			if err := s.usage(ctx, tx, a.Space, batch, now, nodes); err != nil {
+				return err
+			}
+			for i, v := range batch {
+				out.Overview.Bound += v.Bound
+				out.Overview.Occupied += v.Occupied
+				if v.State == "active" && v.Terms.SeatLimit > 0 && v.Occupied >= v.Terms.SeatLimit {
+					out.Overview.Full++
+				}
+				if out.Total-len(batch)+i >= q.Offset && len(out.Items) < q.Limit {
+					out.Items = append(out.Items, v)
+				}
+			}
+			batch = batch[:0]
+			return nil
+		}
 		for rows.Next() {
 			v, err := read(rows, now)
 			if err != nil {
@@ -106,10 +134,17 @@ func (s *Service) Search(ctx context.Context, q api.LicenseQuery) (api.LicensePa
 			if q.State != "" && v.State != q.State {
 				continue
 			}
-			if out.Total >= q.Offset && len(out.Items) < q.Limit {
+			out.Total++
+			if q.Overview {
+				batch = append(batch, v)
+				if len(batch) == 128 {
+					if err := flush(); err != nil {
+						return err
+					}
+				}
+			} else if out.Total > q.Offset && len(out.Items) < q.Limit {
 				out.Items = append(out.Items, v)
 			}
-			out.Total++
 		}
 		if err := rows.Err(); err != nil {
 			return err
@@ -117,7 +152,14 @@ func (s *Service) Search(ctx context.Context, q api.LicenseQuery) (api.LicensePa
 		if err := rows.Close(); err != nil {
 			return err
 		}
-		return s.usage(ctx, tx, a.Space, out.Items, now)
+		if q.Overview {
+			if err := flush(); err != nil {
+				return err
+			}
+			out.Overview.Nodes = len(nodes)
+			return nil
+		}
+		return s.usage(ctx, tx, a.Space, out.Items, now, nil)
 	})
 	if err != nil {
 		return api.LicensePage{}, err
