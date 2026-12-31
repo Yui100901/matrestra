@@ -44,7 +44,8 @@
       "001_mail.sql",
       "002_verification_queue.sql",
       "003_inbox.sql",
-      "004_external_jobs.sql"
+      "004_external_jobs.sql",
+      "005_email_minimum.sql"
     ],
     "page": {
       "title": "通知中心",
