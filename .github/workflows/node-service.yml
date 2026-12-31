@@ -39,3 +39,8 @@ jobs:
       - name: Install and exercise a temporary low-privilege node service
         working-directory: web
         run: node tests/node-service.mjs
+      - name: Compare metrics with Windows performance counters and CIM
+        if: always() && runner.os == 'Windows'
+        env:
+          MATRESTRA_COMPARE_WINDOWS: '1'
+        run: go test -count=1 -v ./internal/nodeagent/metrics

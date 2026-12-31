@@ -38,9 +38,9 @@ const manage = (action, release, failure = false) => {
     run('sudo', ['bash',join(scripts,'manage.sh'),action,...options], { failure })
 }
 const node = (args, options) => win ? run(exe,args,options) : run('sudo',['-u','matrestra-node',exe,...args],options)
-const build = (root, version) => {
+const build = (root, version, source = './cmd/matrestra-node') => {
   const path = join(root, 'node-' + version + (win ? '.exe' : ''))
-  execFileSync('go', ['build', '-ldflags', '-X main.version=' + version, '-o', path, './cmd/matrestra-node'], { cwd:'..' })
+  execFileSync('go', ['build', '-ldflags', '-X main.version=' + version, '-o', path, source], { cwd:'..' })
   return { path, digest: createHash('sha256').update(readFileSync(path)).digest('hex') }
 }
 if (!win) run('sudo',['useradd','--system','--user-group','--home-dir',state,'--no-create-home','--shell','/usr/sbin/nologin','matrestra-node'])
@@ -55,7 +55,7 @@ try {
     const n = await api(page,url,'nodes/save',{ change:{ action:'create',name:'Service',typeId:'builtin.server',version:2,endpoints:[] } })
     const { space } = await api(page,url,'me')
     const first = build(root,'1.0.0'), next = build(root,'1.0.1')
-    const cert = win ? join(process.env.ProgramData, 'node-test-ca.pem') : '/var/tmp/node-test-ca.pem'
+    const cert = win ? join(process.env.ProgramData, 'node-test-ca.pem') : '/etc/matrestra-test-ca.pem'
     if (win) copyFileSync(join(root,'server.pem'),cert)
     else run('sudo',['install','-m','0644',join(root,'server.pem'),cert])
     const stateArgs = ['--state',state]
@@ -98,6 +98,10 @@ try {
     await checkOnline()
     manage('upgrade',{...next,digest:'0'.repeat(64)},true)
     assert.equal((await current()).generation,generation)
+    const broken = build(root, '1.0.2', './cmd/matrestra-node/testdata/failing')
+    manage('upgrade',broken,true)
+    await checkOnline()
+    assert.ok(manage('status').includes('1.0.0'))
     manage('upgrade',next)
     await checkOnline()
     assert.ok(manage('status').includes('1.0.1'))
@@ -122,6 +126,8 @@ try {
     manage('purge')
     manage('uninstall')
     assert.ok(!existsSync(state) && !existsSync(app))
+    if (win) ps("if ((Get-Service MatrestraNode -ErrorAction Ignore) -or (Get-Process matrestra-node -ErrorAction Ignore)) { exit 1 }")
+    else assert.equal(run('sudo',['ps','-u','matrestra-node','--no-headers','-o','pid'],{failure:true}), '')
     assert.equal((await current()).state,'revoked')
     console.log('Passed service lifecycle, restricted state, real HTTPS, metrics and revocation',process.platform,process.arch)
   },run => run('setup-code'),'sensors',{devices:true})

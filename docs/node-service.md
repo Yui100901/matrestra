@@ -8,7 +8,7 @@
 
 ## Linux systemd
 
-使用专用系统用户和同名组，不能登录、不能使用 sudo。以下为管理员会话示例，运行账户此前不存在时才执行第一行。脚本仅管理指定服务、程序和状态目录，不创建或删除账户。程序位于 /opt/matrestra-node，状态位于 /var/lib/matrestra-node。若使用内网 CA，放在单独的管理员只写路径，允许服务用户读取。
+使用专用系统用户和同名组，不能登录、不能使用 sudo。以下为管理员会话示例，运行账户此前不存在时才执行第一行。脚本仅管理指定服务、程序和状态目录，不创建或删除账户。程序位于 /opt/matrestra-node，状态位于 /var/lib/matrestra-node。若使用内网 CA，放在单独的管理员只写路径，允许服务用户读取。服务启用 PrivateTmp 和 ProtectHome，不能从 /tmp、/var/tmp 或个人主目录加载 CA。
 
 ```sh
 useradd --system --user-group --home-dir /var/lib/matrestra-node --no-create-home --shell /usr/sbin/nologin matrestra-node
