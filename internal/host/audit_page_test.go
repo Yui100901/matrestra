@@ -78,6 +78,7 @@ func TestAuditPageFiltersAndCursor(t *testing.T) {
 		}
 	}
 	for _, filter := range []api.AuditQuery{
+		{Limit: -1}, {Limit: 101},
 		{Field: "actor"}, {Outcome: "wrong"}, {Start: 2, End: 2}, {Start: -1},
 		{Field: "combined", Subject: " ", Target: " "}, {Field: "combined", Target: "a\x00b"},
 		{Field: "combined", Subject: strings.Repeat("x", 641)}, {Field: "cause", Query: "id", Target: "a"},
@@ -92,6 +93,26 @@ func TestAuditPageFiltersAndCursor(t *testing.T) {
 	// Apply all terms before LIMIT, including on a resumed page. A term is
 	// literal, never a wildcard, and must match its own column.
 	both := api.AuditQuery{Field: "combined", Subject: " worKER ", Target: "ASSET-", Query: "CuSTom", Outcome: "ok"}
+	// Vary the page size across the same cursor chain. Row 000 belongs
+	// to another space and the last page has no lookahead.
+	paged, remaining := both, 208
+	for _, size := range []int{1, 20, 50, 100, 37} {
+		paged.Limit = size
+		result, err := h.s.SearchAudit(ctx, paged)
+		if err != nil || len(result.Items) != size {
+			t.Fatal("custom page size", size, len(result.Items), err)
+		}
+		for _, row := range result.Items {
+			if row.Target != fmt.Sprintf("asset-%03d", remaining) {
+				t.Fatal("skipped or repeated record", remaining, row.Target)
+			}
+			remaining--
+		}
+		if (result.Next == "") != (remaining == 0) {
+			t.Fatal("unexpected cursor", remaining)
+		}
+		paged.Before = result.Next
+	}
 	first, err := h.s.SearchAudit(ctx, both)
 	if err != nil || len(first.Items) != 100 || first.Next == "" || first.Items[0].Target != "asset-208" ||
 		!slices.Equal(first.Items[0].Matched, []string{"action", "subject", "target"}) {

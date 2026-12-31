@@ -54,6 +54,8 @@ export async function batchAudit(page, audit, url, cause, items, side) {
   if (await more.isVisible()) await more.click()
   await choose(page, '查找范围', '仅目标')
   await field(page, '查找记录').fill('侧灯')
+  await text(page, '第 1 页 · 本页 20 条').waitFor()
+  await choose(page, '审计每页条数', '每页 100 条')
   await text(page, '第 1 页 · 本页 100 条').waitFor()
   await button(page, '更早记录').click()
   const row = page.getByRole('article', { name: 'batches.reserve' }).filter({ hasText: cause })

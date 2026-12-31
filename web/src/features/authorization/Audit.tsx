@@ -5,7 +5,7 @@ import Segments from '../../patterns/Segments'
 import CopyValue from '../../patterns/CopyValue'
 import { shortID } from '../../patterns/identifier'
 import a from './Audit.module.css'
-import { initial, restoredAudit, useAuditRefresh } from './auditFilters'
+import { initial, restoredAudit, sizeOptions, useAuditRefresh } from './auditFilters'
 import { listOwner } from './accessObjects'
 import { actionWords, batchWords } from '../../patterns/businessWords'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
@@ -98,6 +98,7 @@ function CopyTrace({ cause }: { cause: string }) {
 export default function Audit({ client, account }: Context) {
   const { params, memory, navigate, replaceQuery } = useNavigation()
   const input = useRef<InputRef>(null)
+  const resultArea = useRef<HTMLDivElement>(null)
   const causes = params.getAll('cause')
   const cause = causes[0]
   const targets = params.getAll('target')
@@ -113,8 +114,8 @@ export default function Audit({ client, account }: Context) {
   const [filter, set] = useState(() => {
     if (badLink) return initial
     if (saved?.audit) {
-      const { category, field, subject, target, start, end, outcome } = saved.audit
-      return { category, field, subject, target, start, end, outcome, query: saved.keyword }
+      const { category, field, subject, target, start, end, outcome, limit } = saved.audit
+      return { category, field, subject, target, start, end, outcome, limit, query: saved.keyword }
     }
     return cause ? { ...initial, category: '', field: 'cause', query: cause } :
       target ? { ...initial, category: '', field: 'target', query: target } : restored?.filter ?? initial
@@ -122,6 +123,11 @@ export default function Audit({ client, account }: Context) {
   const [more, expand] = useState(saved?.audit?.expanded ?? restored?.expanded ?? false)
   useAuditRefresh(exact ? '' : owner, filter, more)
   const [pages, jump] = useState<string[]>(() => saved?.audit?.pages ?? [])
+  function turn(next: string[]) {
+    resultArea.current?.focus({ preventScroll: true })
+    resultArea.current?.scrollIntoView({ block: 'start' })
+    jump(next)
+  }
   const [terms, debounce] = useState(filter)
   function change(patch: Partial<typeof initial>) {
     if ((cause !== undefined || target !== undefined) && (patch.query !== undefined || patch.field !== undefined)) {
@@ -134,7 +140,7 @@ export default function Audit({ client, account }: Context) {
     const timer = window.setTimeout(() => debounce(filter), 200)
     return () => window.clearTimeout(timer)
   }, [filter])
-  const { start, end, field, outcome, category } = filter
+  const { start, end, field, outcome, category, limit } = filter
   const from = start ? Date.parse(start) : 0
   const until = end ? Date.parse(end) : 0
   const invalid = from < 0 || until < 0 || !Number.isFinite(from + until) || !!end && from >= until
@@ -147,22 +153,22 @@ export default function Audit({ client, account }: Context) {
   const { data, error, reload } = useQuery(client, 'auditSearch', {
     before: pages.at(-1) ?? '', field, query: alias ? alias[0] === 'account.login' ? 'login' : alias[0] : word,
     ...(combined && { subject: filter.subject.trim(), target: filter.target.trim() }),
-    outcome, category, start: from, end: until,
+    outcome, category, limit, start: from, end: until,
   }, !badLink && !invalid && !missing && !empty && ready)
   const results = data?.items
   // Only an exact, server-confirmed business receipt may leave this visit.
   // The title of an action might have been translated to another query.
   const shortcut = !field && !alias && data?.hasTrace && receipt.test(word)
-  useListPosition(memory, !!data, { filter: owner, keyword: filter.query, audit: { category, field, subject: filter.subject, target: filter.target, start, end, outcome, pages, expanded: more } })
+  useListPosition(memory, !!data, { filter: owner, keyword: filter.query, audit: { category, field, subject: filter.subject, target: filter.target, start, end, outcome, limit, pages, expanded: more } })
   return <div className={s.stack}>
-    <PageHeader title="空间审计" description="默认查看人员操作，切换到全部可检索所有留存记录。时间按本地时区，每页最多 100 条。"
+    <PageHeader title="空间审计" description="默认查看人员操作，切换到全部可检索所有留存记录。时间按本地时区。"
       actions={<Button onClick={() => { jump([]); reload() }}>刷新记录</Button>} />
     <Panel>
       <div className={a.sources}>
         <Segments label="记录来源" options={{ people: '人员操作', devices: '设备通讯', '': '全部' }}
           value={category} change={category => change({ category })} />
         <div className={s.actions}>
-          <Button onClick={() => change(initial)}>清除筛选</Button>
+          <Button onClick={() => change({ ...initial, limit })}>清除筛选</Button>
           {cause && results?.some(row => row.cause === cause) && <CopyTrace key={cause} cause={cause} />}
         </div>
       </div>
@@ -199,70 +205,74 @@ export default function Audit({ client, account }: Context) {
         </div>
       </div>
     </Panel>
-    {badLink ? <Alert type="warning" title="关联链接无效，请清除筛选后重新查询" /> :
-      empty ? <Alert type="info" title="请至少填写操作、主体或目标中的一项" /> :
-      missing ? <Alert type="info" title="请填写完整的业务关联号" /> :
-      invalid ? <Alert type="warning" title="请选择有效的时间范围，结束时间须晚于开始时间" /> :
-      error ? <NextStep kind="error" message={error} retry={reload} /> :
-      !data || !results ? <LoadState state="loading" /> :
-        <Panel title={'第 ' + (pages.length + 1) + ' 页 · 本页 ' + results.length + ' 条'}>
-          {!field && word && <div className={a.searchNote}>
-            <span>普通检索会查找操作、主体、目标和关联号。同一条记录只计一次。</span>
-            {shortcut && <div className={s.actions}>
-              <Button data-list-row="exact-trace" onClick={() => navigate(tracePath(word))}>仅看精确关联</Button>
-              <span>按写入顺序查看该编号的全部记录，返回后保留当前筛选。</span>
+    <div ref={resultArea} tabIndex={-1} role="region" aria-label="审计结果">
+      {badLink ? <Alert type="warning" title="关联链接无效，请清除筛选后重新查询" /> :
+        empty ? <Alert type="info" title="请至少填写操作、主体或目标中的一项" /> :
+        missing ? <Alert type="info" title="请填写完整的业务关联号" /> :
+        invalid ? <Alert type="warning" title="请选择有效的时间范围，结束时间须晚于开始时间" /> :
+        error ? <NextStep kind="error" message={error} retry={reload} /> :
+        !data || !results ? <LoadState state="loading" /> :
+          <Panel title={'第 ' + (pages.length + 1) + ' 页 · 本页 ' + results.length + ' 条'}
+            extra={(pages.length > 0 || !!data.next || results.length > initial.limit) &&
+              <Select aria-label="审计每页条数" options={sizeOptions} value={limit} onChange={limit => change({ limit })} />}>
+            {!field && word && <div className={a.searchNote}>
+              <span>普通检索会查找操作、主体、目标和关联号。同一条记录只计一次。</span>
+              {shortcut && <div className={s.actions}>
+                <Button data-list-row="exact-trace" onClick={() => navigate(tracePath(word))}>仅看精确关联</Button>
+                <span>按写入顺序查看该编号的全部记录，返回后保留当前筛选。</span>
+              </div>}
             </div>}
-          </div>}
-          {!results.length ? <NextStep kind="empty"
-            message="名称只匹配当前有权读取的节点和成员。可清除筛选，或使用完整的操作号或群控号查找。"
-            action={<>
-              <Button onClick={() => {
-                change({ ...initial, category: '', field: 'cause' })
-                input.current?.focus()
-              }}>按操作号或群控号查找</Button>
-              <PageLink to="capabilities" label="查看我的权限" />
-            </>} /> : <div className={s.muted}>
-            本页写入顺序从 {time(results[0]!.at)} 到 {time(results.at(-1)!.at)}
-          </div>}
-          {!!results.length && <div className={a.header} aria-hidden="true">
-            <span>本地时间</span><span>操作</span><span>主体</span><span>目标</span><span>结果</span>
-          </div>}
-          {results.map((row, i) => <article key={[row.cause, row.action, row.target, row.at, i].join('/')} className={a.row}
-            aria-label={row.action} data-list-row={[row.cause, row.action, row.target, row.at].join('/')}>
-            <details>
-              <summary>
-                <time dateTime={new Date(row.at).toISOString()}>{time(row.at)}</time>
-                <span>
-                  <strong>{names.get(row.action) ?? row.action}</strong>
-                  {!!row.matched?.length && <span className={a.matches}>
-                    {row.matched.map(key => matched[key] && <span key={key}>{matched[key]}</span>)}
-                  </span>}
-                </span>
-                <span>{row.subjectName || shortID(row.subject) || '—'}</span>
-                <span>{row.targetName || shortID(row.target) || '—'}</span>
-                <span><Status tone={row.outcome === 'ok' ? 'success' : row.outcome === 'denied' ? 'warning' : 'neutral'}>
-                  {labels[row.outcome] || row.outcome}
-                </Status></span>
-                <DownOutlined aria-hidden="true" />
-              </summary>
-              <div className={a.details}>
-                <div>操作键 <code>{row.action}</code> · 结果 <code>{row.outcome}</code></div>
-                {row.subjectName && <div>操作主体 · {row.subjectName}</div>}
-                <div>主体 <code>{row.subject}</code></div>
-                {row.targetName && <div>当前目标 · {row.targetName}</div>}
-                <div>目标 <code>{row.target}</code></div>
-                {row.cause && <div className={s.actions}>
-                  <span>关联号 <code>{row.cause}</code></span>
-                  <CopyValue value={row.cause} label="复制关联号" />
-                  {!cause && <Button type="link" onClick={() => navigate(tracePath(row.cause!))}>查看全过程</Button>}
-                </div>}
-              </div>
-            </details>
-          </article>)}
-          {(pages.length > 0 || data.next) && <div className={s.actions}>
-            <Button disabled={!pages.length} onClick={() => jump(pages.slice(0, -1))}>上一页</Button>
-            <Button disabled={!data.next} onClick={() => jump([...pages, data.next])}>{field === 'cause' ? '后续记录' : '更早记录'}</Button>
-          </div>}
-        </Panel>}
+            {!results.length ? <NextStep kind="empty"
+              message="名称只匹配当前有权读取的节点和成员。可清除筛选，或使用完整的操作号或群控号查找。"
+              action={<>
+                <Button onClick={() => {
+                  change({ ...initial, limit, category: '', field: 'cause' })
+                  input.current?.focus()
+                }}>按操作号或群控号查找</Button>
+                <PageLink to="capabilities" label="查看我的权限" />
+              </>} /> : <div className={s.muted}>
+              本页写入顺序从 {time(results[0]!.at)} 到 {time(results.at(-1)!.at)}
+            </div>}
+            {!!results.length && <div className={a.header} aria-hidden="true">
+              <span>本地时间</span><span>操作</span><span>主体</span><span>目标</span><span>结果</span>
+            </div>}
+            {results.map((row, i) => <article key={[row.cause, row.action, row.target, row.at, i].join('/')} className={a.row}
+              aria-label={row.action} data-list-row={[row.cause, row.action, row.target, row.at].join('/')}>
+              <details>
+                <summary>
+                  <time dateTime={new Date(row.at).toISOString()}>{time(row.at)}</time>
+                  <span>
+                    <strong>{names.get(row.action) ?? row.action}</strong>
+                    {!!row.matched?.length && <span className={a.matches}>
+                      {row.matched.map(key => matched[key] && <span key={key}>{matched[key]}</span>)}
+                    </span>}
+                  </span>
+                  <span>{row.subjectName || shortID(row.subject) || '—'}</span>
+                  <span>{row.targetName || shortID(row.target) || '—'}</span>
+                  <span><Status tone={row.outcome === 'ok' ? 'success' : row.outcome === 'denied' ? 'warning' : 'neutral'}>
+                    {labels[row.outcome] || row.outcome}
+                  </Status></span>
+                  <DownOutlined aria-hidden="true" />
+                </summary>
+                <div className={a.details}>
+                  <div>操作键 <code>{row.action}</code> · 结果 <code>{row.outcome}</code></div>
+                  {row.subjectName && <div>操作主体 · {row.subjectName}</div>}
+                  <div>主体 <code>{row.subject}</code></div>
+                  {row.targetName && <div>当前目标 · {row.targetName}</div>}
+                  <div>目标 <code>{row.target}</code></div>
+                  {row.cause && <div className={s.actions}>
+                    <span>关联号 <code>{row.cause}</code></span>
+                    <CopyValue value={row.cause} label="复制关联号" />
+                    {!cause && <Button type="link" onClick={() => navigate(tracePath(row.cause!))}>查看全过程</Button>}
+                  </div>}
+                </div>
+              </details>
+            </article>)}
+            {(pages.length > 0 || data.next) && <div className={s.actions}>
+              <Button disabled={!pages.length} onClick={() => turn(pages.slice(0, -1))}>上一页</Button>
+              <Button disabled={!data.next} onClick={() => turn([...pages, data.next])}>{field === 'cause' ? '后续记录' : '更早记录'}</Button>
+            </div>}
+          </Panel>}
+    </div>
   </div>
 }

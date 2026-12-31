@@ -55,6 +55,7 @@ type AuditEntry struct {
 // With field "combined", query matches the operation. Each nonempty
 // subject and target term must also match the same record.
 type AuditQuery struct {
+	Limit    int    `json:"limit,omitempty"`
 	Category string `json:"category,omitempty"`
 	Subject  string `json:"subject,omitempty"`
 	Target   string `json:"target,omitempty"`

@@ -25,7 +25,7 @@ export type Filters = {
   reviews?: { source: string; cursors: { before: number; id: string }[] }
   cursors?: { before: number; id: string }[]
   inbox?: { before: number; unread: boolean; feedBefore: number; alertsOnly: boolean }
-  audit?: { field: string; subject: string; target: string; category: string; start: string; end: string; outcome: string; pages: string[]; expanded: boolean }
+  audit?: { field: string; subject: string; target: string; category: string; start: string; end: string; outcome: string; pages: string[]; expanded: boolean; limit: number }
   grants?: { member: string; role: string; group: string; module: string; target: string }
   effective?: { member: string; module: string; target: string }
   delegation?: { member: string; permission: string; source: string; status: string }
