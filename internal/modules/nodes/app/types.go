@@ -17,6 +17,7 @@ import (
 // Assembly injects a transaction-scoped catalog adapter. No module reads
 // another owner's tables, including when validating incoming references.
 type Index struct {
+	ReferencedBy    func(context.Context, *sql.Tx, string, string, string) (bool, error)
 	Put             func(context.Context, *sql.Tx, string, api.Resource) error
 	ReferenceDigest func(context.Context, *sql.Tx, string, string) (string, error)
 }
@@ -43,8 +44,8 @@ func decodeType(row interface{ Scan(...any) error }) (api.NodeType, error) {
 
 func definition(ctx context.Context, tx *sql.Tx, space string, ref api.TypeRef) (api.NodeType, error) {
 	if ref.ID == serverTypeID {
-		v := serverType()
-		if ref.Version != v.Version {
+		v := serverType(ref.Version)
+		if ref.Version != 1 && ref.Version != 2 {
 			return api.NodeType{}, access.ErrDenied
 		}
 		return v, nil
@@ -81,7 +82,7 @@ func (s *Service) Types(ctx context.Context) ([]api.NodeType, error) {
 	if err != nil {
 		return nil, err
 	}
-	return append(list, serverType()), nil
+	return append(list, serverType(2)), nil
 }
 
 func (s *Service) Version(ctx context.Context, in api.TypeRef) (api.NodeType, error) {

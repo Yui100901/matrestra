@@ -18,7 +18,7 @@ func TestBuiltinServerType(t *testing.T) {
 	_, reader, _ := h.operator(t, "reader", "nodes.read")
 	_, writer, _ := h.operator(t, "designer", "nodes.types", "nodes.define")
 	all, err := s.Types(registrar)
-	if err != nil || len(all) != 1 || !all[0].Builtin || all[0].Kind != "server" || all[0].Version != 1 {
+	if err != nil || len(all) != 1 || !all[0].Builtin || all[0].Kind != "server" || all[0].Version != 2 {
 		t.Fatal(all, err)
 	}
 	b := all[0]
@@ -72,7 +72,10 @@ func TestBuiltinServerType(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(all, []api.NodeType{custom, b}) {
 		t.Fatal("duplicate or ambiguous server types", err)
 	}
-	if _, err := s.Version(registrar, api.TypeRef{ID: b.ID, Version: 2}); !errors.Is(err, access.ErrDenied) {
+	if legacy, err := s.Version(registrar, api.TypeRef{ID: b.ID, Version: 1}); err != nil || len(legacy.Schema.Properties) != 0 || len(b.Schema.Properties) != 8 {
+		t.Fatal("immutable v1 or optional metrics missing", err)
+	}
+	if _, err := s.Version(registrar, api.TypeRef{ID: b.ID, Version: 3}); !errors.Is(err, access.ErrDenied) {
 		t.Fatal("resolved unknown version", err)
 	}
 }

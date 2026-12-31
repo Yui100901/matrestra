@@ -139,3 +139,11 @@ func ReferenceDigest(ctx context.Context, tx *sql.Tx, space, target string) (str
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
+
+// ReferencedBy lets the asset owner reject an incompatible revision without
+// exposing any identity or session information in a preview.
+func ReferencedBy(ctx context.Context, tx *sql.Tx, space, target, owner string) (bool, error) {
+	var yes bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM catalog_links WHERE space_id=? AND target=? AND owner=?)`, space, target, owner).Scan(&yes)
+	return yes, err
+}

@@ -20,7 +20,7 @@ import (
 )
 
 func nodeService(h *roleLab) *inventory.Service {
-	return &inventory.Service{Runtime: h.runtime(), Index: inventory.Index{Put: index.Index, ReferenceDigest: index.ReferenceDigest}}
+	return &inventory.Service{Runtime: h.runtime(), Index: inventory.Index{Put: index.Index, ReferencedBy: index.ReferencedBy, ReferenceDigest: index.ReferenceDigest}}
 }
 
 func sampleType(name string) api.NodeType {

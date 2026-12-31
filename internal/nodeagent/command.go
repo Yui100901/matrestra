@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 
 	"github.com/Yui100901/matrestra/protocol/device"
@@ -14,7 +15,7 @@ import (
 	"golang.org/x/term"
 )
 
-var usage = errors.New("用法 matrestra-node init --state DIR --origin https://HOST:PORT [--ca FILE] | public --state DIR | enroll --state DIR --space SPACE --type TYPE --capability N --key-version N | run --state DIR")
+var usage = errors.New("用法 matrestra-node init --state DIR --origin https://HOST:PORT [--ca FILE] | public --state DIR | enroll --state DIR --space SPACE --type TYPE --capability N --key-version N | run --state DIR [--metrics]")
 
 func readCode(in io.Reader) (string, error) {
 	var b []byte
@@ -44,6 +45,7 @@ func Command(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 	var origin, ca string
 	var input device.Enrollment
 	var id terminal.Identity
+	var options terminal.NodeOptions
 	switch op {
 	case "init":
 		flags.StringVar(&origin, "origin", "", "")
@@ -53,7 +55,9 @@ func Command(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 		flags.StringVar(&input.TypeID, "type", "", "")
 		flags.Int64Var(&id.KeyVersion, "key-version", 0, "")
 		flags.Int64Var(&id.Capability, "capability", 0, "")
-	case "public", "run":
+	case "run":
+		flags.BoolVar(&options.Metrics, "metrics", false, "")
+	case "public":
 	default:
 		return usage
 	}
@@ -98,6 +102,9 @@ func Command(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 	if s.Phase == "new" {
 		return errors.New("请先完成登记")
 	}
+	if options.Metrics && (s.TypeID != "builtin.server" || s.Identity.Capability != 2 || (runtime.GOOS != "linux" && runtime.GOOS != "windows")) {
+		return errors.New("采集需要 Linux 或 Windows 与内置服务器 v2 身份，请核对能力版本或关闭 --metrics")
+	}
 	send, err := s.transport()
 	if err != nil {
 		return err
@@ -106,5 +113,5 @@ func Command(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 	if err != nil {
 		return errState
 	}
-	return (runner{client: c, out: out, wait: pause}).run(ctx)
+	return (runner{client: c, options: options, out: out, wait: pause}).run(ctx)
 }

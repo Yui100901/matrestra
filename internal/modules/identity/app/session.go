@@ -34,7 +34,7 @@ func (o *operation) run(kid string, effect Effect) (device.Code, error) {
 	if o.link.Channel == "" {
 		o.link.Channel = "https"
 	}
-	if q.Capability != r.Node.Version {
+	if q.Capability != r.Node.Version || r.Node.TypeID == "builtin.server" && r.capability != q.Capability {
 		return device.Denied, nil
 	}
 	if q.Operation == "enroll" {
@@ -81,6 +81,9 @@ func (o *operation) run(kid string, effect Effect) (device.Code, error) {
 	default:
 		if effect == nil {
 			return device.Unsupported, nil
+		}
+		if r.Node.TypeID == "builtin.server" && r.Node.Version == 2 && (q.Operation == "property" || q.Operation == "event") && !r.AgentMetrics {
+			return device.BusinessDenied, nil
 		}
 		subject := contract.Subject{Channel: o.link.Channel, Space: r.space, NodeID: r.node, TypeID: r.typeID, DeviceID: r.ID, SessionID: ref,
 			KeyVersion: r.KeyVersion, Generation: r.Generation, Capability: r.Node.Version, IdleUntil: r.IdleUntil}
@@ -188,6 +191,9 @@ func (o *operation) connect() (device.Code, error) {
 	}
 	// The node agent never takes over a live session, even when the
 	// same local identity was accidentally restored on another machine.
+	if input.Metrics && (!input.ExclusiveServer || o.r.Node.TypeID != "builtin.server" || o.req.Capability != 2) {
+		return device.Denied, nil
+	}
 	if input.ExclusiveServer {
 		if o.r.Node.Kind != "server" || o.link.Channel != "https" {
 			return device.Denied, nil
@@ -213,8 +219,8 @@ func (o *operation) connect() (device.Code, error) {
 	}
 	o.session = rand.Text()
 	o.idle = o.now + device.SessionIdle.Milliseconds()
-	_, err = o.tx.ExecContext(o.ctx, `INSERT INTO device_sessions(id,device_id,key_version,generation,issued_at,last_seen,idle_until,channel,link,node_agent)
- VALUES(?,?,?,?,?,?,?,?,?,?)`, o.session, o.r.ID, o.r.KeyVersion, o.r.Generation, o.now, o.now, o.idle, o.link.Channel, o.link.ID, input.ExclusiveServer)
+	_, err = o.tx.ExecContext(o.ctx, `INSERT INTO device_sessions(id,device_id,key_version,generation,issued_at,last_seen,idle_until,channel,link,node_agent,agent_metrics)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?)`, o.session, o.r.ID, o.r.KeyVersion, o.r.Generation, o.now, o.now, o.idle, o.link.Channel, o.link.ID, input.ExclusiveServer, input.Metrics)
 	return device.OK, err
 }
 func (o *operation) advance(reason string) error {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Alert, Button, Checkbox, Input, InputNumber, Modal, Select } from 'antd'
+import { endpoints as routes } from '../../api/routes'
 import type { Client } from '../../api/client'
 import type { Node, NodeChange, NodeEndpoint, NodeImpact, Server, ServerProfile } from '../../api/generated'
 import { newRequestId } from '../../api/requestId'
@@ -30,6 +31,7 @@ function updateEndpoint(list: NodeEndpoint[], value?: NodeEndpoint) {
 }
 
 export default function ServerEditor({ client, seeSSH, seeAgent, server, endpoint, remove, close, saved }: Props) {
+  const [metrics, enableMetrics] = useState(false)
   const [agent, chooseAgent] = useState(false)
   const [requestId, request] = useState(newRequestId)
   const [name, rename] = useState(server?.name ?? '')
@@ -42,7 +44,7 @@ export default function ServerEditor({ client, seeSSH, seeAgent, server, endpoin
   const { run, busy, error, clear } = useAction()
   const address = endpoints[0]
   const connection = JSON.stringify(endpoints) !== JSON.stringify(server?.endpoints ?? [])
-  const changeNode = connection || name.trim() !== (server?.name ?? '')
+  const changeNode = metrics || connection || name.trim() !== (server?.name ?? '')
   const metadata = server ? JSON.stringify(server.profile) !== JSON.stringify(profile) : !!profile.tags.length || !!profile.description
   const disabled = !remove && (!name.trim() || !changeNode && !metadata || endpoints.some(e => !e.host.trim() || !e.port))
   useDraft(!remove && (changeNode || metadata) || busy)
@@ -64,7 +66,7 @@ export default function ServerEditor({ client, seeSSH, seeAgent, server, endpoin
     const change: NodeChange = {
       action: remove ? 'retire' : server ? changeNode ? 'update' : 'profile' : 'create',
       id: server?.id ?? '', revision: server?.revision ?? 0, name: remove ? '' : name.trim(),
-      typeId: remove ? '' : server?.typeId ?? 'builtin.server', version: remove ? 0 : server?.version ?? 1,
+      typeId: remove ? '' : server?.typeId ?? 'builtin.server', version: remove ? 0 : metrics ? 2 : server?.version ?? 1,
       endpoints: remove ? [] : endpoints.map(e => ({ ...e, host: e.host.trim() })),
     }
     void run(async () => {
@@ -85,7 +87,8 @@ export default function ServerEditor({ client, seeSSH, seeAgent, server, endpoin
       <References impact={impact} retiring />
     </Review>
     return <Sensitive client={client} title={remove ? '移除服务器' : '确认服务器变更'}
-      danger={remove ? '移除后不能再通过平台连接此服务器。不会删除远端文件。' : '修改连接信息会让原绑定失效，之后请重新核验 SSH 指纹。'}
+      danger={remove ? '移除后不能再通过平台连接此服务器。不会删除远端文件。' : metrics ?
+        '升级至服务器 v2 后不能降回 v1。请先停止旧代理并撤销身份，按新版本重新登记。核对原 SSH 绑定及依赖节点修订的任务。' : '修改连接信息会让原绑定失效，之后请重新核验 SSH 指纹。'}
       acknowledge={() => client.call('nodeReview', { change })}
       unchanged={async () => JSON.stringify(await client.call('nodePreview', change)) === JSON.stringify(impact)}
       close={() => remove || endpoint ? close() : ask(undefined)} submit={token => submit(change, token)}>
@@ -122,6 +125,9 @@ export default function ServerEditor({ client, seeSSH, seeAgent, server, endpoin
       <label className={s.field}>说明<Input.TextArea aria-label="服务器说明" maxLength={500} rows={2} value={profile.description}
         onChange={e => describe({ ...profile, description: e.target.value })} placeholder="用途、位置或维护人，请勿填写密码" /></label>
       {!server && seeAgent && <Checkbox checked={agent} onChange={e => chooseAgent(e.target.checked)}>保存后接入节点代理（可留空 SSH 地址）</Checkbox>}
+      {routes.telemetryRead && seeAgent && (!server || server.typeId === 'builtin.server' && server.version === 1) &&
+        <Checkbox checked={metrics} onChange={e => enableMetrics(e.target.checked)}>使用服务器 v2，允许代理只读采集（需主动开启）</Checkbox>}
+      {server && metrics && <Alert type="warning" title="升级前请停止旧代理并撤销设备身份，核对 SSH 绑定和已有任务。升级后须重新登记。" />}
       {!server && !seeAgent && <span className={s.muted}>节点代理可不填地址。请先启用设备接入与 HTTPS 模块并取得身份查看权限。</span>}
       {!server && seeSSH && <span className={s.muted}>保存后可在 SSH 接入中选择登录用户和凭据，核对指纹并测试连接。</span>}
     </div>

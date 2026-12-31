@@ -35,6 +35,7 @@ type state struct {
 	Key        ed25519.PrivateKey
 	Identity   terminal.Identity
 	Phase      string
+	TypeID     string `json:",omitempty"`
 }
 
 // A checksum detects accidental corruption of the configuration as well as

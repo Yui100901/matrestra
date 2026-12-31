@@ -46,3 +46,33 @@ GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o out/matrestra-node.exe ./cmd
 - 「刷新接入」会重新读取接入、权限和可见的监听配置。安装管理员可打开「检查监听与证书」。普通成员请向管理员核对设备入口。具备对应节点的 identity.read 才能看见设备状态。按「核对身份与接入操作」进入同一节点的接入详情，按需签发、人工批准、强制下线、撤销、轮换或封禁。操作前核对固定节点、修订、指纹和影响。失联或提交结果不明时先核对状态及审计。
 - 注册码弹窗列出该节点的登记命令，注册码单独显示。关闭后不能再次查看。过期或丢失时请更换密钥后重新签发。设备证明不等于获批准入。只有使用代理独占连接且当前设备通道有效才标为代理在线，其他终端的会话单独说明。最近通信按当前密钥版本保留，连接断开后历史时间不能证明在线。有效读数另按观测权限和新鲜度判断。
 - 升级时应用身份模块的 007 迁移。已有会话默认为普通终端，代理重连后显示其通道。关闭代理可停止进程并撤销身份，原 SSH 配置保留。运行网页回归时在 web 目录构建 resources 组合，再执行 `node tests/node-agent.mjs`。
+
+## 可选的只读主机指标
+
+使用 sensors 或 complete，启用 telemetry。身份模块的 008 迁移默认将既有会话标记为未启用采集。在「接入服务器」勾选服务器 v2，或由有节点管理和类型读取权限的人员编辑内置 v1 服务器并核对升级。若已有设备引用，先停止代理并撤销接入身份。升级不改节点编号，不能降回旧版本。复核 SSH 绑定及引用原修订的任务。使用新目录按 v2 发码登记。只需连接时可继续保留 v1。
+
+在节点上明确运行 `matrestra-node run --state ./node-data --metrics`。去掉参数重启即可停采。仅内置服务器 v2 的独占 HTTPS 会话可声明此能力。设备准入不授予属性查看权限。在服务器详情核对「节点代理」，需要目标节点的 telemetry.read 才能查看读数。无数据、未开启、等首报、过期和权限不足单列。失联后时间与值仅代表已收到的样本。
+
+| 观测 | 单位与口径 |
+| --- | --- |
+| system / architecture | 运行系统与二进制目标架构，只允许枚举值 |
+| cpu | %，约 250 ms 两次计数之差。Linux 取 /proc/stat，扣除 idle 和 iowait，guest 不重复相加。Windows 取 GetSystemTimes，扣除 idle |
+| memory | %，物理内存总量减可用量占总量。Linux 用 MemAvailable，Windows 用 GlobalMemoryStatusEx |
+| disk | %，系统卷总量减总空闲量占总量。Linux 用根文件系统 statfs，Windows 用 Windows 目录所在卷的 GetDiskFreeSpaceExW |
+| cpu_status / memory_status / disk_status | ok、permission、reset、empty 或 unavailable。缺失时不上报伪造的零值，页面不拿上轮数值补齐本轮缺项 |
+
+不读取进程参数、用户文件、环境变量和日志。网络流量、非系统卷和服务状态不在本次范围。容器看到的系统计数可能反映宿主机用量。Windows 大型系统的 CPU 口径受处理器组限制。
+
+采集与续签独立。连接后立即采样，每轮结束等待 60 秒。采集预算 3 秒，超过预算丢弃，阻塞的系统调用返回前不再调度该轮。每轮最多 8 个标量请求，总发送预算 8 秒，超过 10 秒的本机样本不再发送。无离线队列，重连先传当前读数。设备 SDK 串行签发请求。服务端复核设备、代次、能力和字段，按观测号去重，按采样时间与序号防倒序。150 秒后过期。服务端使用已有观测历史和审计保留规则，满负载单机每天最多约 11520 条观测，部署前核算存储和备份。采集停用不清空历史。
+
+### 验证范围
+
+Linux amd64 云环境连续四次快照耗时 250.6 至 251.7 ms。与同一秒的 vmstat 1 2、free -b、df -B1 对照，CPU 平均 33.24% 与 33%，物理内存 8.77% 与 8.77%，系统盘 8.52% 与 8.52%。同窗口抽查建议 CPU 误差不超过 5 个百分点，内存、磁盘不超过 1 个百分点。负载剧烈变化时同步采样窗口复查。该记录仅代表本机，不能推断现场容量。
+
+```sh
+go test -race -count=1 ./internal/nodeagent/... ./sdk/terminal
+go test -tags sensors -count=1 ./internal/host -run '^TestHTTPSNodeMetrics|^TestHTTPSObservations|^TestBuiltinServer'
+cd web && npm run build:sensors && node tests/node-agent.mjs sensors
+```
+
+浏览器用实际进程和回环 TLS 验证开关、重启、首报、权限与撤销。计数器错误、时间推进和网络中断含合成用例。Windows amd64 只交叉构建，仍需同窗口用系统性能计数器、可用物理内存和系统卷总空闲复测，按 #586 归档。
