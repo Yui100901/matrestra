@@ -6227,6 +6227,7 @@ export interface SMTPTest {
   token: string;
 }
 export interface EmailProfile {
+  minimum: string;
   ready: boolean;
   channel: number;
   verified: boolean;
@@ -6238,6 +6239,7 @@ export interface EmailProfile {
   services: boolean;
 }
 export interface EmailPreferences {
+  minimum?: string;
   revision: number;
   devices: boolean;
   services: boolean;

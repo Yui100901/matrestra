@@ -32,14 +32,15 @@ type profile struct {
 	Nonce                               string
 	Attempts                            int
 	Devices, Services                   bool
+	Minimum                             string
 }
 
 func readProfile(ctx context.Context, tx *sql.Tx, space, member string) (profile, error) {
 	var p profile
 	var raw []byte
-	err := tx.QueryRowContext(ctx, `SELECT actor,revision,verified,pending,nonce,expires_at,attempts,requested_at,channel,devices,services
+	err := tx.QueryRowContext(ctx, `SELECT actor,revision,verified,pending,nonce,expires_at,attempts,requested_at,channel,devices,services,minimum
  FROM notification_email WHERE space_id=? AND member_id=?`, space, member).Scan(&raw, &p.Revision, &p.Verified, &p.Pending, &p.Nonce,
-		&p.Until, &p.Attempts, &p.Requested, &p.Channel, &p.Devices, &p.Services)
+		&p.Until, &p.Attempts, &p.Requested, &p.Channel, &p.Devices, &p.Services, &p.Minimum)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, nil
 	}
@@ -57,7 +58,7 @@ func personal(ctx context.Context, tx *sql.Tx, a access.Subject) (profile, error
 		return profile{}, err
 	}
 	if p.Actor != a {
-		return profile{Actor: a, Revision: p.Revision}, nil
+		return profile{Actor: a, Revision: p.Revision, Minimum: "normal"}, nil
 	}
 	return p, nil
 }
@@ -67,11 +68,11 @@ func saveProfile(ctx context.Context, tx *sql.Tx, p profile) error {
 		return err
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO notification_email(space_id,member_id,actor,revision,verified,pending,nonce,expires_at,
- attempts,requested_at,channel,devices,services) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
+ attempts,requested_at,channel,devices,services,minimum) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)
  ON CONFLICT(space_id,member_id) DO UPDATE SET actor=excluded.actor,revision=excluded.revision,verified=excluded.verified,
  pending=excluded.pending,nonce=excluded.nonce,expires_at=excluded.expires_at,attempts=excluded.attempts,
- requested_at=excluded.requested_at,channel=excluded.channel,devices=excluded.devices,services=excluded.services`,
-		p.Actor.Space, p.Actor.Member, raw, p.Revision, p.Verified, p.Pending, p.Nonce, p.Until, p.Attempts, p.Requested, p.Channel, p.Devices, p.Services)
+ requested_at=excluded.requested_at,channel=excluded.channel,devices=excluded.devices,services=excluded.services,minimum=excluded.minimum`,
+		p.Actor.Space, p.Actor.Member, raw, p.Revision, p.Verified, p.Pending, p.Nonce, p.Until, p.Attempts, p.Requested, p.Channel, p.Devices, p.Services, p.Minimum)
 	return err
 }
 
@@ -124,7 +125,7 @@ func (s *Service) Profile(ctx context.Context) (api.EmailProfile, error) {
 		if err != nil && !unavailable(err) {
 			return err
 		}
-		out = api.EmailProfile{Ready: err == nil, Channel: c.Settings.Revision, Revision: p.Revision, Devices: p.Devices, Services: p.Services, Verified: len(p.Verified) > 0}
+		out = api.EmailProfile{Ready: err == nil, Channel: c.Settings.Revision, Revision: p.Revision, Devices: p.Devices, Services: p.Services, Minimum: p.Minimum, Verified: len(p.Verified) > 0}
 		if p.Until > s.Bus.Now().UnixMilli() && p.Attempts < 5 {
 			out.PendingUntil = p.Until
 			out.PendingMasked, err = s.masked(p, true)
@@ -286,7 +287,7 @@ func (s *Service) VerifyEmail(ctx context.Context, in api.EmailVerify) (api.Emai
 		// A different destination always requires fresh opt-in.
 		p.Verified, p.Pending, p.Nonce, p.Until = p.Pending, nil, "", 0
 		p.Revision++
-		p.Devices, p.Services = false, false
+		p.Devices, p.Services, p.Minimum = false, false, "normal"
 		if err = saveProfile(ctx, tx, p); err != nil {
 			return err
 		}
@@ -313,7 +314,7 @@ func (s *Service) Preferences(ctx context.Context, in api.EmailPreferences) (api
 			return access.ErrConflict
 		}
 		if in.Remove {
-			if in.Devices || in.Services {
+			if in.Devices || in.Services || in.Minimum != "" {
 				return access.ErrInvalid
 			}
 			if err = removal(p, in.Revision); err != nil {
@@ -323,12 +324,18 @@ func (s *Service) Preferences(ctx context.Context, in api.EmailPreferences) (api
 				return err
 			}
 			p.Verified, p.Pending, p.Nonce, p.Until = nil, nil, "", 0
+			p.Minimum = "normal"
 		} else {
-			if in.Token != "" {
+			if in.Token != "" || in.Minimum != "" && severity(in.Minimum) == 0 {
 				return access.ErrInvalid
 			}
 			if len(p.Verified) == 0 {
 				return access.ErrDenied
+			}
+			// Older callers update subscriptions only. Never widen the
+			// recipient's saved threshold when the new field is absent.
+			if in.Minimum != "" {
+				p.Minimum = in.Minimum
 			}
 			if in.Devices && !p.Devices {
 				if s.Device == nil {

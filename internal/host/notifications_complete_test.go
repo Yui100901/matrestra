@@ -26,6 +26,21 @@ import (
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
+// The slim notifications build has no service alert source.
+func (featurePorts) serviceMailbox(t *testing.T) *mailLab {
+	t.Helper()
+	h := featureFixture(t, catalog.Bundle, services.Bundle, vault.Bundle, notifications.Bundle)
+	m := mailFixture(t, h)
+	ports := featurePorts{services: &monitor.Service{Runtime: h.runtime()}}
+	ports.attachNotifications(m.service)
+	me, err := h.s.Me(m.sender)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.bind(t, me.Member, h.create(t, "service-alerts", "services.read"), domain.Whole)
+	return m
+}
+
 func TestNotificationPreferences(t *testing.T) {
 	h := featureFixture(t, catalog.Bundle, services.Bundle, vault.Bundle, notifications.Bundle)
 	m := mailFixture(t, h)

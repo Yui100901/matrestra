@@ -32,6 +32,7 @@ type SMTPTest struct {
 	Token    string `json:"token"`
 }
 type EmailProfile struct {
+	Minimum       string `json:"minimum"`
 	Ready         bool   `json:"ready"`
 	Channel       int64  `json:"channel"`
 	Verified      bool   `json:"verified"`
@@ -56,6 +57,7 @@ type EmailVerify struct {
 	Code string `json:"code"`
 }
 type EmailPreferences struct {
+	Minimum  string `json:"minimum,omitempty"`
 	Revision int64  `json:"revision"`
 	Devices  bool   `json:"devices"`
 	Services bool   `json:"services"`
