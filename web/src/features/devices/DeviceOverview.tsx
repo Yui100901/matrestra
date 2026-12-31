@@ -172,8 +172,6 @@ function Directory(props: Context) {
       actions={<>
         {has(props.account, 'nodes.create') && <PageLink to="nodes" params={{ register: 'device' }} label="新增接入" />}
         {expanded && <>
-          <PageLink to="devices" />
-          <PageLink to="telemetry" label="单台观测" />
           <PageLink to="inbox" />
           <PageLink to="batches" params={{ view: 'history' }} label="群控记录" />
         </>}

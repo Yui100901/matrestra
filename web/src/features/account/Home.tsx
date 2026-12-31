@@ -1,4 +1,4 @@
-import { Suspense } from 'react'
+import { Suspense, useSyncExternalStore } from 'react'
 import { ClockCircleOutlined, SafetyOutlined, SolutionOutlined } from '@ant-design/icons'
 import { Button } from 'antd'
 import { features } from '@features'
@@ -9,6 +9,12 @@ import { PageLink, useNavigation, type Destination } from '../../patterns/Naviga
 import { LoadState } from '../../ui'
 import type { Context } from './Workspace'
 import s from './Home.module.css'
+
+const narrow = matchMedia('(max-width: 640px)')
+function followWidth(update: () => void) {
+  narrow.addEventListener('change', update)
+  return () => narrow.removeEventListener('change', update)
+}
 
 // Keep the original section names as search aliases for authorized pages.
 const sections = [
@@ -50,6 +56,7 @@ function Modules({ client, accessCheck, refreshAccess }: Context) {
 
 export default function Home(props: Context) {
   const restore = useHomeReturn()
+  const shortcutsFirst = useSyncExternalStore(followWidth, () => narrow.matches)
   const { links, recent, navigate } = useNavigation()
   const visible = new Map(links.filter(v => v.id !== 'home' && v.id !== 'delivery').map(v => [v.id, v]))
   const picks = (ids: string[]) => ids.flatMap(id => visible.get(id) ?? [])
@@ -63,17 +70,16 @@ export default function Home(props: Context) {
   const status = features.filter(v => v.Overview && visible.has(v.id) && (!v.showOverview || v.showOverview(props.account)))
   const Portal = links.some(v => v.id === 'delivery') && props.account.scoped.includes('delivery.artifacts')
     ? features.find(v => v.id === 'delivery')?.ServicePortal : undefined
-  return <div className={s.stack} {...restore}>
-    <div className={s.title}>
-      <h1>工作台</h1>
-      <span>可访问 {visible.size} 个功能</span>
-    </div>
-    {(!!status.length || visible.has('modules')) && <section aria-label="运行概览" className={s.metrics}>
+  // Keep keyboard and reading order aligned when the navigation drawer is
+  // closed. Stable keys preserve the loaded summaries across a rotation.
+  const metrics = (!!status.length || visible.has('modules')) &&
+    <section key="metrics" aria-label="运行概览" className={s.metrics}>
       {status.map(({ id, Overview }) => Overview &&
         <Suspense key={id} fallback={<LoadState state="loading" />}><Overview {...props} /></Suspense>)}
       {visible.has('modules') && <Modules {...props} />}
-    </section>}
-    {(shortcuts.length > 0 || previous.length > 0) && <section className={s.launch} aria-label="快捷访问">
+    </section>
+  const launch = (shortcuts.length > 0 || previous.length > 0) &&
+    <section key="launch" className={s.launch} aria-label="快捷访问">
       {previous.length > 0 && <section aria-label="最近访问" className={s.recent}>
         <h2><ClockCircleOutlined aria-hidden="true" /> 最近访问</h2>
         {previous.map(v => <Button key={v.id} data-home={'shortcut:' + v.id} type="text" onClick={() => navigate(v.href)}>{v.label}</Button>)}
@@ -82,7 +88,13 @@ export default function Home(props: Context) {
         <h2>常用入口</h2>
         <Shortcuts items={shortcuts} />
       </>}
-    </section>}
+    </section>
+  return <div className={s.stack} {...restore}>
+    <div className={s.title}>
+      <h1>工作台</h1>
+      <span>可访问 {visible.size} 个功能</span>
+    </div>
+    {shortcutsFirst ? [launch, metrics] : [metrics, launch]}
     {Portal && <Suspense fallback={null}><Portal {...props} /></Suspense>}
     <div className={s.tools}>
       <Button type="text" icon={<SolutionOutlined aria-hidden="true" />} data-home="permissions" onClick={() => navigate('/console/capabilities')}>核对我的权限</Button>

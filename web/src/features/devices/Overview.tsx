@@ -14,6 +14,6 @@ export default function Overview(props: Context) {
   return <Metric title={title} refresh={'刷新' + title} reload={reload} error={error} value={count} unit="台"
     hint={hint || '当前授权范围内的设备'}>
     <PageLink to="device-overview" label="查看设备总览" />
-    <PageLink to="devices" label="查看设备接入" />
+    {!!data?.access?.pending && <PageLink to="devices" label="查看设备接入" />}
   </Metric>
 }
