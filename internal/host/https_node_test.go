@@ -26,7 +26,7 @@ import (
 func serverLab(t *testing.T) *deviceLab {
 	t.Helper()
 	h := featureFixture(t, catalog.Bundle, nodes.Bundle, identity.Bundle, https.Bundle)
-	_, manager, _ := h.operator(t, "registrar", "nodes.create", "nodes.read", "identity.read", "identity.enroll", "identity.rotate", "identity.revoke", "identity.offline", "identity.ban")
+	_, manager, _ := h.operator(t, "registrar", "nodes.types", "nodes.create", "nodes.read", "identity.read", "identity.enroll", "identity.rotate", "identity.revoke", "identity.offline", "identity.ban")
 	n, err := nodeService(h).Save(manager, api.SaveNode{Change: api.NodeChange{Action: "create", Name: "仅出站", TypeID: "builtin.server", Version: 1, Endpoints: []api.NodeEndpoint{}}})
 	if err != nil {
 		t.Fatal(err)
