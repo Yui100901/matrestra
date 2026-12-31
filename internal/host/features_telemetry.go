@@ -40,6 +40,15 @@ func deviceOperations(ctx context.Context, rt access.Runtime, master []byte, ids
 	if err != nil {
 		return nil, err
 	}
+	var diagnostic identities.Effect
+	if ports, ok := any(&featurePorts{}).(interface {
+		diagnosticEffect(context.Context, access.Runtime, []byte) (identities.Effect, error)
+	}); ok {
+		diagnostic, err = ports.diagnosticEffect(ctx, rt, master)
+		if err != nil {
+			return nil, err
+		}
+	}
 	s := telemetryService(rt)
 	next := s.Forward
 	s.Forward = func(ctx context.Context, tx *sql.Tx, f facts.Fact) error {
@@ -54,6 +63,11 @@ func deviceOperations(ctx context.Context, rt access.Runtime, master []byte, ids
 	}
 	return func(ctx context.Context, tx *sql.Tx, d identity.Subject, q device.Request) (json.RawMessage, device.Code, error) {
 		switch q.Operation {
+		case "diagnostic":
+			if diagnostic == nil {
+				return nil, device.Unsupported, nil
+			}
+			return diagnostic(ctx, tx, d, q)
 		case "action":
 			return actions.Effect(ctx, tx, d, q)
 		case "property", "event":

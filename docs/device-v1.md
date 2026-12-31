@@ -153,3 +153,9 @@ go test -count=1 -v ./internal/host -run 'TestDeviceEncodedBoundary|TestIndepend
 Go 终端可调用 `OpenJournal` 在本安装独占的持久目录中创建去重记录，依次使用 `HandleNext` 取件、确认送达、执行、记录结果并回报。处理函数只分派本地已实现的动作，遵守上下文的剩余时间。组件在调用前独占创建并刷写占位文件，完整结果另存文件。并发收到同一操作不会再次运行，操作号复用但输入或尝试号变化会被拒绝。目录内容包括业务输出，需和本地应用数据同等保护。
 
 若结果回报连接中断，先用 `QueryAction` 查原操作，再用 `Journal.Result` 读取本地已存的结果，必要时以 `ReportResult` 提交相同结果。`ErrUncertain` 表示不能从本地记录确证结果。此时须核对硬件和平台记录，不应删除占位文件或重跑开关。服务端保留状态时不能清空终端目录。低层的 `PullAction`、`ReceiveAction` 接口留给已有持久化去重机制的终端使用。
+
+## 服务器节点的可选诊断
+
+[节点代理](node-agent.md)登记时请求 `server: true`，连接时使用 `exclusiveServer: true`。仅内置服务器通过独占 HTTPS 连接时可声明 `diagnostics: true`，与 v2 的 `metrics: true` 独立。两者缺省关闭，均不会授予管理权限。设备与管理端均须先升级。
+
+`diagnostic` 是独立的 16 KiB 控制操作，正文最多 1024 字节。字段与类型见 [DiagnosticRequest](../protocol/device/diagnostic.go)。`pull` 不带参数，返回 idle 或一次性的 offered。设备持久化意图后以操作号请求 `start`，仅收到相同编号和查询项且仍在截止时间内的 running 才能本地读取。每个请求重新签发消息号，重复 start 不返回第二次许可。`result` 只接受该编号及与查询匹配的结构化结果。相同结果幂等，不同结果被拒绝。`query` 只按原编号返回状态，无再次执行许可。服务端以已认证的设备、密钥、会话代次、空间与节点定位任务，报文不能指定其他目标。此操作未开放给 WSS 和 MQTT。

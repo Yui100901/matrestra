@@ -44,6 +44,9 @@ export default function Servers(context: Context) {
   const compare = params.get('view') === 'compare' && !!Monitoring
   const maintenance = params.get('view') === 'maintenance' && !!Monitoring
   const canOperate = links.some(link => link.id === 'ops')
+  const [terminal, showTerminal] = useState<Server[]>()
+  const Terminal = canOperate && has(account, 'ops.command') && endpoints.opsDiagnosticPreview &&
+    features.find(v => v.id === 'ops')?.serverTerminal
   const catalog = useRead(client, 'serverList', read)
   const seeAgent = read && !!endpoints.deviceList && has(account, 'identity.read') && links.some(l => l.id === 'devices')
   const agents = useRead(client, 'deviceList', seeAgent && !context.interrupted,
@@ -175,6 +178,10 @@ export default function Servers(context: Context) {
   }))
   return <div className={s.stack}>
     {results}
+    {Terminal && terminal && !context.interrupted && <Suspense fallback={null}>
+      <Terminal client={client} servers={terminal} ssh={seeSSH} agents={seeAgent ? agents.data ?? [] : undefined}
+        close={() => showTerminal(undefined)} />
+    </Suspense>}
     {failure && <Alert type="warning" title={failure} action={<Button onClick={refresh}>重试</Button>} />}
     {agents.error && !detail && <Alert type="warning" title={agents.error} />}
     {notice && <Alert type="success" title={notice} closable={{ onClose: () => notify('') }} />}
@@ -254,6 +261,8 @@ export default function Servers(context: Context) {
                 <TargetActions tools={tools} command="按组控制" group={group} ids={group.members.map(m => m.id)} />}
               {!!picked.length && <>
                 <strong>已选 {picked.length} 台</strong>
+                {!blocked && !overLimit && Terminal && (seeSSH || seeAgent) &&
+                  <Button disabled={context.interrupted} onClick={() => showTerminal(picked.map(id => byId.get(id)!))}>模拟终端</Button>}
                 {!blocked && !overLimit && <TargetActions tools={tools} ids={picked} />}
                 {canGroup && <Button onClick={() => amend({ ids: picked })}>所选建组</Button>}
                 {canGroup && !!groups.length && <Button onClick={() => amend({ ids:picked, append:true })}>加入已有分组</Button>}

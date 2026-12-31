@@ -35,7 +35,13 @@ start() {
 }
 case ${1:-} in
   install)
-    [[ $# == 3 || ( $# == 4 && $4 == --metrics ) ]] || fail 'install BINARY SHA256 [--metrics]'
+    [[ $# -ge 3 && $# -le 5 ]] || fail 'install BINARY SHA256 [--metrics] [--diagnostics]'
+    options=
+    for option in "${@:4}"; do
+      [[ $option == --metrics || $option == --diagnostics ]] || fail 'Unknown install option'
+      [[ $options != *"$option"* ]] || fail 'Duplicate install option'
+      options+=" $option"
+    done
     [[ $(id -u "$name") != 0 && $(id -gn "$name") == "$name" ]] || fail 'Create the dedicated service account first'
     if [[ ! -e $home ]]; then
       [[ ! -e $unit ]] && ! systemctl cat "$name" >/dev/null 2>&1 || fail 'Service name already used'
@@ -50,7 +56,7 @@ case ${1:-} in
       install -d -o "$name" -g "$name" -m 0700 "$state"
     fi
     template=$(dirname -- "$0")/$name.service
-    sed "/^ExecStart=/s/$/ ${4:-}/" "$template" > "$home/unit.new"
+    sed "/^ExecStart=/s/$/$options/" "$template" > "$home/unit.new"
     if [[ -f $unit ]] && ! cmp -s "$unit" "$home/unit.new"; then fail 'Uninstall retaining state before changing options'; fi
     mv -f "$home/candidate" "$bin"
     mv -f "$home/unit.new" "$home/unit"
@@ -100,7 +106,7 @@ case ${1:-} in
     fi
     if [[ ${2:-} == --purge-after-revocation && -d $state ]]; then
       [[ $(stat -c %U:%a "$state") == "$name:700" ]] || fail 'Unmanaged state directory'
-      rm -f -- "$state/identity.json" "$state/node.lock" "$state"/.identity-*
+      rm -f -- "$state/identity.json" "$state/diagnostic.json" "$state/node.lock" "$state"/.identity-*
       rmdir "$state" || fail 'Unrecognized state files retained'
     fi
     ;;

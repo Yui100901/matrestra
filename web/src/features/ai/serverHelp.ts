@@ -6,10 +6,10 @@ export const serverHelp: Guides = (links, allowed) => {
   if (!server || !allowed('nodes.read')) return []
   const ops = links.find(link => link.id === 'ops')
   const help: ReturnType<Guides> = []
-  if (ops && allowed('ops.command') && allowed('ssh.use')) help.push({
+  if (ops && allowed('ops.command') && (allowed('ssh.use') || allowed('identity.read'))) help.push({
     question: '怎样给多台服务器发送命令？', match: /多台|多机|群控|群体|批量|终端|广播|命令|服务器/,
     answer: 'serverTerminal' in ops && ops.serverTerminal
-      ? '到「' + server.label + '」勾选目标，选择「模拟终端」。点快捷命令填入，预检广播后核对目标并确认。只操作一台时，先在对应窗口选「只发本机」。可用命令由授权清单决定。'
+      ? '到「' + server.label + '」勾选目标，选择「模拟终端」。选择只读诊断和每台机器的接入通道，预检广播后核对目标并确认。只操作一台时，先在对应窗口选「只发本机」。可用命令由授权清单决定。'
       : '到「' + server.label + '」勾选目标，选择「群体控制」。在「' + ops.label + '」核对目标和授权命令，预检广播后确认。',
   })
   if (allowed('ssh.read')) help.push({

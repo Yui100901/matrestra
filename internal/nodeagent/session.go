@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math/rand/v2"
+	"sync"
 	"time"
 
 	"github.com/Yui100901/matrestra/protocol/device"
@@ -86,6 +87,7 @@ func pause(ctx context.Context, d time.Duration) bool {
 }
 
 type runner struct {
+	dir     string
 	client  *terminal.Client
 	options terminal.NodeOptions
 	out     io.Writer
@@ -95,13 +97,15 @@ type runner struct {
 // Keep the same session through short outages. After idle expiry only
 // re-challenge if no administrator or other instance changed generation.
 func (r runner) run(ctx context.Context) error {
+	ctx, fail := context.WithCancelCause(ctx)
+	defer fail(nil)
 	c := r.client
 	var generation int64
-	var stopReports context.CancelFunc
+	var stopServices context.CancelFunc
 	stop := func() {
-		if stopReports != nil {
-			stopReports()
-			stopReports = nil
+		if stopServices != nil {
+			stopServices()
+			stopServices = nil
 		}
 	}
 	delay := time.Second
@@ -136,8 +140,17 @@ func (r runner) run(ctx context.Context) error {
 				fmt.Fprintln(r.out, "会话已续签")
 			}
 			generation = c.Generation()
-			if r.options.Metrics && stopReports == nil {
-				stopReports = startReporting(ctx, c, generation)
+			if (r.options.Metrics || r.options.Diagnostics) && stopServices == nil {
+				var wg sync.WaitGroup
+				background, cancel := context.WithCancel(ctx)
+				current := generation
+				if r.options.Metrics {
+					wg.Go(func() { reportLoop(background, c, current) })
+				}
+				if r.options.Diagnostics {
+					wg.Go(func() { diagnosticLoop(background, c, r.dir, current, fail) })
+				}
+				stopServices = func() { cancel(); wg.Wait() }
 			}
 			delay = time.Second
 			if !r.wait(ctx, time.Minute) {
@@ -159,6 +172,9 @@ func (r runner) run(ctx context.Context) error {
 			break
 		}
 		delay = min(2*delay, time.Minute)
+	}
+	if errors.Is(context.Cause(ctx), errState) {
+		return errState
 	}
 	return nil
 }

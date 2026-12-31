@@ -87,3 +87,6 @@ func (s Sample) Fields() []Field {
 	}
 	return fields
 }
+
+// SystemDisk reads only the usage of the system volume.
+func SystemDisk() Value { return disk() }
