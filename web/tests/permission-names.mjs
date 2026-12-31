@@ -53,6 +53,13 @@ try {
       await noOverflow(tab)
     }
     await page.goto(url + '/console/capabilities')
+    const nodes = page.locator('[data-permission-module="nodes"]')
+    const summary = nodes.locator(':scope > summary')
+    await summary.waitFor()
+    assert.equal(await nodes.count(), 1)
+    assert.match(await summary.innerText(), /空间权限 .*3 个对象/)
+    if (!await nodes.evaluate(el => el.open)) await summary.press('Enter')
+    await noOverflow(page)
     await compare(page)
     const scope = group[0].scope
     for (const permission of reads) await api(admin, url, 'iam/delegation', { memberId: inspector.id, permission, scope })

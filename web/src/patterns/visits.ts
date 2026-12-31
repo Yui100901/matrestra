@@ -13,6 +13,7 @@ export type Filters = {
   kind?: string
   includeRetired?: boolean
   offset?: number
+  recordSize?: number
   suggest?: boolean
   devices?: { group: string; connection: string; expanded: boolean }
   serverSelection?: string[]
