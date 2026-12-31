@@ -35,6 +35,9 @@ func mountSSH(ctx context.Context, r chi.Router, rt access.Runtime, init startup
 	}
 	attachSSHMaintenance(svc)
 	attachSSHDelivery(svc)
+	if p, ok := any(init.ports).(interface{ shareServers(*sshapp.Service) }); ok {
+		p.shareServers(svc)
+	}
 	if p, ok := any(init.ports).(interface{ bindUnitLocation(*sshapp.Service) }); ok {
 		p.bindUnitLocation(svc)
 	}

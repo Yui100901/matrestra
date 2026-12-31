@@ -33,14 +33,14 @@ type Vault interface {
 }
 
 // Source returns evidence for the exact currently authorized subscription or
-// service. It is called both when enqueuing and immediately before delivery.
+// target. It is called both when enqueuing and immediately before delivery.
 type Source func(context.Context, *sql.Tx, access.Subject, string, string) (string, error)
 
 type Service struct {
 	access.Runtime
 	Vault                          Vault
 	Sender                         transport.Sender
-	Device, Monitoring             Source
+	Device, Monitoring, Mount      Source
 	Servers, Operations, Incidents InboxFeed
 	ExternalJobs                   InboxFeed
 	Workflows                      WorkflowFeed
@@ -183,7 +183,7 @@ func (s *Service) inspectChange(ctx context.Context, tx *sql.Tx, a access.Subjec
 	if err != nil {
 		return d, err
 	}
-	err = tx.QueryRowContext(ctx, `SELECT count(CASE WHEN verified IS NOT NULL AND (devices OR services) THEN 1 END),
+	err = tx.QueryRowContext(ctx, `SELECT count(CASE WHEN verified IS NOT NULL AND (devices OR services OR mounts) THEN 1 END),
  count(CASE WHEN pending IS NOT NULL AND expires_at>? THEN 1 END) FROM notification_email WHERE space_id=?`,
 		s.Bus.Now().UnixMilli(), a.Space).Scan(&d.Impact.Subscribers, &d.Impact.Pending)
 	return d, err
@@ -279,7 +279,7 @@ func suspend(ctx context.Context, tx *sql.Tx, restored bool) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE notification_smtp SET enabled=0,revision=revision+1 WHERE enabled=1`); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE notification_email SET pending=NULL,nonce='',expires_at=0,devices=0,services=0,minimum='normal',revision=revision+1`); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE notification_email SET pending=NULL,nonce='',expires_at=0,devices=0,services=0,mounts=0,minimum='normal',revision=revision+1`); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `UPDATE notification_mail SET state=CASE WHEN state='sending' OR ? THEN 'unknown' ELSE 'cancelled' END,reason='suspended',next_at=0 WHERE state IN ('queued','sending')`, restored)

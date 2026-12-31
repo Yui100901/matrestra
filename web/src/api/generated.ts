@@ -6268,12 +6268,14 @@ export interface EmailProfile {
   revision: number;
   devices: boolean;
   services: boolean;
+  mounts: boolean;
 }
 export interface EmailPreferences {
   minimum?: string;
   revision: number;
   devices: boolean;
   services: boolean;
+  mounts?: boolean | null;
   remove: boolean;
   token?: string;
 }

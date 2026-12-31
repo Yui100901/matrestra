@@ -12,9 +12,8 @@ import (
 	"github.com/Yui100901/matrestra/api"
 )
 
-// Serve more mounts than fit in the chart or the closed event history.
-// Samples use the same SSH command and persistence as scheduled probes.
-func TestSSHMountMonitoring(t *testing.T) {
+func mountObservationHost(t *testing.T) (chan<- string, string, string, string) {
+	t.Helper()
 	observations := make(chan string, 1)
 	addr, password, pin := systemHost(t, func(ch ssh.NewChannel) {
 		stream, reqs, err := ch.Accept()
@@ -36,6 +35,13 @@ func TestSSHMountMonitoring(t *testing.T) {
 			return
 		}
 	})
+	return observations, addr, password, pin
+}
+
+// Serve more mounts than fit in the chart or the closed event history.
+// Samples use the same SSH command and persistence as scheduled probes.
+func TestSSHMountMonitoring(t *testing.T) {
+	observations, addr, password, pin := mountObservationHost(t)
 	lab := setupSSHFeatures(t, addr, "operator", password, nil, "ssh.collect")
 	lab.observe(t, pin)
 	lab.applySSH(t, api.SSHChange{Action: "trust", Identity: lab.binding.Observed})

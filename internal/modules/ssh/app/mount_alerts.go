@@ -5,10 +5,12 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"slices"
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/ssh/metrics"
+	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
 // The per-policy window is discarded on a failed sample, a maintenance
@@ -32,6 +34,7 @@ type mountEvent struct {
 	api.SSHMetricEvent
 	Boot     string `json:"boot,omitempty"`
 	Identity string `json:"identity,omitempty"`
+	Opening  string `json:"opening,omitempty"`
 	seq      int64
 }
 
@@ -69,7 +72,7 @@ func openMounts(ctx context.Context, tx *sql.Tx, space, node string) (map[string
 	return open, rows.Err()
 }
 
-func recordMounts(ctx context.Context, tx *sql.Tx, space string, policy metricPolicy, point api.SSHMetricPoint, sample *api.SSHServerSample, ids metrics.Resources) error {
+func (s *Service) recordMounts(ctx context.Context, tx *sql.Tx, space string, policy metricPolicy, point api.SSHMetricPoint, sample *api.SSHServerSample, ids metrics.Resources) error {
 	v := policy.Config
 	node := v.Target.NodeID
 	if sample == nil || point.Status == "maintenance" || slices.Contains(sample.Unavailable, "disks") || ids.Boot == "" {
@@ -81,7 +84,20 @@ func recordMounts(ctx context.Context, tx *sql.Tx, space string, policy metricPo
 		return err
 	}
 	state, changes := advanceMounts(policy, point.At, sample.Disks, ids, open)
+	// Mounts crossing a threshold in the same sample share a notice.
+	// Preserve that grouping across restarts, even if they recover apart.
+	var opening, recovery string
+	var previous []string
 	for _, change := range changes {
+		if change.seq == 0 {
+			if opening == "" {
+				opening = change.ID
+			}
+			change.Opening = opening
+		} else if change.Recovered != nil && change.Opening != "" {
+			recovery = change.ID
+			previous = append(previous, change.Opening)
+		}
 		raw, err := json.Marshal(change)
 		if err != nil {
 			return err
@@ -100,7 +116,21 @@ func recordMounts(ctx context.Context, tx *sql.Tx, space string, policy metricPo
 		return err
 	}
 	_, err = tx.ExecContext(ctx, "UPDATE ssh_metric_policies SET mount_state=? WHERE space_id=? AND node_id=?", raw, space, node)
-	return err
+	if err != nil || s.NotifyMount == nil {
+		return err
+	}
+	if opening != "" {
+		if err = s.NotifyMount(ctx, tx, space, node, opening, nil); err != nil && !errors.Is(err, work.ErrUnavailable) {
+			return err
+		}
+	}
+	if recovery != "" {
+		slices.Sort(previous)
+		if err = s.NotifyMount(ctx, tx, space, node, recovery, slices.Compact(previous)); err != nil && !errors.Is(err, work.ErrUnavailable) {
+			return err
+		}
+	}
+	return nil
 }
 
 func advanceMounts(policy metricPolicy, now int64, disks []api.SSHDisk, ids metrics.Resources, open map[string]mountEvent) (mountWindow, []mountEvent) {

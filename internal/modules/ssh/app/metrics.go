@@ -335,7 +335,7 @@ func (s *Service) recordMetric(ctx context.Context, tx *sql.Tx, task attempt, ou
 	if !v.Enabled {
 		return nil
 	}
-	if err := recordMounts(ctx, tx, space, policy, p, sample, task.resources); err != nil {
+	if err := s.recordMounts(ctx, tx, space, policy, p, sample, task.resources); err != nil {
 		return err
 	}
 	if sample == nil || muted {

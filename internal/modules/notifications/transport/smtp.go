@@ -89,6 +89,8 @@ func content(v api.SMTP, m Message) []byte {
 		subject, body = "Matrestra 设备告警", "设备告警状态发生变化。请登录控制台查看本人有权访问的通知。"
 	case "service":
 		subject, body = "Matrestra 服务告警", "服务告警状态发生变化。请登录控制台查看本人有权访问的服务。"
+	case "mount":
+		subject, body = "Matrestra 挂载容量提醒", "挂载容量告警状态发生变化。请登录控制台查看有权访问的服务器和告警记录。"
 	}
 	// A TLS submission server need not offer 8BITMIME. Keep the entire
 	// message ASCII even when the notification contains Chinese text.

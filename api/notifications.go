@@ -42,6 +42,7 @@ type EmailProfile struct {
 	Revision      int64  `json:"revision"`
 	Devices       bool   `json:"devices"`
 	Services      bool   `json:"services"`
+	Mounts        bool   `json:"mounts"`
 }
 type EmailReview struct {
 	Action   string `json:"action,omitempty"`
@@ -61,6 +62,7 @@ type EmailPreferences struct {
 	Revision int64  `json:"revision"`
 	Devices  bool   `json:"devices"`
 	Services bool   `json:"services"`
+	Mounts   *bool  `json:"mounts,omitempty"`
 	Remove   bool   `json:"remove"`
 	Token    string `json:"token,omitempty"`
 }
