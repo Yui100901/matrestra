@@ -10,6 +10,7 @@ type Subject struct {
 
 // Record is resolved by the device authority inside a business transaction.
 type Record struct {
+	AgentDiagnostics bool
 	Subject
 	State                 string
 	Revision, InviteUntil int64

@@ -44,9 +44,3 @@ func reportSample(ctx context.Context, c *terminal.Client, generation, seq int64
 		}
 	}
 }
-
-func startReporting(ctx context.Context, c *terminal.Client, generation int64) context.CancelFunc {
-	report, stop := context.WithCancel(ctx)
-	go reportLoop(report, c, generation)
-	return stop
-}

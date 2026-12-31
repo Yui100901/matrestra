@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { request } from 'playwright-core'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { copyFileSync, existsSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -31,7 +31,7 @@ function run(program, args, { input, failure = false } = {}) {
 const ps = command => run('pwsh', ['-NoProfile','-Command',command])
 const manage = (action, release, failure = false) => {
   const options = release ? win ? ['-Binary', release.path, '-Sha256', release.digest] : [release.path, release.digest] : []
-  if (action === 'install') options.push(win ? '-Metrics' : '--metrics')
+  if (action === 'install') options.push(win ? '-Metrics' : '--metrics', win ? '-Diagnostics' : '--diagnostics')
   if (action === 'purge') { action = 'uninstall'; options.push(win ? '-PurgeAfterRevocation' : '--purge-after-revocation') }
   console.log('Testing', action, failure ? 'rejection' : '')
   return win ? run('pwsh', ['-NoProfile','-File',join(scripts,'manage.ps1'),action,...options], { failure }) :
@@ -49,9 +49,9 @@ const page = { request: await request.newContext() }
 try {
   await withHost('',async (url, code, { root, origin }) => {
     await bootstrap(admin,url,code)
-    await enable(admin,url,'catalog','nodes','identity','https','telemetry')
+    await enable(admin,url,'catalog','nodes','identity','https','telemetry','vault','ssh','services','logs','ops')
     const user = await member(admin,page,url,'nodeadmin')
-    await assign(admin,url,user.id,'Node operator',['nodes.types','nodes.create','nodes.read','identity.enroll','identity.read','identity.revoke','telemetry.read'])
+    await assign(admin,url,user.id,'Node operator',['nodes.types','nodes.create','nodes.read','identity.enroll','identity.read','identity.revoke','telemetry.read','ops.read','ops.command'])
     const n = await api(page,url,'nodes/save',{ change:{ action:'create',name:'Service',typeId:'builtin.server',version:2,endpoints:[] } })
     const { space } = await api(page,url,'me')
     const first = build(root,'1.0.0'), next = build(root,'1.0.1')
@@ -64,7 +64,7 @@ try {
     async function checkOnline() {
       for (let i = 0; i < 40; i++) {
         const d = await current()
-        if (d.online && d.nodeAgent && d.agentMetrics && d.generation > generation) {
+        if (d.online && d.nodeAgent && d.agentMetrics && d.agentDiagnostics && d.generation > generation) {
           generation = d.generation
           return
         }
@@ -94,8 +94,18 @@ try {
       const pid = run('systemctl',['show','-p','MainPID','--value','matrestra-node'])
       assert.ok(Number(pid)>0 && !run('sudo',['ss','-lntp']).includes('pid='+pid+','))
     }
+    const task = { requestId: randomUUID(), command: 'kernel', targets: [{ nodeId:n.id, nodeRevision:n.revision, channel:'agent' }] }
+    const preview = await api(page,url,'ops/diagnostic/preview',task)
+    assert.equal(preview.items[0].status, 'ready')
+    await api(page,url,'ops/diagnostic/apply',{change:task, token:preview.ticket.token})
+    const lookup = async () => (await api(page,url,'ops/diagnostic/read',{id:preview.items[0].id})).items[0]
+    for (let i=0; i<60 && (await lookup()).status !== 'success'; i++) await delay(500)
+    const receipt = await lookup()
+    assert.equal(receipt.status,'success')
+    assert.ok(receipt.output.startsWith(win ? 'windows ' : 'linux '))
     manage('restart')
     await checkOnline()
+    assert.equal((await lookup()).generation, receipt.generation)
     manage('upgrade',{...next,digest:'0'.repeat(64)},true)
     assert.equal((await current()).generation,generation)
     const broken = build(root, '1.0.2', './cmd/matrestra-node/testdata/failing')
@@ -129,8 +139,8 @@ try {
     if (win) ps("if ((Get-Service MatrestraNode -ErrorAction Ignore) -or (Get-Process matrestra-node -ErrorAction Ignore)) { exit 1 }")
     else assert.equal(run('sudo',['ps','-u','matrestra-node','--no-headers','-o','pid'],{failure:true}), '')
     assert.equal((await current()).state,'revoked')
-    console.log('Passed service lifecycle, restricted state, real HTTPS, metrics and revocation',process.platform,process.arch)
-  },run => run('setup-code'),'sensors',{devices:true})
+    console.log('Passed service lifecycle, restricted state, real HTTPS, metrics, typed diagnostics and revocation',process.platform,process.arch)
+  },run => run('setup-code'),'complete',{devices:true})
 } finally {
   await admin.request.dispose()
   await page.request.dispose()

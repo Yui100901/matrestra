@@ -27,6 +27,8 @@ type Call struct {
 }
 type Service struct {
 	access.Runtime
+	AgentLink      func(context.Context, *sql.Tx, string, api.Node) (AgentLink, error)
+	ProtectAgent   func(context.Context, *sql.Tx, string, string) (int64, error)
 	Commands       []string
 	Catalog        []api.OpsCommand
 	Lifecycle      bool

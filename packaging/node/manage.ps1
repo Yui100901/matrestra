@@ -6,7 +6,7 @@ param(
     [ValidateSet('install','grant','start','stop','restart','status','upgrade','rollback','uninstall')]
     [string]$Action,
     [string]$Binary, [string]$Sha256,
-    [switch]$Metrics, [switch]$PurgeAfterRevocation
+    [switch]$Metrics, [switch]$Diagnostics, [switch]$PurgeAfterRevocation
 )
 $ErrorActionPreference = 'Stop'
 $Name = 'MatrestraNode'
@@ -87,6 +87,7 @@ switch ($Action) {
         Test-Candidate $Binary $Sha256
         $Command = '"' + $Exe + '" service --state "' + $State + '"'
         if ($Metrics) { $Command += ' --metrics' }
+        if ($Diagnostics) { $Command += ' --diagnostics' }
         if ($Service) {
             if ($Existing.PathName -ne $Command -or (Get-FileHash $Exe).Hash -ne $Sha256) { throw 'Use upgrade or uninstall retaining identity before changing options' }
             Remove-Item -LiteralPath $Candidate
@@ -149,7 +150,7 @@ switch ($Action) {
         }
         if ($PurgeAfterRevocation -and (Test-Path -LiteralPath $State)) {
             Confirm-Directory $State
-            Get-ChildItem -LiteralPath $State -Force -File | Where-Object { $_.Name -in 'identity.json','node.lock' -or $_.Name -like '.identity-*' } |
+            Get-ChildItem -LiteralPath $State -Force -File | Where-Object { $_.Name -in 'identity.json','node.lock','diagnostic.json' -or $_.Name -like '.identity-*' } |
                 Remove-Item -Force
             [IO.Directory]::Delete($State)
         }

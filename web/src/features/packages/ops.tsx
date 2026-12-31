@@ -11,6 +11,7 @@ export const ops: Entry[] = [
     showOverview: account => account.scoped.includes('nodes.read'),
     Overview: lazy(() => import('../ops/Overview')),
     ServerConfigFiles: lazy(() => import('../ops/ServerConfigFiles')),
+    serverTerminal: lazy(() => import('../ops/ServerTerminal')),
     HostCommands: lazy(() => import('../ops/HostCommands')), Page: lazy(() => import('../ops/Ops')) },
 ]
 export const features: Entry[] = [...base, ...services, ...logs, ...ops, calendar]

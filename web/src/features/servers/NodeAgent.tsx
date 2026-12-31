@@ -57,6 +57,8 @@ export default function NodeAgent({ context, server, device, now, refresh, error
       {(caps.error || modules.error || tls.error) && <Alert type="warning" title={caps.error || modules.error || tls.error} />}
       {device && <Details values={[
         ['当前通道', device.channel ? device.channel.toUpperCase() + (device.nodeAgent ? ' · 节点代理' : ' · 其他终端') : '无活动会话'],
+        ['只读诊断', !connected(device, now) || !device.nodeAgent ? '无在线代理' :
+          device.agentDiagnostics ? '本机已开启，执行前仍需授权' : '未开启'],
         ['最近代理通信', date(device.agentLastSeen)], ['会话代次', String(device.generation || '—')],
         ['空闲截止', date(device.idleUntil)], ['能力版本', String(server.version)], ['密钥版本', String(device.keyVersion || '—')],
         ['公钥指纹前缀', device.keyHint || '未签发'], ['登记截止', date(device.expiresAt)],
@@ -81,6 +83,8 @@ export default function NodeAgent({ context, server, device, now, refresh, error
       <span>打开本机的接入操作，粘贴公钥，逐字核对指纹前缀后签发。在目标机按一次性窗口提示登记，人工准入需另一人批准。</span>
       <code className={s.code}>matrestra-node run --state ./node-data</code>
       {metrics && <span>要采集 CPU、物理内存和系统盘使用率，请在 run 命令后追加 --metrics。默认关闭。</span>}
+      {endpoints.opsDiagnosticPreview && server.typeId === 'builtin.server' &&
+        <span>允许本机响应只读诊断时，追加 --diagnostics。连接后在服务器管理勾选目标，选择「模拟终端」。</span>}
       <span>连接后刷新接入。需要中止时，从同一入口核对会话并强制下线、撤销或轮换。代理连接不代表 SSH 已通过测试。</span>
     </div>
   </Panel>

@@ -54,6 +54,7 @@ func BeforeResume(ctx context.Context, tx *sql.Tx) error {
 		return err
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT space_id FROM ops_previews
+ UNION SELECT space_id FROM ops_diagnostics WHERE status IN ('queued','offered','running')
  UNION SELECT space_id FROM ops_runs WHERE status IN ('running','paused','review')`)
 	if err != nil {
 		return err
@@ -80,6 +81,12 @@ func BeforeResume(ctx context.Context, tx *sql.Tx) error {
 }
 
 func stopBatches(ctx context.Context, tx *sql.Tx, space string, now int64, restored bool) error {
+	// Never resume a mixed batch from a restored or stopped space. A
+	// snapshot taken before a start cannot prove the command never ran.
+	if _, err := tx.ExecContext(ctx, `UPDATE ops_diagnostics SET status=CASE WHEN status='running' OR ? THEN 'unknown' ELSE 'cancelled' END,
+ reason='interrupted' WHERE space_id=? AND status IN ('queued','offered','running')`, restored, space); err != nil {
+		return err
+	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM ops_previews WHERE space_id=?", space); err != nil {
 		return err
 	}

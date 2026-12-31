@@ -37,6 +37,11 @@ func opsService(ctx context.Context, rt access.Runtime, init startup, c opsrunne
 	if err != nil {
 		return nil, err
 	}
+	remote.Protected = hosts
+	s.ProtectAgent = remote.ProtectAgent
+	if ports, ok := any(&featurePorts{}).(interface{ attachAgent(*ops.Service) }); ok {
+		ports.attachAgent(s)
+	}
 	init.checks.snapshot("ops", configured("ops_commands", len(c.Commands)),
 		api.ModuleCheck{Code: "ops_root", Ready: os.Getenv("MATRESTRA_OPS_ROOT") != ""},
 		api.ModuleCheck{Code: "ops_lifecycle", Ready: c.Lifecycle})
@@ -79,8 +84,12 @@ func opsService(ctx context.Context, rt access.Runtime, init startup, c opsrunne
 	}
 	return s, nil
 }
+func opsConfiguration() (opsrunner.Config, error) {
+	return opsrunner.New(os.Getenv("MATRESTRA_OPS_ROOT"), os.Getenv("MATRESTRA_OPS_COMMANDS"), os.Getenv("MATRESTRA_OPS_LIFECYCLE") == "1")
+}
+
 func mountOps(ctx context.Context, r chi.Router, rt access.Runtime, init startup) error {
-	c, err := opsrunner.New(os.Getenv("MATRESTRA_OPS_ROOT"), os.Getenv("MATRESTRA_OPS_COMMANDS"), os.Getenv("MATRESTRA_OPS_LIFECYCLE") == "1")
+	c, err := opsConfiguration()
 	if err != nil {
 		return err
 	}

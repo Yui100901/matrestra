@@ -15,7 +15,7 @@ import (
 	"golang.org/x/term"
 )
 
-var usage = errors.New("用法 matrestra-node init --state DIR --origin https://HOST:PORT [--ca FILE] | public --state DIR | enroll --state DIR --space SPACE --type TYPE --capability N --key-version N | run --state DIR [--metrics]")
+var usage = errors.New("用法 matrestra-node init --state DIR --origin https://HOST:PORT [--ca FILE] | public --state DIR | enroll --state DIR --space SPACE --type TYPE --capability N --key-version N | run --state DIR [--metrics] [--diagnostics]")
 
 func readCode(in io.Reader) (string, error) {
 	var b []byte
@@ -56,6 +56,7 @@ func Command(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 		flags.Int64Var(&id.KeyVersion, "key-version", 0, "")
 		flags.Int64Var(&id.Capability, "capability", 0, "")
 	case "run":
+		flags.BoolVar(&options.Diagnostics, "diagnostics", false, "")
 		flags.BoolVar(&options.Metrics, "metrics", false, "")
 	case "public":
 	default:
@@ -102,6 +103,14 @@ func Command(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 	if s.Phase == "new" {
 		return errors.New("请先完成登记")
 	}
+	if options.Diagnostics {
+		if s.TypeID != "builtin.server" || (s.Identity.Capability != 1 && s.Identity.Capability != 2) || (runtime.GOOS != "linux" && runtime.GOOS != "windows") {
+			return errors.New("只读诊断需要 Linux 或 Windows 与内置服务器 v1 或 v2 身份")
+		}
+		if _, err := previousDiagnostic(*dir, s.Identity); err != nil {
+			return err
+		}
+	}
 	if options.Metrics && (s.TypeID != "builtin.server" || s.Identity.Capability != 2 || (runtime.GOOS != "linux" && runtime.GOOS != "windows")) {
 		return errors.New("采集需要 Linux 或 Windows 与内置服务器 v2 身份，请核对能力版本或关闭 --metrics")
 	}
@@ -113,5 +122,5 @@ func Command(ctx context.Context, args []string, in io.Reader, out io.Writer) er
 	if err != nil {
 		return errState
 	}
-	return (runner{client: c, options: options, out: out, wait: pause}).run(ctx)
+	return (runner{dir: *dir, client: c, options: options, out: out, wait: pause}).run(ctx)
 }

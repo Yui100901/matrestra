@@ -147,12 +147,13 @@ func (c *Client) ConnectServer(ctx context.Context, previous int64) error {
 }
 
 type NodeOptions struct {
-	Metrics bool
+	Metrics     bool
+	Diagnostics bool
 }
 
 // ConnectNode advertises the locally enabled services for this generation.
 func (c *Client) ConnectNode(ctx context.Context, previous int64, options NodeOptions) error {
-	return c.connect(ctx, device.Connect{ExclusiveServer: true, Metrics: options.Metrics}, previous)
+	return c.connect(ctx, device.Connect{ExclusiveServer: true, Metrics: options.Metrics, Diagnostics: options.Diagnostics}, previous)
 }
 
 func (c *Client) Generation() int64 {

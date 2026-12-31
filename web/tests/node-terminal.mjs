@@ -1,0 +1,99 @@
+// Two outbound processes, one pinned loopback SSH fixture. Only the
+// fixture returns canned command output. There is no shell on the agent.
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { join } from 'node:path'
+import { withConnectedServer } from './connected-server.mjs'
+import { commands } from './commerce.mjs'
+import { assign, button, choose, field, noOverflow, text } from './live.mjs'
+import { launch } from './runtime.mjs'
+
+const browser = await launch()
+try {
+  await withConnectedServer(browser, 'complete', async ({ admin, page, user, url, call, host, target, runtime }) => {
+    await assign(admin, url, user.id, '终端诊断', ['ssh.read', 'ssh.use', 'identity.read', 'identity.enroll', 'ops.read', 'ops.command'])
+    const peer = await call('nodes/save', { change: { action: 'create', typeId: 'builtin.server', version: 1,
+      name: '仅出站', endpoints: [] } })
+    const bin = join(runtime.root, 'matrestra-node')
+    execFileSync('go', ['build', '-o', bin, './cmd/matrestra-node'], { cwd: '..' })
+    const { space } = await call('me')
+    const active = []
+    const start = async (nodeId, nodeRevision) => {
+      const args = ['--state', join(runtime.root, 'node-' + nodeId)]
+      const publicKey = execFileSync(bin, ['init', ...args, '--origin', runtime.origin, '--ca', join(runtime.root, 'server.pem')],
+        { encoding: 'utf8' }).split(/\s+/)[1]
+      const invite = await commands(page, url, user.password)('devices', { action: 'enroll', nodeId, nodeRevision, publicKey, minutes: 5, revision: 0 })
+      execFileSync(bin, ['enroll', ...args, '--space', space.id, '--type', 'builtin.server', '--key-version', '1', '--capability', '1'],
+        { input: invite.code, stdio: 'pipe' })
+      const child = spawn(bin, ['run', ...args, '--diagnostics'], { stdio: ['ignore', 'pipe', 'ignore'] })
+      const exit = once(child, 'exit')
+      const stop = async () => { child.kill('SIGTERM'); await exit }
+      active.push(stop)
+      await Promise.race([once(child.stdout, 'data'), exit.then(() => { throw new Error('early exit') })])
+      return stop
+    }
+    try {
+      await start(target.nodeId, target.nodeRevision)
+      const stop = await start(peer.id, peer.revision)
+      const devices = await call('devices')
+      assert.ok(devices.length === 2 && devices.every(v => v.agentDiagnostics && v.online))
+      await page.setViewportSize({ width: 1366, height: 900 })
+      await page.goto(url + '/console/servers')
+      await field(page, '选择 验证机房').check()
+      await field(page, '选择 仅出站').check()
+      await page.getByRole('link', { name: '群体控制', exact: true }).waitFor()
+      await button(page, '模拟终端').click()
+      const dialog = page.getByRole('dialog', { name: '模拟终端' })
+      await text(dialog, '系统版本').click()
+      assert.ok(await button(dialog, '预检广播').isDisabled(), 'dual channel needs an explicit selection')
+      await choose(page, '验证机房 接入通道', 'SSH')
+      await button(dialog, '预检广播').click()
+      await button(dialog, '确认执行 2 台').waitFor()
+      assert.equal((await host.control()).commands, 0)
+      await noOverflow(page)
+      let accepted = 0
+      await page.route('**/ops/diagnostic/apply', async route => {
+        const response = await route.fetch()
+        if (response.ok()) accepted++
+        await route.abort()
+      }, { times: 1 })
+      await button(dialog, '确认执行 2 台').click()
+      await dialog.getByText(/提交结果不明/).waitFor()
+      assert.equal(accepted, 1)
+      await button(dialog, '核对批次回执').click()
+      await dialog.getByText(/成功 2 台/).waitFor({ timeout: 30000 })
+      await dialog.getByText(/Linux 6.5.2-fixture/).waitFor()
+      await dialog.getByText(/linux [0-9]+\./).waitFor()
+      assert.equal(await dialog.getByText(/fixture-hidden|not-public/).count(), 0)
+      assert.equal((await host.control()).commands, 1)
+      await button(dialog, '核对本机回执').first().click()
+      await page.setViewportSize({ width: 320, height: 850 })
+      await noOverflow(page)
+      await button(dialog, '重新选择').click()
+      await choose(page, '验证机房 接入通道', '节点代理')
+      await button(dialog, '只发本机').first().click()
+      await button(dialog, '确认执行 1 台').click()
+      await dialog.getByText(/成功 1 台/).waitFor({ timeout: 30000 })
+      assert.equal((await host.control()).commands, 1)
+      await button(dialog, '重新选择').click()
+      await button(dialog, '最近回执').first().click()
+      await dialog.getByText(/本人最近 10 条回执/).waitFor()
+      assert.equal(await button(dialog, '核对本机回执').count(), 2)
+      await noOverflow(page)
+      await button(dialog, '重新选择').click()
+      await stop()
+      await button(dialog, '预检广播').click()
+      await text(dialog, '离线').waitFor()
+      await button(dialog, '确认执行 1 台').click()
+      await dialog.getByText(/成功 1 台/).waitFor({ timeout: 30000 })
+      await text(dialog, '离线').waitFor()
+      assert.equal((await host.control()).commands, 1)
+      console.log('Passed mixed diagnostics, lost acceptance, dual-channel isolation, per-node receipts, offline and narrow views')
+    } finally {
+      await Promise.all(active.map(stop => stop()))
+    }
+  }, ['services', 'logs', 'ops', 'identity', 'https'], { devices: true })
+} finally {
+  await browser.close()
+}

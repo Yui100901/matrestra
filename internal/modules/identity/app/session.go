@@ -79,6 +79,9 @@ func (o *operation) run(kid string, effect Effect) (device.Code, error) {
 			return device.OK, o.advance("disconnect")
 		}
 	default:
+		if q.Operation == "diagnostic" && (!r.AgentDiagnostics || !r.NodeAgent || r.Channel != "https" || r.Node.TypeID != "builtin.server") {
+			return device.BusinessDenied, nil
+		}
 		if effect == nil {
 			return device.Unsupported, nil
 		}
@@ -191,6 +194,9 @@ func (o *operation) connect() (device.Code, error) {
 	}
 	// The node agent never takes over a live session, even when the
 	// same local identity was accidentally restored on another machine.
+	if input.Diagnostics && (!input.ExclusiveServer || o.r.Node.TypeID != "builtin.server" || (o.req.Capability != 1 && o.req.Capability != 2)) {
+		return device.Denied, nil
+	}
 	if input.Metrics && (!input.ExclusiveServer || o.r.Node.TypeID != "builtin.server" || o.req.Capability != 2) {
 		return device.Denied, nil
 	}
@@ -219,8 +225,8 @@ func (o *operation) connect() (device.Code, error) {
 	}
 	o.session = rand.Text()
 	o.idle = o.now + device.SessionIdle.Milliseconds()
-	_, err = o.tx.ExecContext(o.ctx, `INSERT INTO device_sessions(id,device_id,key_version,generation,issued_at,last_seen,idle_until,channel,link,node_agent,agent_metrics)
- VALUES(?,?,?,?,?,?,?,?,?,?,?)`, o.session, o.r.ID, o.r.KeyVersion, o.r.Generation, o.now, o.now, o.idle, o.link.Channel, o.link.ID, input.ExclusiveServer, input.Metrics)
+	_, err = o.tx.ExecContext(o.ctx, `INSERT INTO device_sessions(id,device_id,key_version,generation,issued_at,last_seen,idle_until,channel,link,node_agent,agent_metrics,agent_diagnostics)
+ VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`, o.session, o.r.ID, o.r.KeyVersion, o.r.Generation, o.now, o.now, o.idle, o.link.Channel, o.link.ID, input.ExclusiveServer, input.Metrics, input.Diagnostics)
 	return device.OK, err
 }
 func (o *operation) advance(reason string) error {

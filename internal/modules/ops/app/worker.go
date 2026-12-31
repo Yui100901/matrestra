@@ -17,6 +17,7 @@ import (
 )
 
 func (s *Service) Register(w *work.Worker) {
+	w.Handlers[work.Route{Module: "ops", Name: "diagnostic"}] = s.runDiagnosticSSH
 	w.Handlers[work.Route{Module: "ops", Name: "batch"}] = s.execute
 	w.Handlers[work.Route{Module: "ops", Name: "sweep"}] = s.schedule
 	w.Timers = append(w.Timers, work.Schedule{ID: "ops.clock", Spec: sweep, Every: time.Second, Due: func(ctx context.Context, tx *sql.Tx, now time.Time) (bool, error) {

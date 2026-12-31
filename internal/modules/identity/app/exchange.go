@@ -160,7 +160,7 @@ func (s *Service) exchange(ctx context.Context, packet []byte, effect Effect, li
 		// or arbitrary payloads in the audit stream.
 		action := "identity.exchange"
 		switch req.Operation {
-		case "enroll", "probe", "connect", "renew", "disconnect", "activate", "subscription", "heartbeat", "authorize":
+		case "enroll", "probe", "connect", "renew", "disconnect", "diagnostic", "activate", "subscription", "heartbeat", "authorize":
 			action = "identity.device." + req.Operation
 		}
 		trace := work.Trace{Space: r.space, Actor: r.ID, Subject: r.ID, Target: r.node, Cause: out.ID}

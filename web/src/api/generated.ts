@@ -2423,6 +2423,46 @@ export interface OpsHostApply {
   change: OpsHostCommand;
   token?: string;
 }
+export interface OpsDiagnosticReceipt {
+  nodeId: string;
+  nodeRevision: number;
+  channel: string;
+  id: string;
+  name: string;
+  command: string;
+  member: string;
+  capability: number;
+  generation: number;
+  policyRevision: number;
+  bindingRevision: number;
+  status: string;
+  reason: string;
+  createdAt: number;
+  deadline: number;
+  output: string;
+}
+export interface OpsDiagnosticPage {
+  ticket?: Ticket | null;
+  items: Array<OpsDiagnosticReceipt>;
+}
+export interface OpsDiagnosticTarget {
+  nodeId: string;
+  nodeRevision: number;
+  channel: string;
+}
+export interface OpsDiagnosticChange {
+  requestId: string;
+  command: string;
+  targets: Array<OpsDiagnosticTarget>;
+}
+export interface OpsDiagnosticApply {
+  change: OpsDiagnosticChange;
+  token: string;
+}
+export interface OpsDiagnosticQuery {
+  id: string;
+  nodeId?: string;
+}
 export interface Schedule {
   id: string;
   parent: string;
@@ -4905,6 +4945,7 @@ export interface Desire {
   valueJson: string;
 }
 export interface Device {
+  agentDiagnostics?: boolean;
   agentMetrics?: boolean;
   nodeAgent?: boolean;
   agentLastSeen?: number;
@@ -6332,6 +6373,10 @@ export interface Requests {
   opsHost: OpsHostQuery;
   opsHostReview: OpsHostCommand;
   opsHostApply: OpsHostApply;
+  opsDiagnosticPreview: OpsDiagnosticChange;
+  opsDiagnosticApply: OpsDiagnosticApply;
+  opsDiagnosticRead: OpsDiagnosticQuery;
+  opsDiagnosticCancel: OpsDiagnosticQuery;
   opsWeek: WeekQuery;
   opsExpand: OpsGroupRequest;
   opsSettings: NodeRef;
@@ -6790,6 +6835,10 @@ export interface Responses {
   opsHost: OpsHostPage;
   opsHostReview: Ticket;
   opsHostApply: OpsReceipt;
+  opsDiagnosticPreview: OpsDiagnosticPage;
+  opsDiagnosticApply: OpsDiagnosticPage;
+  opsDiagnosticRead: OpsDiagnosticPage;
+  opsDiagnosticCancel: OpsDiagnosticPage;
   opsWeek: ScheduleWeek;
   opsExpand: OpsExpansion;
   opsSettings: OpsSettings;
@@ -7248,6 +7297,10 @@ export const endpoints = {
   opsHost: { method: "POST", path: "/api/v1/ops/host" }, // OpsHostPage
   opsHostReview: { method: "POST", path: "/api/v1/ops/host/review" }, // Ticket
   opsHostApply: { method: "POST", path: "/api/v1/ops/host/apply" }, // OpsReceipt
+  opsDiagnosticPreview: { method: "POST", path: "/api/v1/ops/diagnostic/preview" }, // OpsDiagnosticPage
+  opsDiagnosticApply: { method: "POST", path: "/api/v1/ops/diagnostic/apply" }, // OpsDiagnosticPage
+  opsDiagnosticRead: { method: "POST", path: "/api/v1/ops/diagnostic/read" }, // OpsDiagnosticPage
+  opsDiagnosticCancel: { method: "POST", path: "/api/v1/ops/diagnostic/cancel" }, // OpsDiagnosticPage
   opsWeek: { method: "POST", path: "/api/v1/ops/week" }, // ScheduleWeek
   opsExpand: { method: "POST", path: "/api/v1/ops/expand" }, // OpsExpansion
   opsSettings: { method: "POST", path: "/api/v1/ops/settings" }, // OpsSettings

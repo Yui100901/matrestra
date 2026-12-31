@@ -84,6 +84,10 @@ func (s state) encode() []byte {
 func (s state) save(dir string) error {
 	data := s.encode()
 	defer clear(data)
+	return writePrivate(dir, stateName, data)
+}
+
+func writePrivate(dir, name string, data []byte) error {
 	f, err := os.CreateTemp(dir, ".identity-*")
 	if err != nil {
 		return errState
@@ -93,7 +97,7 @@ func (s state) save(dir string) error {
 	if err == nil {
 		err = f.Sync()
 	}
-	if e := f.Close(); err != nil || e != nil || os.Rename(f.Name(), filepath.Join(dir, stateName)) != nil {
+	if e := f.Close(); err != nil || e != nil || os.Rename(f.Name(), filepath.Join(dir, name)) != nil {
 		return errState
 	}
 	if runtime.GOOS != "windows" {

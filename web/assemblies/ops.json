@@ -123,7 +123,8 @@
       "005_plan_versions.sql",
       "006_task_history.sql",
       "007_tick_revision.sql",
-      "008_target_comparison.sql"
+      "008_target_comparison.sql",
+      "009_diagnostics.sql"
     ],
     "page": {
       "title": "分批运维",

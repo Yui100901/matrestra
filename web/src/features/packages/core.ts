@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from 'react'
 import type { Context } from '../account/Workspace'
 import type { Client } from '../../api/client'
-import type { Account, GraphPort, NodeDetail, NodeEndpoint, NodeGroup, Project, ProjectDetail, Server, SSHDetail } from '../../api/generated'
+import type { Account, Device, GraphPort, NodeDetail, NodeEndpoint, NodeGroup, Project, ProjectDetail, Server, SSHDetail } from '../../api/generated'
 
 export type SettingControl = {
   context: Context
@@ -43,6 +43,7 @@ export type Entry = {
     node: NodeDetail; checking: boolean; section: string; changed: () => void; preferred?: string
     editEndpoint?: (value: NodeEndpoint) => void
   }>
+  serverTerminal?: ComponentType<{ client: Client; servers: Server[]; agents?: Device[]; ssh: boolean; close: () => void }>
   HostCommands?: ComponentType<{ client: Client; node: NodeDetail; detail: SSHDetail; disabled: boolean }>
   ServicePortal?: ComponentType<Context>
   ProjectPanel?: ComponentType<Context & { project: Project; embedded: boolean }>
