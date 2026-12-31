@@ -43,6 +43,7 @@ type Service struct {
 	Device, Monitoring             Source
 	Servers, Operations, Incidents InboxFeed
 	ExternalJobs                   InboxFeed
+	Workflows                      WorkflowFeed
 	box                            cipher.AEAD
 	codeKey                        []byte
 }

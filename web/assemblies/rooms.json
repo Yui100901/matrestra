@@ -148,7 +148,8 @@
       "006_tasks.sql",
       "007_settings.sql",
       "008_project.sql",
-      "009_single_retry.sql"
+      "009_single_retry.sql",
+      "010_inbox.sql"
     ],
     "page": {
       "title": "执行图",

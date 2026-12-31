@@ -1,6 +1,19 @@
-# 邮件通知
+# 运维消息与邮件通知
 
 `notifications` 按空间配置，默认停用。独立包用 `go build -tags notifications ./cmd/matrestra` 和管理端的 `npm run build:notifications`。要联动设备与服务告警请选 `complete`。未编入的包没有本模块的 HTTP 路由、迁移表、工作处理器和页面。
+
+## 按项目订阅执行链结果
+
+1. 全量包启用 `projects`、`engine` 和 `notifications`。收件人需有 `notifications.receive`、项目的 `projects.read` 和流程的 `engine.read`。打开「监控与运维 → 通知与告警 → 运维消息 → 站内订阅」。无需配置邮箱。
+2. 选择项目，可以订阅项目内所有可见执行链，也可为单条执行链指定不同方式。点击「添加执行链订阅」。同一目标重新选择后可更新。单条设置优先，每人每空间最多 64 条，默认不订阅。
+3. 「仅失败」包含失败、部分失败、超时和结果待核对。「失败与恢复」还显示同一流程、同一入口在失败后的首次成功，跳过运行中和取消的记录。「全部结果」还包含普通成功和取消。站内最低级别对所有方式生效，成功和恢复为一般，取消为警告。
+4. 在「消息来源」选择「执行链」，点「查看流程运行」核对原版本。站内记录包含人工和自动运行，只呈现当前结果。运行从待核对变为最终结果后按新结果显示。此功能不发邮件。
+
+收件箱按当前订阅和访问范围合并最近 200 条可见结果。项目停用、流程撤权或来源停用后，对应候选、消息、计数与详情入口会消失。标记已读时再次检查，之前的消息标识不能绕过撤权。已读状态按人和空间隔离。恢复访问或重新订阅后可见来源仍保留的记录。
+
+`POST /api/v1/notifications/inbox` 的 `source` 可填 `workflows`。仅在选择订阅时传 `workflowChoices: true`，读取可见的 `workflowChoices` 和 `subscription`。向 `PUT /api/v1/notifications/inbox/subscription` 提交当前订阅，保留修订和其他消息来源。省略 `workflows` 保留原规则，显式数组替换全部执行链订阅，空数组全部取消。每条规则包含 `projectId`、可选的 `graphId` 和 `mode`（`failure`、`recovery` 或 `all`）。重复、跨项目或已失去访问权的目标会使整次变更失败。
+
+隔离复验使用 `go test -tags complete ./internal/host -run '^TestNotificationWorkflowInbox$'` 和 `web/tests/notifications-workflows.mjs`（由 `node tests/notifications.mjs` 调用）。覆盖项目规则、局部覆盖、恢复、超过 200 条的历史、撤权、已读与 320 像素直接跳转。
 
 ## 从凭据到测试回执
 
@@ -75,4 +88,4 @@
 
 ### 与 Veyops 的范围差异
 
-对照 Veyops 的 `Notifications.tsx`、`notification_mail.go` 与 `bootstrap/config.go`，两边均支持邮箱归属校验、个人最低级别、测试发信、后台排队和投递结果不明时停止自动重发。阵序将邮件作为可选通道，按现有服务和设备读取范围发出简短提示。服务地址按监测策略的告警转换发送。按项目及阶段订阅自动执行结果、挂载容量邮件和邮件任务详情链接未接入。挂载告警等仍可在「运维消息」中核对。
+对照 Veyops 的 `Notifications.tsx`、`FlowSubscriptions.tsx`、`notification_mail.go` 与 `bootstrap/config.go`，两边均支持执行链站内订阅、邮箱归属校验、个人最低级别、测试发信、后台排队和投递结果不明时停止自动重发。阵序将邮件作为可选通道，按现有服务和设备读取范围发出简短提示。服务地址按监测策略的告警转换发送。按项目及阶段订阅自动执行邮件、挂载容量邮件和邮件任务详情链接未接入。挂载告警等仍可在「运维消息」中核对。

@@ -30,6 +30,24 @@ func (p *featurePorts) attachNotifications(s *mail.Service) {
 	if p.delivery != nil {
 		s.ExternalJobs = p.delivery.ExternalInbox
 	}
+	if p.engine != nil {
+		projects := projectService(s.Runtime)
+		s.Workflows = func(ctx context.Context, tx *sql.Tx, a access.Subject, pref api.NotificationSubscription, choices bool, limit int, emit func(api.NotificationItem)) ([]api.NotificationWorkflowRule, []api.NotificationWorkflowOption, error) {
+			// Polling an unsubscribed inbox only needs the permission checks.
+			if !choices && len(pref.Workflows) == 0 {
+				if _, err := s.ScopeFilter(ctx, tx, "engine.read"); err != nil {
+					return nil, nil, err
+				}
+				_, err := s.ScopeFilter(ctx, tx, "projects.read")
+				return nil, nil, err
+			}
+			names, err := projects.ProjectNames(ctx, tx, a)
+			if err != nil {
+				return nil, nil, err
+			}
+			return p.engine.WorkflowInbox(ctx, tx, a, names, pref, choices, limit, emit)
+		}
+	}
 	if p.events != nil {
 		s.Device = p.events.DeliveryStamp
 		local := p.events.Notify
