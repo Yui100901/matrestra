@@ -15,6 +15,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/products/domain"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 	"github.com/Yui100901/matrestra/internal/platform/module"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 )
 
 type Providers struct {
@@ -73,7 +74,7 @@ func readProduct(row scanner, summary bool) (api.Product, error) {
 
 // Product is for trusted composition in a caller-owned transaction.
 func Product(ctx context.Context, tx *sql.Tx, space, id string) (api.Product, error) {
-	return readProduct(tx.QueryRowContext(ctx, `SELECT id,name,revision,state,minimum,grace,features
+	return readProduct(store.Repeated(tx).QueryRowContext(ctx, `SELECT id,name,revision,state,minimum,grace,features
  FROM product_registry WHERE space_id=? AND id=?`, space, id), false)
 }
 func (s *Service) List(ctx context.Context) ([]api.Product, error) {
@@ -112,7 +113,7 @@ func readRelease(row scanner) (api.Release, error) {
 	return v, checked(err)
 }
 func release(ctx context.Context, tx *sql.Tx, space, product, id string) (api.Release, error) {
-	return readRelease(tx.QueryRowContext(ctx, `SELECT id,product_id,label,state,scheduled_at,published_at,release_order
+	return readRelease(store.Repeated(tx).QueryRowContext(ctx, `SELECT id,product_id,label,state,scheduled_at,published_at,release_order
  FROM product_releases WHERE space_id=? AND product_id=? AND id=?`, space, product, id))
 }
 func readInstall(row scanner) (api.Installation, error) {
@@ -121,7 +122,7 @@ func readInstall(row scanner) (api.Installation, error) {
 	return i, checked(err)
 }
 func Installation(ctx context.Context, tx *sql.Tx, space, id string) (api.Installation, error) {
-	return readInstall(tx.QueryRowContext(ctx, `SELECT id,product_id,release_id,device_id,node_id,revision,state
+	return readInstall(store.Repeated(tx).QueryRowContext(ctx, `SELECT id,product_id,release_id,device_id,node_id,revision,state
  FROM product_installations WHERE space_id=? AND id=?`, space, id))
 }
 func detail(ctx context.Context, tx *sql.Tx, space, id string) (api.ProductDetail, error) {

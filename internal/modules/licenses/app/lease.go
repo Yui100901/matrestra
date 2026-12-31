@@ -12,6 +12,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/licenses/domain"
 	products "github.com/Yui100901/matrestra/internal/modules/products/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 )
 
 type holder struct {
@@ -43,7 +44,7 @@ func (s *Service) admit(ctx context.Context, tx *sql.Tx, d identity.Subject, c c
 	// Resolve the license by its binding under the SQLite writer. Read the
 	// license before the binding and only then inspect or change occupancy.
 	var id string
-	err = tx.QueryRowContext(ctx, `SELECT license_id FROM license_bindings
+	err = store.Repeated(tx).QueryRowContext(ctx, `SELECT license_id FROM license_bindings
  WHERE space_id=? AND id=? AND product_id=? AND installation_id=? AND device_id=? AND ended_at=0`,
 		d.Space, c.BindingID, x.Product.ID, c.InstallationID, d.DeviceID).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -80,7 +81,7 @@ func bindingAdmission(d identity.Subject, x products.Software, v api.License, b 
 func (a admission) current(ctx context.Context, tx *sql.Tx, space string) (contract.Lease, error) {
 	var old holder
 	var l contract.Lease
-	err := tx.QueryRowContext(ctx, `SELECT device_id,installation_id,release_id,installation_revision,
+	err := store.Repeated(tx).QueryRowContext(ctx, `SELECT device_id,installation_id,release_id,installation_revision,
  key_version,session_generation,binding_generation,license_generation,started_at,refreshed_at,expires_at,grace_until
  FROM license_leases WHERE space_id=? AND license_id=? AND binding_id=?`,
 		space, a.license.ID, a.binding.ID).Scan(&old.device, &old.installation, &old.release, &old.revision, &old.version,
@@ -139,7 +140,7 @@ func (a admission) occupy(ctx context.Context, tx *sql.Tx, space string, l contr
 	limit := a.license.Terms.SeatLimit
 	// One row per binding. Excluding this binding from the capacity predicate
 	// lets a holder refresh even at capacity, without creating an extra seat.
-	result, err := tx.ExecContext(ctx, `INSERT INTO license_leases
+	result, err := store.Repeated(tx).ExecContext(ctx, `INSERT INTO license_leases
  (space_id,binding_id,license_id,device_id,installation_id,release_id,installation_revision,
  key_version,session_generation,binding_generation,license_generation,started_at,refreshed_at,expires_at,grace_until)
  SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,? WHERE ?=0 OR

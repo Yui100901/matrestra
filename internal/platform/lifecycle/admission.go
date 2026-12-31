@@ -8,6 +8,7 @@ import (
 	"errors"
 
 	"github.com/Yui100901/matrestra/internal/platform/module"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
@@ -17,7 +18,7 @@ func (m *Manager) Gate(ctx context.Context, tx *sql.Tx, id string) error {
 		return work.ErrUnavailable
 	}
 	var state string
-	if err := tx.QueryRowContext(ctx, "SELECT state FROM module_states WHERE module=?", id).Scan(&state); err != nil {
+	if err := store.Repeated(tx).QueryRowContext(ctx, "SELECT state FROM module_states WHERE module=?", id).Scan(&state); err != nil {
 		return err
 	}
 	if state != Enabled {

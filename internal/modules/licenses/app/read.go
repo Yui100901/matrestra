@@ -15,6 +15,7 @@ import (
 	"github.com/Yui100901/matrestra/internal/modules/licenses/domain"
 	products "github.com/Yui100901/matrestra/internal/modules/products/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 )
 
 const KeyPurpose = "license-key-v1"
@@ -59,7 +60,7 @@ func read(row interface{ Scan(...any) error }, now int64) (api.License, error) {
 	return v, nil
 }
 func load(ctx context.Context, tx *sql.Tx, space string, ref api.LicenseRef, now int64) (api.License, error) {
-	return read(tx.QueryRowContext(ctx, `SELECT id,product_id,revision,generation,status,key_version,hint,issued_at,changed_at,activated_at,
+	return read(store.Repeated(tx).QueryRowContext(ctx, `SELECT id,product_id,revision,generation,status,key_version,hint,issued_at,changed_at,activated_at,
  expires_at,archived_at,duration_seconds,duration_months,month_anchor_day,binding_limit,seat_limit,entitlements
  FROM license_registry
  WHERE space_id=? AND product_id=? AND id=? AND status!='cleaned'`,
