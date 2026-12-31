@@ -51,9 +51,9 @@ def unique(pairs):
     return result
 
 
-def line(stream, digest=None):
-    raw = stream.readline(MAX_LINE + 1)
-    check(len(raw) <= MAX_LINE and raw.endswith(b"\n"), "missing or incomplete record")
+def line(stream, digest=None, limit=MAX_LINE):
+    raw = stream.readline(limit + 1)
+    check(len(raw) <= limit and raw.endswith(b"\n"), "missing or incomplete record")
     if digest is not None:
         digest.update(raw)
     try:
@@ -133,10 +133,11 @@ def build_identity(m, names):
         check(type(m[k]) is str and re.fullmatch(r"[a-zA-Z0-9_.-]{1,64}", m[k]), "invalid configuration")
 
 
-def manifest(m, mode):
+def manifest(m, mode, mixed=False):
     fields(m, "CPUs Procs Sync Clients Waves PeriodSeconds LeaseSeconds InitialSeconds RenewSeconds RegisterMS StartMS",
            "Format Mode Window Build Go OS Arch SQLite Journal Broker TLS Idle Registered Enrolled Ledger")
-    window = "mixed" if mode == "mixed" else "normal"
+    check(not mixed or mode == "soak", "custom mixture requires a soak")
+    window = "mixed" if mode == "mixed" or mixed else "normal"
     check(m["Format"] == "matrestra-capacity-v1" and m["Mode"] == mode and m["Window"] == window,
           "wrong evidence profile or window")
     build_identity(m, ("Go", "OS", "Arch", "SQLite", "Broker"))
@@ -205,10 +206,24 @@ def renewals(rows, wave, size, earliest_send, done, terms, seconds, seen):
     return changed, retries
 
 
-def mixture(mix, index, earliest_send, done, references):
+def workload(rows):
+    """One independently specified mixture per tier, in properties/commands/readers order."""
+    expected = {}
+    for row in rows:
+        check(len(row) == 4 and all(type(v) is int for v in row), "invalid mixture plan")
+        clients, *counts = row
+        check(clients in SOAK_HOURS and clients not in expected, "invalid or repeated mixture tier")
+        check(any(counts) and all(0 <= count <= clients for count in counts), "invalid mixture counts")
+        expected[clients] = tuple(counts)
+    check(expected.keys() == SOAK_HOURS.keys(), "incomplete mixture plan")
+    return expected
+
+
+def mixture(mix, counts, earliest_send, done, seen, aggregate=None):
     fields(mix, "Collections", "Properties Commands Readers")
     report = {}
-    for name, count in (("Properties", 20 if index >= 1 else 0), ("Commands", 3 if index >= 2 else 0)):
+    properties, commands, readers = counts
+    for name, count in (("Properties", properties), ("Commands", commands)):
         array(mix[name], count)
         durations = {p: Counter() for p in PROTOCOLS}
         for i, r in enumerate(mix[name]):
@@ -218,13 +233,19 @@ def mixture(mix, index, earliest_send, done, references):
             check(r["Accepted"] is True and r["Replayed"] is True and r["Settled"] is True,
                   "missing mixed receipt or duplicate handling")
             key = r["Reference"]
-            check(type(key) is str and re.fullmatch("[0-9a-f]{32}", key) and key not in references,
-                  "invalid or reused operation reference")
-            references.add(key)
+            check(type(key) is str and re.fullmatch("[0-9a-f]{32}", key), "invalid or reused operation reference")
+            try:
+                seen.execute("INSERT INTO operations VALUES (?)", (bytes.fromhex(key),))
+            except sqlite3.IntegrityError:
+                raise Invalid("invalid or reused operation reference") from None
             durations[PROTOCOLS[i % 3]][ms(r["DoneNS"] - r["SentNS"])] += 1
         if count:
-            report[name.lower()] = {p: summary(values) for p, values in durations.items()}
-    readers = 5 if index >= 3 else 0
+            if aggregate is None:
+                report[name.lower()] = {p: summary(values) for p, values in durations.items() if values}
+            else:
+                for p, values in durations.items():
+                    if values:
+                        aggregate.setdefault(name.lower(), {}).setdefault(p, Counter()).update(values)
     array(mix["Readers"], readers)
     check(mix["Collections"] == int(readers > 0), "log collection was not coalesced")
     for i, r in enumerate(mix["Readers"]):
@@ -234,10 +255,10 @@ def mixture(mix, index, earliest_send, done, references):
     return dict(**report, readers=readers, collections=mix["Collections"])
 
 
-def normal(stream, mode, seen, earliest=0):
+def normal(stream, mode, seen, earliest=0, profile=None):
     digest = hashlib.sha256()
     m = line(stream, digest)
-    goal = manifest(m, mode)
+    goal = manifest(m, mode, mixed=profile is not None)
     check(m["Idle"]["AtMS"] >= earliest, "tier overlap before registration")
     size = goal["clients"]
     terms = [r["LicenseMS"] for r in m["Enrolled"]]
@@ -247,12 +268,17 @@ def normal(stream, mode, seen, earliest=0):
     all_counts, by_protocol = Counter(), {p: Counter() for p in PROTOCOLS}
     retries = longest_gap = longest_wave = 0
     wave_report = []
-    references = set()
+    mixed = m["Window"] == "mixed"
+    if mixed:
+        seen.execute("CREATE TABLE operations(digest BLOB PRIMARY KEY) WITHOUT ROWID")
+    aggregate = {}
     body_start = stream.tell()
     for index in range(goal["waves"]):
-        w = line(stream, digest)
+        # A full 30k mixed wave may contain 30k heartbeats plus three
+        # independently counted arrays. Keep the smaller baseline limit.
+        w = line(stream, digest, MAX_LINE * (2 if profile is not None else 1))
         fields(w, "Wave WallMS DoneNS Unexpected", "Window Pulses Renewals Ledger Resources" +
-               (" Mix" if mode == "mixed" else ""))
+               (" Mix" if mixed else ""))
         check(w["Window"] == m["Window"] and w["Wave"] == index and w["Unexpected"] == 0,
               "missing, mixed or failed wave")
         target, done = index * PERIOD, w["DoneNS"]
@@ -307,7 +333,10 @@ def normal(stream, mode, seen, earliest=0):
                                     renewals=len(changes), retries=replayed, writer_wait_ms=ms(writer_ns),
                                     **summary(counts)))
         if mode == "mixed":
-            wave_report[-1]["mix"] = mixture(w["Mix"], index, earliest_send, done, references)
+            layers = (20 if index >= 1 else 0, 3 if index >= 2 else 0, 5 if index >= 3 else 0)
+            wave_report[-1]["mix"] = mixture(w["Mix"], layers, earliest_send, done, seen)
+        elif profile is not None:
+            mixture(w["Mix"], profile[size], earliest_send, done, seen, aggregate)
 
     body_bytes = stream.tell() - body_start
     end = line(stream)
@@ -352,6 +381,16 @@ def normal(stream, mode, seen, earliest=0):
                                                    database_bytes=growth * target // goal["heartbeats"]))
     if wave_report:
         result["by_wave"] = wave_report
+    if mode == "soak":
+        environment = {k: v for k, v in config.items() if k != "Window"}
+        result["environment_sha256"] = hashlib.sha256(json.dumps(environment, sort_keys=True).encode()).hexdigest()
+        result["idle_ms"] = idle["AtMS"]
+    if profile is not None:
+        p, c, r = profile[size]
+        result["mixture"] = dict(per_wave=dict(properties=p, commands=c, readers=r),
+                                 subscriptions=r * goal["waves"], collections=int(r > 0) * goal["waves"],
+                                 operations={k: {proto: summary(h) for proto, h in group.items()}
+                                             for k, group in aggregate.items()})
     return result, m["RenewSeconds"], terms, previous
 
 
@@ -495,8 +534,11 @@ def restart(stream):
                 recovery=windows, renewals=1, added_seconds=60, replays=2, changed_request_conflicts=2)
 
 
-def verify(directory, mode):
-    window = "mixed" if mode == "mixed" else "normal"
+def verify(directory, mode, profile=None):
+    if profile is not None:
+        check(mode == "soak", "custom mixture requires a soak")
+        profile = workload([(n, *counts) for n, counts in profile.items()])
+    window = "mixed" if mode == "mixed" or profile is not None else "normal"
     if mode == "short":
         sizes = [n for n in STEPS if (directory / f"normal-{n}.jsonl").exists()]
         check(sizes and tuple(sizes) == STEPS[:len(sizes)], "missing lower tier")
@@ -517,7 +559,7 @@ def verify(directory, mode):
         with closing(sqlite3.connect("")) as seen:
             seen.execute("CREATE TABLE requests(digest BLOB PRIMARY KEY) WITHOUT ROWID")
             with (directory / f"{window}-{n}.jsonl").open("rb") as stream:
-                result, seconds, terms, previous = normal(stream, mode, seen, last)
+                result, seconds, terms, previous = normal(stream, mode, seen, last, profile)
         check(n == result["clients"], "tier mismatch")
         if reports:
             check(result["config_sha256"] == reports[-1]["config_sha256"], "mixed binaries or configurations")
@@ -526,8 +568,28 @@ def verify(directory, mode):
             with (directory / f"controls-{n}.json").open("rb") as stream:
                 last = controls(stream, result, seconds, terms, previous)
         reports.append(result)
+    if profile is not None:
+        return dict(mode="soak-mixed", evidence="mixed-windows-only", deployment_approved=False, reports=reports)
     return dict(mode=mode, evidence="normal-windows-only" if mode == "soak" else "short-only",
                 deployment_approved=False, reports=reports)
+
+
+def combined(normal_windows, mixed_windows):
+    """Compare verified, separate real-time windows. Never issue a deployment decision."""
+    check(normal_windows["evidence"] == "normal-windows-only" and
+          mixed_windows["evidence"] == "mixed-windows-only", "wrong comparison evidence")
+    for windows in (normal_windows, mixed_windows):
+        check([r["clients"] for r in windows["reports"]] == list(SOAK_HOURS), "missing comparison tier")
+    normal_rows, mixed_rows = normal_windows["reports"], mixed_windows["reports"]
+    for baseline, mixed in zip(normal_rows, mixed_rows):
+        check(baseline["environment_sha256"] == mixed["environment_sha256"], "different soak environments")
+        check(baseline["end_ms"] <= mixed["idle_ms"], "mixture started before baseline finished")
+    last = 0
+    for row in sorted(normal_rows + mixed_rows, key=lambda r: r["idle_ms"]):
+        check(row["idle_ms"] >= last, "overlapping soak windows")
+        last = row["end_ms"]
+    return dict(mode="soak-comparison", evidence="normal-and-mixed-windows-only",
+                deployment_approved=False, normal=normal_rows, mixed=mixed_rows)
 
 
 def budget(directory, target, reserve=0):
@@ -555,6 +617,11 @@ def main():
     choice.add_argument("--mixed", type=Path, metavar="DIR", help="verify the independent four-wave local mixture")
     choice.add_argument("--restart", type=Path, metavar="FILE", help="verify a three-client process restart record")
     choice.add_argument("--soak", type=Path, metavar="DIR", help="require both full real-time normal windows")
+    choice.add_argument("--soak-mixed", type=Path, metavar="DIR", help="verify both independent real-time mixtures")
+    parser.add_argument("--mix-counts", type=int, nargs=4, action="append",
+                        metavar=("CLIENTS", "PROPERTIES", "COMMANDS", "READERS"),
+                        help="expected mixed operations in every wave, once per tier")
+    parser.add_argument("--baseline", type=Path, metavar="DIR", help="also verify matching, earlier normal windows")
     choice.add_argument("--plan", action="store_true", help="show target counts without accepting evidence")
     choice.add_argument("--budget", type=Path, nargs=2, metavar=("SHORT_DIR", "TARGET"),
                         help="verify all short tiers and estimate disk space to retain both normal windows")
@@ -562,11 +629,19 @@ def main():
     args = parser.parse_args()
     if args.reserve_bytes is not None and not args.budget:
         parser.error("--reserve-bytes requires --budget")
+    if (args.mix_counts or args.baseline) and not args.soak_mixed:
+        parser.error("--mix-counts and --baseline require --soak-mixed")
     try:
         if args.plan:
             report = dict(evidence="none", targets=[plan(n, "soak") for n in SOAK_HOURS])
         elif args.budget:
             report = budget(*args.budget, reserve=args.reserve_bytes or 0)
+        elif args.soak_mixed:
+            profile = workload(args.mix_counts or [])
+            baseline = verify(args.baseline, "soak") if args.baseline else None
+            report = verify(args.soak_mixed, "soak", profile)
+            if baseline:
+                report = combined(baseline, report)
         elif args.restart:
             with args.restart.open("rb") as stream:
                 report = restart(stream)
