@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"slices"
 
@@ -49,11 +50,15 @@ func subscribed(p api.NotificationSubscription, source string) bool {
 
 func subscription(ctx context.Context, tx *sql.Tx, a access.Subject) (api.NotificationSubscription, error) {
 	var p api.NotificationSubscription
-	err := tx.QueryRowContext(ctx, `SELECT revision,minimum,connection,mounts,operations,incidents,external_jobs
+	var rules string
+	err := tx.QueryRowContext(ctx, `SELECT revision,minimum,connection,mounts,operations,incidents,external_jobs,workflows
  FROM notification_subscriptions WHERE space_id=? AND member_id=?`, a.Space, a.Member).
-		Scan(&p.Revision, &p.Minimum, &p.Connection, &p.Mounts, &p.Operations, &p.Incidents, &p.ExternalJobs)
+		Scan(&p.Revision, &p.Minimum, &p.Connection, &p.Mounts, &p.Operations, &p.Incidents, &p.ExternalJobs, &rules)
 	if errors.Is(err, sql.ErrNoRows) {
 		return api.NotificationSubscription{Minimum: "normal", Connection: true, Mounts: true, Operations: true, Incidents: true, ExternalJobs: true}, nil
+	}
+	if err == nil {
+		err = json.Unmarshal([]byte(rules), &p.Workflows)
 	}
 	return p, err
 }
@@ -80,7 +85,10 @@ func include(items []api.NotificationItem, v api.NotificationItem) []api.Notific
 	return slices.Insert(items, i, v)
 }
 
-func (s *Service) gather(ctx context.Context, tx *sql.Tx, a access.Subject, page *api.NotificationInboxPage) error {
+func (s *Service) gather(ctx context.Context, tx *sql.Tx, a access.Subject, page *api.NotificationInboxPage, choices bool) error {
+	if err := s.workflowInbox(ctx, tx, a, page, choices); err != nil {
+		return err
+	}
 	p := page.Subscription
 	for _, source := range []struct {
 		module string
@@ -169,7 +177,7 @@ func (s *Service) ReadNotifications(ctx context.Context, in api.NotificationRead
 }
 
 func (s *Service) Subscribe(ctx context.Context, in api.NotificationSubscription) (api.NotificationInboxPage, error) {
-	if in.Revision < 0 || severity(in.Minimum) == 0 {
+	if in.Revision < 0 || severity(in.Minimum) == 0 || !validWorkflowRules(in.Workflows) {
 		return api.NotificationInboxPage{}, access.ErrInvalid
 	}
 	return s.inbox(ctx, "notifications.inbox.subscribe", api.NotificationInboxQuery{}, nil, &in)
@@ -178,7 +186,7 @@ func (s *Service) Subscribe(ctx context.Context, in api.NotificationSubscription
 func (s *Service) inbox(ctx context.Context, action string, q api.NotificationInboxQuery, ids []string, change *api.NotificationSubscription) (api.NotificationInboxPage, error) {
 	out := api.NotificationInboxPage{Items: []api.NotificationItem{}, Sources: []string{}}
 	err := s.Run(ctx, action, receive, func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
-		if !slices.Contains([]string{"", "connection", "mounts", "operations", "incidents", "externalJobs"}, q.Source) ||
+		if !slices.Contains([]string{"", "connection", "mounts", "operations", "incidents", "externalJobs", "workflows"}, q.Source) ||
 			!slices.Contains([]string{"", "read", "unread"}, q.State) || q.Level != "" && severity(q.Level) == 0 {
 			return access.ErrInvalid
 		}
@@ -190,19 +198,32 @@ func (s *Service) inbox(ctx context.Context, action string, q api.NotificationIn
 			if change.Revision != p.Revision {
 				return access.ErrConflict
 			}
+			stored := p.Workflows
 			p = *change
+			if p.Workflows == nil {
+				p.Workflows = stored
+			}
 			p.Revision++
-			_, err = tx.ExecContext(ctx, `INSERT INTO notification_subscriptions(space_id,member_id,revision,minimum,connection,mounts,operations,incidents,external_jobs)
- VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(space_id,member_id) DO UPDATE SET revision=excluded.revision,minimum=excluded.minimum,
- connection=excluded.connection,mounts=excluded.mounts,operations=excluded.operations,incidents=excluded.incidents,external_jobs=excluded.external_jobs`,
-				a.Space, a.Member, p.Revision, p.Minimum, p.Connection, p.Mounts, p.Operations, p.Incidents, p.ExternalJobs)
+			rules, err := json.Marshal(p.Workflows)
+			if err != nil {
+				return err
+			}
+			_, err = tx.ExecContext(ctx, `INSERT INTO notification_subscriptions(space_id,member_id,revision,minimum,connection,mounts,operations,incidents,external_jobs,workflows)
+ VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(space_id,member_id) DO UPDATE SET revision=excluded.revision,minimum=excluded.minimum,
+ connection=excluded.connection,mounts=excluded.mounts,operations=excluded.operations,incidents=excluded.incidents,external_jobs=excluded.external_jobs,workflows=excluded.workflows`,
+				a.Space, a.Member, p.Revision, p.Minimum, p.Connection, p.Mounts, p.Operations, p.Incidents, p.ExternalJobs, string(rules))
 			if err != nil {
 				return err
 			}
 		}
 		out.Subscription = p
-		if err := s.gather(ctx, tx, a, &out); err != nil {
+		if err := s.gather(ctx, tx, a, &out, q.WorkflowChoices); err != nil {
 			return err
+		}
+		// The source resolves both scopes even when no matching run exists.
+		// A stale or forged choice rolls the whole preference change back.
+		if change != nil && change.Workflows != nil && !slices.Equal(change.Workflows, out.Subscription.Workflows) {
+			return access.ErrDenied
 		}
 		if ids != nil {
 			if err := s.applyRead(ctx, tx, a, out.Items, q, ids); err != nil {

@@ -12,8 +12,8 @@ export function useInbox(props: Context, q: NotificationInboxQuery) {
   const { client, account, interrupted, reconnect, generation, accessCheck } = props
   const [refresh, bump] = useState(0)
   const [result, set] = useState<Result>()
-  const { source, level, state } = q
-  const scope = JSON.stringify([account.viewKey, generation, accessCheck, reconnect, source, level, state, refresh])
+  const { source, level, state, workflowChoices } = q
+  const scope = JSON.stringify([account.viewKey, generation, accessCheck, reconnect, source, level, state, workflowChoices, refresh])
   useEffect(() => {
     if (interrupted) { set(undefined); return }
     let revision = 0
@@ -23,7 +23,7 @@ export function useInbox(props: Context, q: NotificationInboxQuery) {
       window.clearTimeout(timer)
       if (document.hidden) { set(undefined); return }
       try {
-        const page = await client.call('notificationInbox', { source, level, state })
+        const page = await client.call('notificationInbox', { source, level, state, workflowChoices })
         if (request === revision && !client.signal.aborted) set({ client, scope, page })
       } catch (err) {
         if (request === revision && !client.signal.aborted) set({ client, scope, error: reason(err) })
@@ -37,7 +37,7 @@ export function useInbox(props: Context, q: NotificationInboxQuery) {
       window.clearTimeout(timer)
       document.removeEventListener('visibilitychange', load)
     }
-  }, [client, interrupted, scope, source, level, state])
+  }, [client, interrupted, scope, source, level, state, workflowChoices])
   const current = !interrupted && result?.client === client && result.scope === scope ? result : undefined
   return { data: current?.page, error: current?.error, reload: () => bump(n => n + 1) }
 }

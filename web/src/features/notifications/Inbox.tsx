@@ -6,9 +6,14 @@ import { useAction } from '../../patterns/useAction'
 import { Panel, Status } from '../../ui'
 import type { Context } from '../account/Workspace'
 import { useInbox } from './useInbox'
+import { WorkflowRules } from './WorkflowRules'
 import s from '../../patterns/Fields.module.css'
 
-const sourceNames = { connection: '服务器离线与恢复', mounts: '挂载容量', operations: '运维任务', incidents: '故障待办', externalJobs: '外部作业' }
+const sourceNames = { connection: '服务器离线与恢复', mounts: '挂载容量', operations: '运维任务', incidents: '故障待办', externalJobs: '外部作业', workflows: '执行链' }
+const workflowTitles: Record<string, string> = {
+  success: '执行链成功', recovered: '执行链已恢复', failed: '执行链失败', partial: '执行链部分失败',
+  timeout: '执行链超时', review: '执行结果待核对', cancelled: '执行链已取消',
+}
 const levelNames: Record<string, string> = { normal: '一般', warning: '警告', failure: '故障' }
 const outcomes: Record<string, string> = {
   success: '运维任务成功', failed: '运维任务失败', blocked: '运维任务已阻止', review: '运维结果待核对', paused: '运维任务已暂停',
@@ -17,6 +22,7 @@ const levels = Object.entries(levelNames).map(([value, label]) => ({ value, labe
 const size = 8
 
 function title(v: NotificationItem) {
+  if (v.source === 'workflows') return workflowTitles[v.kind] ?? '执行链结果'
   if (v.source === 'operations') return outcomes[v.kind] ?? '运维任务'
   if (v.source === 'incidents') return '服务故障已转交给我'
   if (v.source === 'externalJobs') return v.kind === 'recovered' ? '外部作业已恢复' : v.kind === 'failed' ? '外部作业执行失败' : '外部作业逾期未报'
@@ -45,6 +51,8 @@ function Summary({ item: v }: { item: NotificationItem }) {
 }
 
 function Destination({ item: v, onVisit }: { item: NotificationItem; onVisit?: () => void }) {
+  if (v.source === 'workflows' && v.graphId) return <PageLink to="engine" label="查看流程运行"
+    params={{ graph: v.graphId, run: v.target }} onVisit={onVisit} />
   if (v.source === 'externalJobs' && v.projectId && v.service) return <PageLink to="projects" label="查看外部作业"
     params={{ project: v.projectId, tab: 'delivery', panel: 'services', focusService: v.service, externalJob: v.target }} onVisit={onVisit} />
   if (v.source === 'operations') return <PageLink to="ops" label="查看任务" params={{ run: v.target }} onVisit={onVisit} />
@@ -58,7 +66,7 @@ export default function Inbox(props: Context) {
   const [query, filter] = useState<NotificationInboxQuery>({})
   const [page, jump] = useState(1)
   const [settings, toggle] = useState(false)
-  const { data, error, reload } = useInbox(props, query)
+  const { data, error, reload } = useInbox(props, { ...query, workflowChoices: settings || undefined })
   const action = useAction()
   const sources = Object.entries(sourceNames).filter(([key]) => data?.sources.includes(key))
     .map(([value, label]) => ({ value: value as keyof typeof sourceNames, label }))
@@ -99,12 +107,14 @@ export default function Inbox(props: Context) {
       {settings && p && <div className={s.note}>
         <div className={s.actions}>
           <strong>订阅级别</strong>
-          <Select aria-label="订阅级别" disabled={action.busy} value={p.minimum} onChange={minimum => subscribe({ ...p, minimum })}
+          <Select aria-label="订阅级别" disabled={action.busy} value={p.minimum} onChange={minimum => subscribe({ ...p, minimum, workflows: undefined })}
             options={[{ value: 'normal', label: '全部级别' }, { value: 'warning', label: '警告及故障' }, { value: 'failure', label: '仅故障' }]} />
-          {sources.map(({ value, label }) => <Checkbox key={value} disabled={action.busy} checked={p[value]}
-            onChange={e => subscribe({ ...p, [value]: e.target.checked })}>{label}</Checkbox>)}
+          {sources.map(({ value, label }) => value !== 'workflows' && <Checkbox key={value} disabled={action.busy} checked={p[value]}
+            onChange={e => subscribe({ ...p, [value]: e.target.checked, workflows: undefined })}>{label}</Checkbox>)}
         </div>
         <div className={s.muted}>更改立即保存，只影响站内消息。重新订阅可查看来源仍保留的记录。</div>
+        {!!data?.workflowChoices?.length && <WorkflowRules choices={data.workflowChoices} subscription={p} busy={action.busy}
+          save={workflows => subscribe({ ...p, workflows })} />}
       </div>}
       <div className={s.actions}>
         <Select aria-label="消息来源" disabled={action.busy} value={query.source ?? ''} onChange={source => change({ ...query, source })}

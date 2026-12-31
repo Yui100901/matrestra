@@ -6155,6 +6155,12 @@ export interface UpdateMember {
   revision: number;
   enabled: boolean;
 }
+export interface NotificationWorkflowOption {
+  projectId: string;
+  projectName: string;
+  graphId: string;
+  graphName: string;
+}
 export interface NotificationItem {
   id: string;
   source: string;
@@ -6163,6 +6169,7 @@ export interface NotificationItem {
   target: string;
   incidentId?: string;
   projectId?: string;
+  graphId?: string;
   service?: string;
   due?: number;
   timeZone?: string;
@@ -6178,7 +6185,13 @@ export interface NotificationItem {
   pending?: number;
   stopped?: number;
 }
+export interface NotificationWorkflowRule {
+  projectId: string;
+  graphId?: string;
+  mode: string;
+}
 export interface NotificationSubscription {
+  workflows?: Array<NotificationWorkflowRule>;
   revision: number;
   minimum: string;
   connection: boolean;
@@ -6188,6 +6201,7 @@ export interface NotificationSubscription {
   externalJobs: boolean;
 }
 export interface NotificationInboxPage {
+  workflowChoices?: Array<NotificationWorkflowOption>;
   items: Array<NotificationItem>;
   subscription: NotificationSubscription;
   sources: Array<string>;
@@ -6195,6 +6209,7 @@ export interface NotificationInboxPage {
   total: number;
 }
 export interface NotificationInboxQuery {
+  workflowChoices?: boolean;
   source?: string;
   level?: string;
   state?: string;

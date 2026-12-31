@@ -10,6 +10,7 @@ type NotificationItem struct {
 	Target      string  `json:"target"`
 	IncidentID  string  `json:"incidentId,omitempty"`
 	ProjectID   string  `json:"projectId,omitempty"`
+	GraphID     string  `json:"graphId,omitempty"`
 	Service     string  `json:"service,omitempty"`
 	Due         int64   `json:"due,omitempty"`
 	TimeZone    string  `json:"timeZone,omitempty"`
@@ -27,9 +28,10 @@ type NotificationItem struct {
 }
 
 type NotificationInboxQuery struct {
-	Source string `json:"source,omitempty"`
-	Level  string `json:"level,omitempty"`
-	State  string `json:"state,omitempty"`
+	WorkflowChoices bool   `json:"workflowChoices,omitempty"`
+	Source          string `json:"source,omitempty"`
+	Level           string `json:"level,omitempty"`
+	State           string `json:"state,omitempty"`
 }
 
 type NotificationRead struct {
@@ -38,19 +40,35 @@ type NotificationRead struct {
 }
 
 type NotificationSubscription struct {
-	Revision     int64  `json:"revision"`
-	Minimum      string `json:"minimum"`
-	Connection   bool   `json:"connection"`
-	Mounts       bool   `json:"mounts"`
-	Operations   bool   `json:"operations"`
-	Incidents    bool   `json:"incidents"`
-	ExternalJobs bool   `json:"externalJobs"`
+	// Omitting workflows keeps existing preferences for older clients.
+	Workflows    []NotificationWorkflowRule `json:"workflows,omitempty"`
+	Revision     int64                      `json:"revision"`
+	Minimum      string                     `json:"minimum"`
+	Connection   bool                       `json:"connection"`
+	Mounts       bool                       `json:"mounts"`
+	Operations   bool                       `json:"operations"`
+	Incidents    bool                       `json:"incidents"`
+	ExternalJobs bool                       `json:"externalJobs"`
+}
+
+type NotificationWorkflowRule struct {
+	ProjectID string `json:"projectId"`
+	GraphID   string `json:"graphId,omitempty"`
+	Mode      string `json:"mode"`
+}
+
+type NotificationWorkflowOption struct {
+	ProjectID   string `json:"projectId"`
+	ProjectName string `json:"projectName"`
+	GraphID     string `json:"graphId"`
+	GraphName   string `json:"graphName"`
 }
 
 type NotificationInboxPage struct {
-	Items        []NotificationItem       `json:"items"`
-	Subscription NotificationSubscription `json:"subscription"`
-	Sources      []string                 `json:"sources"`
-	Unread       int                      `json:"unread"`
-	Total        int                      `json:"total"`
+	WorkflowChoices []NotificationWorkflowOption `json:"workflowChoices,omitempty"`
+	Items           []NotificationItem           `json:"items"`
+	Subscription    NotificationSubscription     `json:"subscription"`
+	Sources         []string                     `json:"sources"`
+	Unread          int                          `json:"unread"`
+	Total           int                          `json:"total"`
 }

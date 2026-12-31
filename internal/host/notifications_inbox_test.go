@@ -26,6 +26,11 @@ func TestNotificationInboxStandalone(t *testing.T) {
 	if _, err = h.service.Subscribe(reader, api.NotificationSubscription{Minimum: "unknown"}); !errors.Is(err, access.ErrInvalid) {
 		t.Fatal(err)
 	}
+	pref := page.Subscription
+	pref.Workflows = []api.NotificationWorkflowRule{{ProjectID: "absent", Mode: "failure"}}
+	if _, err = h.service.Subscribe(reader, pref); !errors.Is(err, access.ErrDenied) {
+		t.Fatal("unavailable project subscription", err)
+	}
 	if _, err = h.service.ReadNotifications(reader, api.NotificationRead{}); !errors.Is(err, access.ErrInvalid) {
 		t.Fatal(err)
 	}
