@@ -1,0 +1,57 @@
+name: Recovery drill
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/recovery.yml'
+      - 'tools/*recovery*.py'
+      - 'tools/backup*'
+      - 'internal/**/recovery*.go'
+      - 'internal/**/backup*.go'
+      - 'internal/**/restore*.go'
+      - 'internal/host/https_node_recovery_test.go'
+      - 'internal/platform/work/report.go'
+      - 'docs/recovery-drill.md'
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  PYTHONUTF8: '1'
+  CGO_ENABLED: '0'
+jobs:
+  drill:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: agent/package-lock.json
+      - name: Build and check the optional worker
+        working-directory: agent
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          npm test
+      - name: Check restart, recovery and external effects with local fixtures
+        run: python -B tools/recovery.py
+      - name: Exercise Linux file and filesystem limits separately
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          go build -trimpath -o "$RUNNER_TEMP/matrestra" ./cmd/matrestra
+          python3 -B tools/backup_limits.py "$RUNNER_TEMP/matrestra"
+          bash tools/backup_volume.sh "$RUNNER_TEMP/matrestra"
