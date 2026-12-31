@@ -32,6 +32,6 @@ export function useFlow({ client, catalog }: Data, account: Account, operation: 
     graph.data && o.entry && !entries.some(n => n.id === o.entry) ? '原入口已不可用，请重新选择。' : ''
   const guide = o && readable && !loading && !pending && !failure && (!versions.length || selected && !entries.length)
     ? '请先发布执行图，让开始节点允许「' + sources[o.source] + '」调用。返回后再选择流程、版本和入口。' : ''
-  return { versions, entries, ends, issue, loading, pending, guide,
+  return { versions, entries, ends, issue, loading, pending, guide, reloadVersion: graph.reload,
     retry: failure ? () => { graphs.reload(); graph.reload() } : undefined, prepare }
 }

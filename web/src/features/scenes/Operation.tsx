@@ -122,6 +122,11 @@ export default function Operation({ client, catalog, draft, update, detail, avai
   const roles = t.roles ?? []
   const kinds = [catalog.devices && option('action','单台动作'),catalog.flows && option('flow','固定流程')].filter(v => !!v)
   const set = (patch: Partial<SceneOperation>) => update({ ...draft, operation: { ...o, ...patch } })
+  function pin(graphId: string, graphVersion: number) {
+    // Returning to a previous version while another read is pending must await a fresh result.
+    availability.reloadVersion()
+    set({ graphId, graphVersion, entry: '', effects: [], children: [] })
+  }
   const reference = (key: string) => {
     const versions = catalog.operations.filter(v => v.ref.instanceId === instance.id && v.ref.key === key)
     set({ ref: { ...o.ref, key, version: 1 + Math.max(0, ...versions.map(v => v.ref.version)) } })
@@ -142,9 +147,9 @@ export default function Operation({ client, catalog, draft, update, detail, avai
       <div className={s.fields}>
         <label className={s.field}>固定流程<Select aria-label="固定流程" value={o.graphId || undefined} placeholder="选择已发布流程"
           loading={loading} disabled={!versions.length} options={versions.map(v => option(v.id,v.name + ' · 最新 v' + v.latest))}
-          onChange={graphId => set({ graphId, graphVersion: versions.find(v => v.id === graphId)?.latest ?? 0, entry: '', effects: [], children: [] })} /></label>
+          onChange={graphId => pin(graphId, versions.find(v => v.id === graphId)?.latest ?? 0)} /></label>
         <label className={s.field}>流程版本<InputNumber aria-label="流程版本" min={1} precision={0} disabled={!o.graphId} value={o.graphVersion || null}
-          max={versions.find(g => g.id === o.graphId)?.latest} onChange={v => set({ graphVersion: v ?? 0, entry: '', effects: [], children: [] })} /></label>
+          max={versions.find(g => g.id === o.graphId)?.latest} onChange={v => pin(o.graphId, v ?? 0)} /></label>
         <label className={s.field}>固定入口<Select aria-label="固定入口" value={o.entry || undefined} placeholder="选择匹配来源的入口"
           disabled={!entries.length} loading={pending} options={entries.map(n => option(n.id,n.label || n.id))} onChange={entry => set({ entry })} /></label>
       </div>
