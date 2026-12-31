@@ -23,7 +23,7 @@
 - **成员与空间**　安装账号、跨空间身份、管理或独立复核等受保护人员不能通过普通成员密码恢复流程接管。空间归档须先具备逐空间停止写入与排空在途工作的能力，本次开放改名。
 - **邮件通知**　未编入的包不包含邮件路由、表或调度。已安装模块停用后，接口返回 404，调度移除，队列停止。依照[模块生命周期](modules.md)保留表、加密资料与历史回执。恢复后须重新启用通道与收件偏好。收件箱中实际送达情况须由所用邮件服务确认。
 - **助手工具**　接入受限的纯计算执行图、单台服务器巡检和固定诊断命令，默认关闭。禁止代发布分支。组件初始化、创建拉取请求与镜像管理退出本轮助手接入。见[逐项授权、回执和恢复评审](assistant-controls.md)。
-- **平台运维**　安装超级管理员可在「模块管理 → 实例备份」按编号创建、校验和下载在线备份。恢复、离线对账、模块历史归档和追加委派仍由 CLI 处理。#504–#515 的控制台入口、启动预置与生效范围见[宿主自检](host-checks.md)。五项延期能力的建议仍待里程碑评审，联合验收和容量结论由 #47–#50 跟踪。
+- **平台运维**　安装超级管理员可在「模块管理 → 实例备份」按编号创建、校验和下载在线备份。恢复、离线对账、模块历史归档和追加委派仍由 CLI 处理。#504–#515 的控制台入口、启动预置与生效范围见[宿主自检](host-checks.md)。[后续里程碑取舍](host-checks.md#后续里程碑取舍)按 #47、#48 隔离验收、#49 受限和 #50 未测逐项记录。节点代理另按 #580 试点，其余四项继续延期。#280 的复查范围止于上述入口和规划评审。规模、长稳及现场验收分别由原工单跟踪。
 
 ## 隔离环境复查
 
@@ -34,6 +34,10 @@
 - **邮件**　使用本地 TLS 测试服务核对协议，使用测试收件箱完成浏览器验证和发送结果核对。没有向外部邮箱投递。
 
 ## 回归入口
+
+2026-12-31 在 Linux 隔离库复核 `f0c3e9d5`。完整包按下方宿主命令复查了 Gitea 回执及轮询、项目变量、实例备份、只读自检和并发审批测试，54 项通过。基础包专用检查和需单独启动浏览器的邮件检查不在这 54 项内。基础包另跑 `TestNotificationCorePackage`、`TestNotificationAssemblyBoundary` 均通过。通知传输测试使用本地夹具。
+
+在 `web` 目录构建 `sensors` 和 `complete` 后运行 `node tests/module-checks.mjs`，两种安装均通过。核对了设备配置跳转、只读摘要、窄屏、自检状态变化、过时结果和撤权。未调用客户系统，也未运行正式规模长稳。
 
 2026-12-29 在 Windows 桌面 1440 × 900 使用独立空库复查设备接入。在 `web` 目录构建对应管理端后，依次执行 `node tests/module-device-checks.mjs complete`，以及相同命令的 `mqtt`、`wss`、`sensors` 组合。四组均核对已安装与缺少的通道、搜索、原位重查、设置入口和返回。完整包另核对普通成员不能靠直链读取受限设置，取得 MQTT 读取权限后仅能查看连接状态。该测试只读取配置，没有触发试连或切换。
 
@@ -48,5 +52,5 @@ bash tools/check-web.sh
 
 ```sh
 go test -count=1 ./internal/modules/notifications/transport
-go test -count=1 -tags complete ./internal/host -run '^Test(ConfirmedGroup|GroupPreview|ManualLimit|R3|MemberRecovery|EventInboxUpgrade|HTTPSObservation|Notification|AssistantControl|HostConfigurationSummary|ReconciliationSummary|RestorePendingAuthority)'
+go test -count=1 -tags complete ./internal/host -run '^Test(ConfirmedGroup|GroupPreview|ManualLimit|R3|MemberRecovery|EventInboxUpgrade|HTTPSObservation|Notification|AssistantControl|HostConfigurationSummary|ReconciliationSummary|RestorePendingAuthority|Gitea|DeliveryVariables|ProjectVariableSets|InstanceBackup|ModuleChecksAreReadOnly|CapacityApproval)'
 ```
