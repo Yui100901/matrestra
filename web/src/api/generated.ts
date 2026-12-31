@@ -3976,6 +3976,26 @@ export interface LicenseQuery {
   offset: number;
   limit: number;
 }
+export interface LicenseEvent {
+  action: string;
+  subject: string;
+  revision: number;
+  at: number;
+  expiresAt: number;
+  durationSeconds: number;
+  durationMonths?: number;
+}
+export interface LicenseHistoryPage {
+  events: Array<LicenseEvent>;
+  next: number;
+}
+export interface LicenseHistoryQuery {
+  id: string;
+  productId: string;
+  before: number;
+  action: string;
+  limit: number;
+}
 export interface LicenseCutover {
   reference: string;
   previousState: string;
@@ -4003,16 +4023,8 @@ export interface LicenseBinding {
   seatUntil: number;
   graceUntil: number;
 }
-export interface LicenseEvent {
-  action: string;
-  subject: string;
-  revision: number;
-  at: number;
-  expiresAt: number;
-  durationSeconds: number;
-  durationMonths?: number;
-}
 export interface LicenseDetail {
+  activationMonths?: number;
   cutover?: LicenseCutover | null;
   cutoverReceipt?: LicenseCutoverReceipt | null;
   asOf: number;
@@ -6484,6 +6496,7 @@ export interface Requests {
   graphPublish: PublishGraph;
   graphVersion: GraphRef;
   licenseSearch: LicenseQuery;
+  licenseHistory: LicenseHistoryQuery;
   licenseDetail: LicenseRef;
   licensePreview: LicenseChange;
   licenseReview: LicenseReview;
@@ -6946,6 +6959,7 @@ export interface Responses {
   graphPublish: GraphVersion;
   graphVersion: PublishedGraph;
   licenseSearch: LicensePage;
+  licenseHistory: LicenseHistoryPage;
   licenseDetail: LicenseDetail;
   licensePreview: LicenseImpact;
   licenseReview: Ticket;
@@ -7408,6 +7422,7 @@ export const endpoints = {
   graphPublish: { method: "POST", path: "/api/v1/engine/publish" }, // GraphVersion
   graphVersion: { method: "POST", path: "/api/v1/engine/version" }, // PublishedGraph
   licenseSearch: { method: "POST", path: "/api/v1/licenses/search" }, // LicensePage
+  licenseHistory: { method: "POST", path: "/api/v1/licenses/history" }, // LicenseHistoryPage
   licenseDetail: { method: "POST", path: "/api/v1/licenses/detail" }, // LicenseDetail
   licensePreview: { method: "POST", path: "/api/v1/licenses/preview" }, // LicenseImpact
   licenseReview: { method: "POST", path: "/api/v1/licenses/review" }, // Ticket

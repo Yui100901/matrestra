@@ -173,23 +173,26 @@ func (s *Service) Detail(ctx context.Context, ref api.LicenseRef) (api.LicenseDe
 			return err
 		}
 		out.GraceEnabled = product.Grace
-		out.Events = []api.LicenseEvent{}
-		rows, err := tx.QueryContext(ctx, `SELECT action,subject,revision,at,expires_at,duration_seconds,duration_months FROM license_events e
- WHERE space_id=? AND license_id=? AND (? OR revision<>1 OR (
- typeof(e.at)='integer' AND typeof(e.expires_at)='integer' AND typeof(e.duration_seconds)='integer' AND typeof(e.duration_months)='integer'))
- ORDER BY revision DESC LIMIT 100`, a.Space, v.ID, out.Cutover == nil)
+		recent, err := history(ctx, tx, a.Space, api.LicenseHistoryQuery{LicenseRef: ref, Limit: 100})
 		if err != nil {
 			return err
 		}
-		defer rows.Close()
-		for rows.Next() {
-			var e api.LicenseEvent
-			if err := rows.Scan(&e.Action, &e.Subject, &e.Revision, &e.At, &e.ExpiresAt, &e.DurationSeconds, &e.DurationMonths); err != nil {
+		out.Events = recent.Events
+		for _, event := range out.Events {
+			if event.Action == "licenses.activate" {
+				out.ActivationMonths = event.DurationMonths
+			}
+		}
+		if recent.Next != 0 && v.ActivatedAt != 0 && out.ActivationMonths == 0 && out.Cutover == nil {
+			// A long renewal history must not hide the initial calendar term.
+			err = tx.QueryRowContext(ctx, `SELECT duration_months FROM license_events
+ WHERE space_id=? AND license_id=? AND action='licenses.activate'
+ AND typeof(duration_months)='integer' ORDER BY revision LIMIT 1`, a.Space, v.ID).Scan(&out.ActivationMonths)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
-			out.Events = append(out.Events, e)
 		}
-		return rows.Err()
+		return nil
 	})
 	if err != nil {
 		return api.LicenseDetail{}, err

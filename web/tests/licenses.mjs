@@ -132,6 +132,7 @@ try {
     await approve('归档')
     await button(editor, '返回当前许可').waitFor()
     await text(editor, '共 1 份').waitFor()
+    for (const name of ['上一页', '下一页']) assert.equal(await button(editor, name).count(), 0)
     await button(editor, '许可详情').click()
     await approve('取回归档')
     await text(editor, '共 2 份').waitFor()

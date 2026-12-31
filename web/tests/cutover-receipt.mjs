@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { launch, withHost } from './runtime.mjs'
-import { api, assign, bootstrap, enable, member, noOverflow, secret, text } from './live.mjs'
+import { api, assign, bootstrap, button, enable, member, noOverflow, secret, text } from './live.mjs'
 import { adminPoints, commands, licenseCommand, product } from './commerce.mjs'
 
 export async function checkCutoverReceipt(browser) {
@@ -73,6 +73,29 @@ export async function checkCutoverReceipt(browser) {
       assert.equal(await page.getByText(/1970-|Invalid Date|当前截止与首次转入截止不同/).count(), 0)
       await noOverflow(page)
     }
+    // Exercise a real second page at phone width, then filter the archive
+    // without changing entitlement state or relying on the current page.
+    for (let n = 0; n < 10; n++) await save('licenses', licenseCommand((await detail()).license, 'renew', { seconds: 60 }))
+    for (const action of ['revoke', 'archive']) await save('licenses', licenseCommand((await detail()).license, action))
+    await page.setViewportSize({ width: 320, height: 844 })
+    await page.goto(route)
+    await text(page, '归档 · 修订 14').waitFor()
+    await button(page, '仅续期').click()
+    await text(page, '续期 · 修订 12').waitFor()
+    await button(page, '更早变更').click()
+    await text(page, '续期 · 修订 2').waitFor()
+    assert.equal(await page.getByText(/^续期 · 修订/).count(), 1)
+    assert.equal(await button(page, '更早变更').isDisabled(), true)
+    await button(page, '较新变更').click()
+    await text(page, '续期 · 修订 12').waitFor()
+    await button(page, '仅缩期').click()
+    await text(page, '没有符合条件的变更。').waitFor()
+    assert.equal(await button(page, '更早变更').count(), 0)
+    await button(page, '全部变更').click()
+    await button(page, '更早变更').click()
+    await text(page, '签发许可 · 修订 1').waitFor()
+    assert.equal((await detail()).license.revision, 14)
+    await noOverflow(page)
     console.log('Cutover receipt: original deadline preserved after renewal, missing history flagged, difference in milliseconds', early)
   }, run => run('setup-code'), 'license')
 }

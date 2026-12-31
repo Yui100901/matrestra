@@ -93,10 +93,42 @@ func TestLicenseCutoverReceiptAfterRenewals(t *testing.T) {
 		view.CutoverReceipt == nil || *view.CutoverReceipt != want {
 		t.Fatal("lost original receipt outside recent events", view.CutoverReceipt)
 	}
+	// The oldest event must remain reachable even if records were added
+	// between requests. A fresh lookup is required on every page.
+	q := api.LicenseHistoryQuery{LicenseRef: api.LicenseRef{ProductID: v.ProductID, ID: id}, Limit: 100}
+	_, reader, grant := h.operator(t, "readhistory", "licenses.read")
+	current, err := h.licensing.History(reader, q)
+	if err != nil || len(current.Events) != 100 || current.Next != 2 || current.Events[0].Revision != 101 {
+		t.Fatal("first page", len(current.Events), current.Next, err)
+	}
+	q.Before = current.Next
 	v = h.alter(t, v, "shorten", 200)
 	view = h.seats(t, id, 0)
 	if v.ExpiresAt >= want.ExpiresAt || view.CutoverReceipt == nil || *view.CutoverReceipt != want {
 		t.Fatal("shortening changed the original receipt")
+	}
+	last, err := h.licensing.History(reader, q)
+	if err != nil || last.Next != 0 || len(last.Events) != 1 || last.Events[0].Action != "licenses.issue" || last.Events[0].ExpiresAt != want.ExpiresAt {
+		t.Fatal("issue beyond first 100", last, err)
+	}
+	if err := h.s.Withdraw(h.admin, withdraw(grant)); err != nil {
+		t.Fatal(err)
+	}
+	if denied, err := h.licensing.History(reader, q); !errors.Is(err, access.ErrDenied) || len(denied.Events) != 0 || denied.Next != 0 {
+		t.Fatal("continued after revocation", denied, err)
+	}
+	for _, action := range []string{"renew", "shorten"} {
+		filter := q
+		filter.Action, filter.Before = action, 0
+		result, err := h.licensing.History(h.seller, filter)
+		if err != nil || result.Next != 0 || len(result.Events) != map[string]int{"renew": 100, "shorten": 1}[action] {
+			t.Fatal(action, len(result.Events), result.Next, err)
+		}
+		for _, item := range result.Events {
+			if item.Action != "licenses."+action {
+				t.Fatal("wrong operation in filtered history", item.Action)
+			}
+		}
 	}
 	// An incomplete history still presents the old inventory, but never
 	// substitutes a later deadline for the unavailable first event.
@@ -114,6 +146,9 @@ func TestLicenseCutoverReceiptAfterRenewals(t *testing.T) {
 		view = h.seats(t, id, 0)
 		if view.CutoverReceipt != nil || view.Cutover == nil || *view.Cutover != *c.Cutover || view.License.ExpiresAt != v.ExpiresAt {
 			t.Fatal("incomplete issue event was not distinguished")
+		}
+		if missing, err := h.licensing.History(h.seller, q); err != nil || len(missing.Events) != 0 || missing.Next != 0 {
+			t.Fatal("malformed issue leaked through history", missing, err)
 		}
 	}
 }

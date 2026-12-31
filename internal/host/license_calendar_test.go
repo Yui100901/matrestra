@@ -62,7 +62,7 @@ func TestLicenseCalendarFromIssueToSeat(t *testing.T) {
 	before := h.seats(t, key.ID, 0)
 	v = before.License
 	if v.ExpiresAt != feb.UnixMilli() || v.ActivatedAt != base.UnixMilli() || v.Terms.DurationMonths != 0 ||
-		v.Terms.DurationSeconds != int64(feb.Sub(base)/time.Second) || len(before.Events) != 4 {
+		v.Terms.DurationSeconds != int64(feb.Sub(base)/time.Second) || len(before.Events) != 4 || before.ActivationMonths != 1 {
 		t.Fatal("activation did not resolve the actual calendar term", v)
 	}
 	for i, months := range []int64{1, 2, 2, 1} {
@@ -149,5 +149,21 @@ func TestLicenseCalendarRejectsAmbiguousRequests(t *testing.T) {
 		if _, err := h.licensing.Preview(h.seller, c); !errors.Is(err, access.ErrInvalid) {
 			t.Fatalf("unexpected %s request accepted: %v", c.Action, err)
 		}
+	}
+}
+
+func TestLicenseCalendarActivationBeyondRecentEvents(t *testing.T) {
+	h := calendarLab(t)
+	c := h.issueChange(1)
+	c.Terms.DurationSeconds, c.Terms.DurationMonths = 0, 2
+	key := h.writeLicense(t, c).Keys[0]
+	h.bidder(t, "past", key)
+	v := h.license(t, key.ID)
+	for range 100 {
+		v = h.alter(t, v, "renew", 1)
+	}
+	got := h.seats(t, key.ID, 0)
+	if len(got.Events) != 100 || got.ActivationMonths != 2 || got.Events[99].Action != "licenses.renew" {
+		t.Fatal("lost initial calendar term", got.ActivationMonths)
 	}
 }
