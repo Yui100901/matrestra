@@ -32,7 +32,7 @@ func impactOnly(action string) bool {
 // Still bind the ticket to the generation, channel, online status and detach.
 func (x decision) ticket() decision {
 	v := &x.Impact.Current
-	v.LastSeen, v.IdleUntil = 0, 0
+	v.LastSeen, v.IdleUntil, v.AgentLastSeen = 0, 0, 0
 	v.LastDenial, v.DeniedAt = "", 0
 	v.Delivery, v.DeliveryAt = "", 0
 	return x

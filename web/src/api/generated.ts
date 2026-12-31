@@ -4905,6 +4905,8 @@ export interface Desire {
   valueJson: string;
 }
 export interface Device {
+  nodeAgent?: boolean;
+  agentLastSeen?: number;
   channelReady: boolean;
   delivery: string;
   deliveryAt: number;

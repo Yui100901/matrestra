@@ -63,6 +63,10 @@ function Receipt({ result, space, open, close }: { result: DeviceResult; space: 
     footer={<Button type="primary" onClick={close}>已保存并关闭</Button>}>
     <div className={s.stack}>
       <Alert type="warning" showIcon title="仅本次显示。请通过安全渠道交付给持有对应私钥的设备。" />
+      {v.node.kind === 'server' && <>
+        <span>在对应主机运行，按提示输入下方注册码。勿将注册码拼入命令。请按实际目录替换 ./node-data。</span>
+        <code className={s.code}>matrestra-node enroll --state ./node-data --space {space} --type {v.node.typeId} --capability {v.node.version} --key-version {v.keyVersion}</code>
+      </>}
       <code className={s.note} aria-label="注册码内容">{result.code}</code>
       <Details values={[['空间标识', space], ['节点', v.node.name], ['类型标识', v.node.typeId], ['能力版本', String(v.node.version)],
         ['密钥版本', String(v.keyVersion)], ['准入', v.manual ? '设备证明后人工批准' : '证明后自动准入'], ['有效至', date(v.expiresAt)]]} />
@@ -204,6 +208,7 @@ export default function Devices(context: Context) {
               ['本次会话投递', milestones[v.delivery] ?? '暂无投递记录'], ['投递状态时间', date(v.deliveryAt)],
               ['空闲截止', date(v.idleUntil)], ['登记截止', date(v.expiresAt)], ['最近变更', reasons[v.reason] ?? '—'],
               ['最近拒绝', denials[v.lastDenial] ?? '—'], ['拒绝时间', date(v.deniedAt)], ['拒绝后通信', afterDenial(v, now)]]} />
+            {v.node.kind === 'server' && readable.has(v.node.id) && <div><PageLink to="servers" params={{ server: v.node.id, tab: 'agent' }} label="查看节点代理" /></div>}
             <div className={s.actions}>{possible(v.state).filter(op => rights.get(v.node.id)?.includes('identity.' + (op === 'unban' ? 'ban' : op))).map(op =>
               <Button key={op} danger={['ban', 'revoke', 'offline'].includes(op)} disabled={busy || op === 'approve' && now >= v.expiresAt}
                 onClick={() => start(v, op)}>{actions[op]}</Button>)}</div>
