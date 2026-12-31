@@ -75,6 +75,11 @@ func Serve(ctx context.Context, c config.Config, out io.Writer) error {
 	if err != nil {
 		return err
 	}
+	token, err := c.MetricsToken(master)
+	if err != nil {
+		return err
+	}
+	defer clear(token)
 	key, err := db.Subkey(ctx, master, app.AuthenticatorKey)
 	defer clear(master)
 	if err != nil {
@@ -117,6 +122,8 @@ func Serve(ctx context.Context, c config.Config, out io.Writer) error {
 	if err := mountFeatures(ctx, r, accounts, startup{master: master, worker: w, checks: checks, spaceChecks: manager.SpaceChecks}); err != nil {
 		return err
 	}
+	mountInstanceMetrics(r.With(iamhttp.Protect(accounts)), accounts, bus, token)
+	clear(token)
 	(&instanceBackups{accounts: accounts, bus: bus, data: backups, key: c.Key}).mount(r.With(iamhttp.Protect(accounts)))
 	if c.WebDir != "" {
 		root, err := mountConsole(r, c.WebDir)

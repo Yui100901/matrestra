@@ -430,6 +430,7 @@ var Endpoints = []Endpoint{
 	{"health", "GET", "/healthz", Health{}, nil},
 	{"ready", "GET", "/readyz", Health{}, nil},
 	{"modules", "GET", "/api/v1/modules", []ModuleStatus{}, nil},
+	{"instanceMetrics", "GET", "/api/v1/instance/metrics", InstanceMetrics{}, nil},
 	{"instanceBackups", "GET", "/api/v1/instance/backups", InstanceBackups{}, nil},
 	{"instanceBackupReview", "POST", "/api/v1/instance/backups/review", Ticket{}, InstanceBackupReview{}},
 	{"instanceBackupCreate", "POST", "/api/v1/instance/backups/create", InstanceBackup{}, InstanceBackupCreate{}},

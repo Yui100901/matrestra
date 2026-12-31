@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"regexp"
+	"sync/atomic"
 	"time"
 
 	"github.com/Yui100901/matrestra/internal/platform/store"
@@ -34,7 +35,15 @@ type Record struct {
 	Action, Outcome string
 	At              int64
 }
+
+// DeviceTraffic counts completed exchanges at the shared application boundary.
+// It is scoped to one host, with no per-user or per-device labels.
+type DeviceTraffic struct {
+	Active, Accepted, Rejected, Unavailable, Failed atomic.Int64
+}
+
 type Bus struct {
+	Devices            DeviceTraffic
 	DB                 *store.DB
 	Now                func() time.Time
 	Limit, MaxAttempts int

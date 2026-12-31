@@ -101,6 +101,10 @@ func TestHTTPSAdmissionAndReplay(t *testing.T) {
 		}
 		return r
 	}
+	counts := &h.bus.Devices
+	if counts.Accepted.Load() != 0 || counts.Rejected.Load() != 0 {
+		t.Fatal("HTTP requests rejected before device processing counted")
+	}
 	check(packet, device.Denied)
 	check(packet, device.Replayed)
 	h.activate(t, "https", false)
@@ -110,6 +114,9 @@ func TestHTTPSAdmissionAndReplay(t *testing.T) {
 	h.activate(t, "https", true)
 	check(good, device.OK)
 	check(good, device.Replayed)
+	if counts.Active.Load() != 0 || counts.Accepted.Load() != 1 || counts.Rejected.Load() != 3 || counts.Unavailable.Load() != 1 || counts.Failed.Load() != 0 {
+		t.Fatal("device exchange totals")
+	}
 	client, err := terminal.New(terminal.Identity{ID: c.invite.Device.ID, KeyVersion: 1, Capability: h.node.Version}, c.key, send, func() time.Time { return h.now })
 	if err != nil {
 		t.Fatal(err)
