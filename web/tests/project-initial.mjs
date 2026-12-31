@@ -136,7 +136,7 @@ try {
     const preset = page.getByRole('group',{name:'执行链预设'}).getByRole('button',{name:/首发三入口/})
     await preset.waitFor()
     assert.equal(await preset.getAttribute('aria-pressed'),'true')
-    assert.ok(await check(page,'运行时选择仓库提交').isChecked())
+    assert.ok(await page.getByRole('radio', { name: '仓库提交', exact: true }).isChecked())
     assert.ok(await button(page,'创建并预检发布').isDisabled())
     const [draft] = await Promise.all([
       page.waitForResponse(r=>r.url().endsWith('/api/v1/engine/save')),
@@ -146,6 +146,7 @@ try {
     const change = draft.request().postDataJSON()
     assert.equal(change.projectId,project.id)
     assert.equal(change.draft.nodes.filter(n=>n.type==='engine.start').length,3)
+    assert.ok(change.draft.nodes.some(n => n.parameters?.some(p => p.kind === 'repository')))
     await button(page,'节点 start_3').waitFor()
     assert.equal(writes.length,2)
     await page.goto(projectList+'?project='+project.id+'&tab=initial&resource=services&resource=variables')

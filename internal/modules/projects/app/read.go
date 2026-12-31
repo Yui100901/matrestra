@@ -19,13 +19,14 @@ import (
 )
 
 type Providers struct {
-	DeliveryCards func(context.Context, *sql.Tx, access.Subject, []string) (map[string]*api.ProjectDeliveryCard, error)
-	SettingUsers  func(context.Context, *sql.Tx, access.Subject, string) ([]api.SettingUse, error)
-	Summaries     func(context.Context, *sql.Tx, string, []string, access.Filter) (map[string]api.Resource, error)
-	Link, Unlink  func(context.Context, *sql.Tx, catalog.Link) error
-	Facts         func(context.Context, *sql.Tx, string, api.Resource) (contract.Facts, error)
-	Scenes        func(context.Context, *sql.Tx, string, []string) ([]contract.SceneUse, error)
-	ProjectScenes func(context.Context, *sql.Tx, string, string) ([]contract.SceneUse, error)
+	ServiceMatches func(context.Context, *sql.Tx, access.Subject, contract.ServiceQuery) (map[string]*api.ProjectServiceMatch, error)
+	DeliveryCards  func(context.Context, *sql.Tx, access.Subject, []string) (map[string]*api.ProjectDeliveryCard, error)
+	SettingUsers   func(context.Context, *sql.Tx, access.Subject, string) ([]api.SettingUse, error)
+	Summaries      func(context.Context, *sql.Tx, string, []string, access.Filter) (map[string]api.Resource, error)
+	Link, Unlink   func(context.Context, *sql.Tx, catalog.Link) error
+	Facts          func(context.Context, *sql.Tx, string, api.Resource) (contract.Facts, error)
+	Scenes         func(context.Context, *sql.Tx, string, []string) ([]contract.SceneUse, error)
+	ProjectScenes  func(context.Context, *sql.Tx, string, string) ([]contract.SceneUse, error)
 }
 
 type Service struct {
@@ -61,7 +62,7 @@ func (s *Service) Search(ctx context.Context, q api.ProjectQuery) (api.ProjectPa
 	}
 	if q.Offset < 0 || q.Limit < 1 || q.Limit > 200 || len(q.Keyword) > 512 ||
 		!slices.Contains([]string{"", "name", "name_desc", "updated"}, q.Order) ||
-		!slices.Contains([]string{"", "configured", "empty"}, q.Filter) {
+		!slices.Contains([]string{"", "configured", "empty"}, q.Filter) && !(q.Cards && q.Filter == "unhealthy") {
 		return out, access.ErrInvalid
 	}
 	err := s.LocalRead(ctx, "projects.search", "", func(ctx context.Context, tx *sql.Tx, a access.Subject) error {
@@ -71,7 +72,7 @@ func (s *Service) Search(ctx context.Context, q api.ProjectQuery) (api.ProjectPa
 		}
 		const collection = `SELECT id,name,revision,description,updated_at
  FROM project_workspaces w WHERE space_id=?1 AND retired=0
- AND (?2='' OR EXISTS(SELECT 1 FROM project_environments e
+ AND (?2 IN ('','unhealthy') OR EXISTS(SELECT 1 FROM project_environments e
    WHERE e.space_id=w.space_id AND e.project_id=w.id)=(?2='configured'))
  ORDER BY CASE WHEN ?3='updated' THEN updated_at END DESC,
           CASE WHEN ?3='name_desc' THEN name END DESC,
@@ -82,7 +83,22 @@ func (s *Service) Search(ctx context.Context, q api.ProjectQuery) (api.ProjectPa
 		}
 		defer rows.Close()
 		keyword := strings.ToLower(strings.TrimSpace(q.Keyword))
+		find := contract.ServiceQuery{Keyword: keyword, Unhealthy: q.Filter == "unhealthy"}
+		if q.Cards && s.ServiceMatches != nil && (find.Unhealthy || keyword != "") {
+			find.Projects = make(map[string]bool)
+		}
+		var candidates []api.Project
 		var ids []string
+		add := func(p api.Project, match *api.ProjectServiceMatch) {
+			if out.Total >= q.Offset && len(out.Items) < q.Limit {
+				if q.Cards {
+					p.Card = &api.ProjectCard{Match: match}
+					ids = append(ids, p.ID)
+				}
+				out.Items = append(out.Items, p)
+			}
+			out.Total++
+		}
 		for rows.Next() {
 			var p api.Project
 			var description string
@@ -90,22 +106,36 @@ func (s *Service) Search(ctx context.Context, q api.ProjectQuery) (api.ProjectPa
 			if err := rows.Scan(&p.ID, &p.Name, &p.Revision, &description, &updated); err != nil {
 				return err
 			}
-			if !allow(contract.Scope(p.ID)) || (!strings.Contains(strings.ToLower(p.Name), keyword) &&
-				!strings.Contains(strings.ToLower(p.ID), keyword)) {
+			if !allow(contract.Scope(p.ID)) {
 				continue
 			}
-			if out.Total >= q.Offset && len(out.Items) < q.Limit {
-				if q.Cards {
-					p.Description, p.UpdatedAt = description, updated
-					p.Card = &api.ProjectCard{}
-					ids = append(ids, p.ID)
-				}
-				out.Items = append(out.Items, p)
+			direct := keyword == "" || strings.Contains(strings.ToLower(p.Name), keyword) ||
+				strings.Contains(strings.ToLower(p.ID), keyword)
+			if q.Cards {
+				p.Description, p.UpdatedAt = description, updated
 			}
-			out.Total++
+			if find.Projects != nil {
+				find.Projects[p.ID] = direct
+				candidates = append(candidates, p)
+			} else if direct && !find.Unhealthy {
+				add(p, nil)
+			}
 		}
 		if err := rows.Err(); err != nil {
 			return err
+		}
+		// Resolve service matches before counting or slicing. Reuse the same
+		// read snapshot for project visibility, service data and diagnostics.
+		if len(candidates) > 0 {
+			matches, err := s.ServiceMatches(ctx, tx, a, find)
+			if err != nil {
+				return err
+			}
+			for _, p := range candidates {
+				if m := matches[p.ID]; m != nil || find.Projects[p.ID] && !find.Unhealthy {
+					add(p, m)
+				}
+			}
 		}
 		if len(ids) == 0 {
 			return nil

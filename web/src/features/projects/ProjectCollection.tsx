@@ -32,6 +32,9 @@ export default function ProjectCollection({ client, account, deleted = false }: 
   const source = params.getAll('from').length === 1 && params.get('from')
   const back = links.find(v => source === 'scenes' && v.id === source)
   const canRead = account.scoped.includes('projects.read')
+  const services = links.some(v => v.id === 'delivery') && account.scoped.includes('delivery.read') &&
+    account.scoped.includes('delivery.artifacts')
+  const monitored = services && links.some(v => v.id === 'services') && account.scoped.includes('services.read')
   const canCreate = account.permissions.includes('projects.create')
   const starting = canCreate && !!back && params.getAll('create').length === 1 && params.get('create') === '1'
   const section = requestedSection(params)
@@ -43,7 +46,7 @@ export default function ProjectCollection({ client, account, deleted = false }: 
   const [review, setReview] = useState<(Review & { project: Project })>()
   const [notice, announce] = useState(deleted ? '已删除项目，共享资源已保留' : '')
   const [query, search] = useState(() => ({
-    keyword: memory.filters?.keyword ?? '', filter: memory.filters?.filter ?? '',
+    keyword: memory.filters?.keyword ?? '', filter: !monitored && memory.filters?.filter === 'unhealthy' ? '' : memory.filters?.filter ?? '',
     order: memory.filters?.order ?? 'updated', offset: memory.filters?.offset ?? 0,
   }))
   const [keyword, type] = useState(query.keyword)
@@ -106,10 +109,11 @@ export default function ProjectCollection({ client, account, deleted = false }: 
     {action.error && !edit && <Alert type="error" showIcon title={action.error} />}
     {!canRead ? <NextStep kind="readonly" message="查看和管理已建项目需要项目读取权限。请联系管理员分配。" /> : <>
       <div className={c.toolbar}>
-        <Input.Search aria-label="搜索项目" placeholder="搜索项目名称或编号" allowClear value={keyword}
+        <Input.Search aria-label="搜索项目" placeholder={services ? '项目、服务、地址或标签' : '搜索项目名称或编号'} allowClear value={keyword}
           onChange={e => type(e.target.value)} onSearch={value => filter({ keyword: value.trim() })} />
         <Select aria-label="筛选项目" value={query.filter} onChange={value => filter({ filter: value })}
-          options={[{ value: '', label: '全部项目' }, { value: 'configured', label: '已有环境' }, { value: 'empty', label: '暂无环境' }]} />
+          options={[{ value: '', label: '全部项目' }, { value: 'configured', label: '已有环境' }, { value: 'empty', label: '暂无环境' },
+            ...(monitored ? [{ value: 'unhealthy', label: '地址异常' }] : [])]} />
         <Select aria-label="项目排序" value={query.order} onChange={order => filter({ order })}
           options={[{ value: 'updated', label: '最近更新' }, { value: 'name', label: '名称升序' }, { value: 'name_desc', label: '名称降序' }]} />
         <Button aria-label="刷新" title="刷新" icon={<ReloadOutlined />} onClick={refresh} />
@@ -120,6 +124,7 @@ export default function ProjectCollection({ client, account, deleted = false }: 
       </div>
       <div className={c.view}>
         <span className={s.muted} role="status">{list.data && '可见项目 ' + list.data.total + ' 个'}</span>
+        {monitored && query.filter === 'unhealthy' && <span className={s.muted}>按可见地址的最近探测筛选，未探测的地址不计入。</span>}
         {graphs.error && <Button type="link" size="small" onClick={graphs.reload}>重新加载执行链</Button>}
       </div>
       {(list.error || grants.error) && <NextStep kind="error" message={list.error || grants.error} retry={refresh} />}

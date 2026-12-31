@@ -174,48 +174,7 @@ func (s *Service) list(ctx context.Context, targets map[string]*int) (api.Servic
 			}
 		}
 		slices.Sort(out.Sources)
-		rows, err := tx.QueryContext(ctx, `SELECT s.policy,
-  (SELECT count(*) FROM service_incidents i WHERE i.space_id=s.space_id AND i.service_id=s.id AND i.closed_at=0 AND json_extract(i.incident,'$.state') IN ('open','muted')),
-  (SELECT json_group_array(json(CAST(o.sample AS TEXT))) FROM service_observations o
-   WHERE o.seq IN (
-    SELECT max(r.seq) FROM service_observations r
-    WHERE r.space_id=s.space_id AND r.service_id=s.id GROUP BY r.target))
-  FROM service_records s WHERE s.space_id=? ORDER BY s.name,s.id`, a.Space)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var raw, samples []byte
-			var summary api.ServiceSummary
-			if err := rows.Scan(&raw, &summary.Alerts, &samples); err != nil {
-				return err
-			}
-			var v api.ServicePolicy
-			if err := json.Unmarshal(raw, &v); err != nil {
-				return err
-			}
-			if !allow(contract.Scope(v.ID)) {
-				continue
-			}
-			if targets != nil {
-				v.Addresses = slices.DeleteFunc(v.Addresses, func(addr api.ServiceAddress) bool {
-					_, match := targets[addr.Target]
-					return (addr.Source != "http" && addr.Source != "https") || !match
-				})
-				if len(v.Addresses) == 0 {
-					continue
-				}
-			}
-			var latest []api.ServiceObservation
-			if err := json.Unmarshal(samples, &latest); err != nil {
-				return err
-			}
-			// Keep prior addresses in history but exclude them from the current
-			// health and time. IDs are immutable for an address and never reused.
-			current := slices.DeleteFunc(latest, func(o api.ServiceObservation) bool {
-				return !slices.ContainsFunc(v.Addresses, func(addr api.ServiceAddress) bool { return addr.ID == o.Target })
-			})
+		return visitDirectory(ctx, tx, a.Space, allow, targets, func(v api.ServicePolicy, current []api.ServiceObservation, summary api.ServiceSummary) {
 			summary.Health, summary.LastAt = health(len(v.Addresses), current)
 			summary.Locations = locations(v.Addresses, current)
 			for i, address := range v.Addresses {
@@ -227,8 +186,7 @@ func (s *Service) list(ctx context.Context, targets map[string]*int) (api.Servic
 			summary.ID, summary.Name, summary.Owner = v.ID, v.Name, v.Owner
 			summary.Addresses, summary.Revision, summary.Enabled = len(v.Addresses), v.Revision, v.Enabled
 			out.Items = append(out.Items, summary)
-		}
-		return rows.Err()
+		})
 	})
 	if err != nil {
 		return api.ServicesPage{}, err
@@ -297,4 +255,87 @@ func (s *Service) Detail(ctx context.Context, in api.ServiceRef) (api.ServiceDet
 		return api.ServiceDetail{}, err
 	}
 	return out, nil
+}
+
+func visitDirectory(ctx context.Context, tx *sql.Tx, space string, allow access.Filter, targets map[string]*int, visit func(api.ServicePolicy, []api.ServiceObservation, api.ServiceSummary)) error {
+	rows, err := tx.QueryContext(ctx, `SELECT s.id,s.policy,
+  (SELECT count(*) FROM service_incidents i WHERE i.space_id=s.space_id AND i.service_id=s.id AND i.closed_at=0 AND json_extract(i.incident,'$.state') IN ('open','muted')),
+  (SELECT json_group_array(json(CAST(o.sample AS TEXT))) FROM service_observations o
+   WHERE o.seq IN (
+    SELECT max(r.seq) FROM service_observations r
+    WHERE r.space_id=s.space_id AND r.service_id=s.id GROUP BY r.target))
+  FROM service_records s WHERE s.space_id=? ORDER BY s.name,s.id`, space)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var raw, samples []byte
+		var summary api.ServiceSummary
+		if err := rows.Scan(&id, &raw, &summary.Alerts, &samples); err != nil {
+			return err
+		}
+		if !allow(contract.Scope(id)) {
+			continue
+		}
+		var v api.ServicePolicy
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return err
+		}
+		if id != v.ID {
+			continue
+		}
+		if targets != nil {
+			v.Addresses = slices.DeleteFunc(v.Addresses, func(addr api.ServiceAddress) bool {
+				_, match := targets[addr.Target]
+				return (addr.Source != "http" && addr.Source != "https") || !match
+			})
+			if len(v.Addresses) == 0 {
+				continue
+			}
+		}
+		var latest []api.ServiceObservation
+		if err := json.Unmarshal(samples, &latest); err != nil {
+			return err
+		}
+		// Keep prior addresses in history but exclude them from the current
+		// health and time. IDs are immutable for an address and never reused.
+		current := slices.DeleteFunc(latest, func(o api.ServiceObservation) bool {
+			return !slices.ContainsFunc(v.Addresses, func(addr api.ServiceAddress) bool { return addr.ID == o.Target })
+		})
+		visit(v, current, summary)
+	}
+	return rows.Err()
+}
+
+// UnhealthyAddresses is an in-transaction lookup for project cards. Only
+// exact, currently configured HTTP targets from readable monitors can match.
+// Missing observations, stale addresses and other sources stay out.
+func (s *Service) UnhealthyAddresses(ctx context.Context, tx *sql.Tx, a access.Subject) (func(string) bool, error) {
+	if s.Bus.Require(ctx, tx, "services") != nil {
+		return nil, nil
+	}
+	allow, err := s.ScopeFilter(ctx, tx, "services.read")
+	if errors.Is(err, access.ErrDenied) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	failed := map[string]bool{}
+	err = visitDirectory(ctx, tx, a.Space, allow, nil, func(v api.ServicePolicy, current []api.ServiceObservation, _ api.ServiceSummary) {
+		for i, row := range locations(v.Addresses, current) {
+			switch row.Health {
+			case "unhealthy", "unavailable", "offline":
+				if row.Source == "http" || row.Source == "https" {
+					failed[v.Addresses[i].Target] = true
+				}
+			}
+		}
+	})
+	if err != nil || len(failed) == 0 {
+		return nil, err
+	}
+	return func(address string) bool { return failed[address] }, nil
 }

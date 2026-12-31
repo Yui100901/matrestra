@@ -27,7 +27,8 @@ try {
     const viewer = await member(admin, reader, url, 'visitor', '项目观察员')
     const read = ['projects.read', 'delivery.read', 'delivery.artifacts', 'services.read']
     await assign(admin, url, editor.id, '管理项目探测', [...read, 'projects.create', 'delivery.targets', 'services.create', 'services.manage', 'services.probe'])
-    await assign(admin, url, viewer.id, '观察项目探测', read)
+    await assign(admin, url, viewer.id, '观察项目列表', read.filter(v => v !== 'services.read'))
+    const monitor = await assign(admin, url, viewer.id, '观察项目探测', ['services.read'])
     const project = await api(page, url, 'projects/apply', { change: { action: 'create', name: '监控演示' } })
     const base = 'http://127.0.0.1:' + fixture.address().port
     const addresses = [
@@ -37,6 +38,10 @@ try {
     ]
     await api(page, url, 'delivery/services/apply', { projectId: project.id, service: 'web', name: '网站',
       serviceType: 'WEB', revision: 0, products: [], addresses })
+    const search = (filter = 'unhealthy') => api(reader, url, 'projects/search', {
+      keyword: 'HEALTH', cards: true, offset: 0, limit: 1, filter,
+    })
+    assert.equal((await search()).total, 0)
     const link = url + '/console/projects?project=' + project.id + '&tab=delivery&panel=services'
     await page.goto(link)
     await verifyCopy(page, '复制访问地址 · 带参数的入口', addresses[1].url)
@@ -57,6 +62,7 @@ try {
     await button(dialog, '登记并探测').click()
     await text(dialog, 'HTTP 200').waitFor()
     assert.deepEqual(requests, ['/health'])
+    assert.equal((await search()).total, 0)
     status = 503
     await button(dialog, '立即探测').click()
     await text(dialog, 'HTTP 503').waitFor()
@@ -102,6 +108,36 @@ try {
     await portal.getByRole('link', { name: '监控演示', exact: true }).click()
     await button(reader, '显示全部服务').waitFor()
     assert.equal(new URL(reader.url()).searchParams.get('focusService'), 'web')
+    assert.equal(requests.length, previous)
+    const found = await search()
+    assert.equal(found.total, 1)
+    assert.deepEqual(found.items[0].card.match, { service: 'web', name: '网站', count: 1 })
+    assert.ok(!JSON.stringify(found).includes(base))
+    await reader.setViewportSize({ width: 320, height: 700 })
+    await reader.goto(url + '/console/projects')
+    const keyword = field(reader, '搜索项目')
+    await keyword.fill('/health')
+    await keyword.press('Enter')
+    const match = reader.getByRole('link', { name: '查看服务 · 网站', exact: true })
+    await match.waitFor()
+    await choose(reader, '筛选项目', '地址异常')
+    await reader.getByText(/按可见地址的最近探测/).waitFor()
+    await match.waitFor()
+    await noOverflow(reader)
+    await match.click()
+    await button(reader, '显示全部服务').waitFor()
+    assert.equal(new URL(reader.url()).searchParams.get('focusService'), 'web')
+    assert.ok(!reader.url().includes('health'))
+    await reader.goBack()
+    await match.waitFor()
+    assert.equal(await keyword.inputValue(), '/health')
+    assert.ok(!reader.url().includes('health'))
+    await api(admin, url, 'iam/bindings/revoke', { id: monitor.id, revision: monitor.revision })
+    assert.equal((await search()).total, 0)
+    assert.equal((await search('')).total, 1)
+    const preview = await api(admin, url, 'modules/services/preview', { enable: false })
+    await api(admin, url, 'modules/apply', { token: preview.token })
+    assert.equal((await api(page, url, 'projects/search', { keyword: '', filter: 'unhealthy', cards: true })).total, 0)
     assert.equal(requests.length, previous)
     assert.ok(requests.length >= 2 && requests.every(v => v === '/health'))
     assert.deepEqual(errors, [])
