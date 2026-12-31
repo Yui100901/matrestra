@@ -3,6 +3,14 @@ package contract
 
 import "github.com/Yui100901/matrestra/api"
 
+// ServiceQuery contains only readable, non-retired workspaces. A true
+// value means the keyword already matched the project itself.
+type ServiceQuery struct {
+	Projects  map[string]bool
+	Keyword   string
+	Unhealthy bool
+}
+
 func Scope(id string) api.Scope {
 	return api.Scope{Project: id, Environment: "workspace", Node: "workspace", Object: id}
 }

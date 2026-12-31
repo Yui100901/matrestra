@@ -79,11 +79,8 @@ func (s *Service) Portal(ctx context.Context, q api.PortalQuery) (api.PortalPage
 			if q.Favorites && !v.Favorite || q.ProjectID != "" && q.ProjectID != v.ProjectID || q.Tag != "" && !slices.Contains(profile.Tags, q.Tag) {
 				continue
 			}
-			if term != "" {
-				has := func(s string) bool { return strings.Contains(strings.ToLower(s), term) }
-				if !has(name) && !has(v.Name) && !has(v.Service) && !slices.ContainsFunc(profile.Tags, has) && !slices.ContainsFunc(profile.Addresses, func(a api.ProjectServiceAddress) bool { return has(a.Name) || has(a.URL) }) {
-					continue
-				}
+			if !strings.Contains(strings.ToLower(name), term) && !matchesServiceTerm(term, v.Name, v.Service, profile) {
+				continue
 			}
 			out.Total++
 			if out.Total <= q.Offset || len(out.Items) >= limit {

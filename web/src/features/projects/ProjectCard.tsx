@@ -3,6 +3,7 @@ import { ApartmentOutlined, BranchesOutlined, CloudOutlined, FolderOpenOutlined,
 import { runStatus } from '../../patterns/runStatus'
 import type { GraphSummary, Project } from '../../api/generated'
 import CopyableID from '../../patterns/CopyableID'
+import { PageLink } from '../../patterns/Navigation'
 import s from './Collection.module.css'
 
 const activities: Record<string, string> = { build: '构建', deployment: '部署' }
@@ -18,6 +19,7 @@ export default function ProjectCard({ project, chains, manage, busy, open, actio
 }) {
   const { id, name, description, card, updatedAt } = project
   const delivery = card?.delivery
+  const match = card?.match
   const status = delivery?.latestStatus
   const latest = chains?.reduce<GraphSummary | undefined>((prev, graph) =>
     graph.recent && (!prev?.recent || graph.recent.startedAt > prev.recent.startedAt) ? graph : prev, undefined)
@@ -42,6 +44,11 @@ export default function ProjectCard({ project, chains, manage, busy, open, actio
       <span><CloudOutlined aria-hidden />环境 {card?.environments ?? 0} 个</span>
       {delivery && <span><BranchesOutlined aria-hidden />仓库 {delivery.repositories} 个</span>}
       {chains && <span><ApartmentOutlined aria-hidden />执行链 {chains.length} 条</span>}
+      {match && <span className={s.match}>
+        <PageLink to="projects" params={{ project: id, tab: 'delivery', panel: 'services', focusService: match.service }}
+          label={'查看服务 · ' + match.name} />
+        {match.count > 1 && <span>共 {match.count} 个匹配</span>}
+      </span>}
     </div>
     {delivery && <div className={s.activity}>
       {latest?.recent && latest.recent.startedAt >= (delivery.latestAt ?? 0) ?

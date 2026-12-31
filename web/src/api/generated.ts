@@ -3480,9 +3480,15 @@ export interface ProjectDeliveryCard {
   latestStatus?: string;
   latestAt?: number;
 }
+export interface ProjectServiceMatch {
+  service: string;
+  name: string;
+  count: number;
+}
 export interface ProjectCard {
   environments: number;
   delivery?: ProjectDeliveryCard | null;
+  match?: ProjectServiceMatch | null;
 }
 export interface Project {
   id: string;

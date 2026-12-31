@@ -19,15 +19,9 @@ func (s *Service) ProjectCards(ctx context.Context, tx *sql.Tx, a access.Subject
 	if len(ids) == 0 || s.Bus.Require(ctx, tx, "delivery") != nil {
 		return nil, nil
 	}
-	allow := map[string]access.Filter{}
-	for _, point := range []string{"projects.read", "delivery.read", "delivery.build", "delivery.artifacts"} {
-		filter, err := s.ScopeFilter(ctx, tx, point)
-		if errors.Is(err, access.ErrDenied) {
-			filter = func(api.Scope) bool { return false }
-		} else if err != nil {
-			return nil, err
-		}
-		allow[point] = filter
+	allow, err := s.cardAccess(ctx, tx, "projects.read", "delivery.read", "delivery.build", "delivery.artifacts")
+	if err != nil {
+		return nil, err
 	}
 	cards := map[string]*api.ProjectDeliveryCard{}
 	var repositories, builds, deployments []string
@@ -158,4 +152,18 @@ func (s *Service) readProjectCards(rows *sql.Rows, kind string, cards map[string
 		seen[project] = true
 	}
 	return rows.Err()
+}
+
+func (s *Service) cardAccess(ctx context.Context, tx *sql.Tx, points ...string) (map[string]access.Filter, error) {
+	allow := map[string]access.Filter{}
+	for _, point := range points {
+		filter, err := s.ScopeFilter(ctx, tx, point)
+		if errors.Is(err, access.ErrDenied) {
+			filter = func(api.Scope) bool { return false }
+		} else if err != nil {
+			return nil, err
+		}
+		allow[point] = filter
+	}
+	return allow, nil
 }

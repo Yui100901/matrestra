@@ -15,6 +15,15 @@ type Project struct {
 type ProjectCard struct {
 	Environments int                  `json:"environments"`
 	Delivery     *ProjectDeliveryCard `json:"delivery,omitempty"`
+	Match        *ProjectServiceMatch `json:"match,omitempty"`
+}
+
+// Match names the first related service. The list never returns monitor
+// targets, access URLs or deployment configuration.
+type ProjectServiceMatch struct {
+	Service string `json:"service"`
+	Name    string `json:"name"`
+	Count   int    `json:"count"`
 }
 type ProjectDeliveryCard struct {
 	Repositories int    `json:"repositories"`

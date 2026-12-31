@@ -3,6 +3,9 @@
 package host
 
 import (
+	"context"
+	"database/sql"
+
 	assistant "github.com/Yui100901/matrestra/internal/modules/ai/app"
 	containers "github.com/Yui100901/matrestra/internal/modules/containers/app"
 	delivery "github.com/Yui100901/matrestra/internal/modules/delivery/app"
@@ -12,6 +15,7 @@ import (
 	ops "github.com/Yui100901/matrestra/internal/modules/ops/app"
 	scenes "github.com/Yui100901/matrestra/internal/modules/scenes/app"
 	services "github.com/Yui100901/matrestra/internal/modules/services/app"
+	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
 type featurePorts struct {
@@ -30,4 +34,11 @@ func (p *featurePorts) attachControls(s *assistant.Service) {
 	if p.ops != nil {
 		s.Commands = p.ops
 	}
+}
+
+func (p *featurePorts) unhealthyAddresses(ctx context.Context, tx *sql.Tx, a access.Subject) (func(string) bool, error) {
+	if p.services == nil {
+		return nil, nil
+	}
+	return p.services.UnhealthyAddresses(ctx, tx, a)
 }
