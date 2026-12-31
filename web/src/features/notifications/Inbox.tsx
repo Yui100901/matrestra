@@ -86,7 +86,9 @@ export default function Inbox(props: Context) {
     })
   }
   const p = data?.subscription
-  if (data && !sources.length) return null
+  if (data && !sources.length) return <Panel title="站内消息" extra={<Button onClick={reload}>刷新消息</Button>}>
+    <span className={s.muted}>当前没有可读取的运维消息来源。</span>
+  </Panel>
   return <Panel title="站内消息" extra={<div className={s.actions}>
     {data && <Status tone={data.unread ? 'warning' : 'neutral'}>{data.unread} 条未读 · 共 {data.total} 条</Status>}
     <Button aria-expanded={settings} onClick={() => toggle(!settings)}>站内订阅</Button>
@@ -111,7 +113,7 @@ export default function Inbox(props: Context) {
           options={[{ value: '', label: '全部级别' }, ...levels]} />
         <Select aria-label="阅读状态" disabled={action.busy} value={query.state ?? ''} onChange={state => change({ ...query, state })}
           options={[{ value: '', label: '全部状态' }, { value: 'unread', label: '未读' }, { value: 'read', label: '已读' }]} />
-        <Button disabled={action.busy || !unread.length} onClick={() => mark(unread)}>本页标为已读</Button>
+        {!!unread.length && <Button disabled={action.busy} onClick={() => mark(unread)}>本页标为已读</Button>}
       </div>
       {!data && !error && <span role="status" className={s.muted}>正在读取消息</span>}
       {data && !shown.length && <span className={s.muted}>暂无匹配的站内消息</span>}
@@ -133,7 +135,7 @@ export default function Inbox(props: Context) {
           </div>
         </div>)}
       </div>
-      {data && <div className={s.actions}>
+      {data && !!shown.length && <div className={s.actions}>
         {pages > 1 && <>
           <Button disabled={current <= 1} onClick={() => jump(current - 1)}>上一页</Button>
           <span>第 {current} / {pages} 页</span>
