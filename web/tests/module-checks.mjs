@@ -184,6 +184,9 @@ try {
       await choose(admin, '筛选模块状态', '已停用')
       assert.equal(await group(admin, 'platform').count(), 0)
       await button(admin, '清空筛选').click()
+      assert.equal(await query.inputValue(), '')
+      await group(admin, 'platform').waitFor()
+      assert.equal(await button(admin, '清空筛选').count(), 0)
       for (const [word, id] of [['设备观测', 'telemetry'], ['设备 上报', 'telemetry'], ['设备认证', 'identity'],
         ['节点清单', 'nodes'], ['单控', 'actions']]) {
         await query.fill(word)

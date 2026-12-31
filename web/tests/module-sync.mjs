@@ -226,6 +226,7 @@ try {
     await admin.setViewportSize({ width: 320, height: 840 })
     await visit(admin, url, 'modules')
     const events = admin.getByRole('group', { name: 'events', exact: true })
+    await button(events, '查看自检').click()
     await button(events, '预检停用').click()
     const dialog = admin.getByRole('dialog', { name: '变更影响预览' })
     await text(dialog, '告警窗口 · 1').waitFor()

@@ -62,7 +62,7 @@ export default function ServerDetail({ context, server, groups, status, manage, 
       {server.profile.tags.map(v => <Tag className={css.tag} key={v}>{v}</Tag>)}
     </div>
     <nav className={css.nav} aria-label="服务器管理">
-      {tabs.map(([key, label]) => <Button key={key} type={tab === key ? 'primary' : 'default'}
+      {tabs.map(([key, label]) => <Button key={key} type="text"
         aria-current={tab === key ? 'page' : undefined} onClick={() => switchTo(key)}>{label}</Button>)}
     </nav>
     <Suspense fallback={<LoadState state="loading" />}>

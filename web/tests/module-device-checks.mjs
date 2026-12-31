@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { launch, withHost } from './runtime.mjs'
-import { api, assign, button, enable, field, member, noOverflow, settledDialog, text, verifyCopy } from './live.mjs'
+import { api, assign, button, choose, enable, field, member, noOverflow, settledDialog, text, verifyCopy } from './live.mjs'
 import { recheckInView } from './module-recheck.mjs'
 
 const current = page => page.locator('main [role=group][aria-current=true]')
@@ -89,6 +89,16 @@ export async function deviceChecks(browser, tag = 'complete') {
     await admin.goto(base + '?module=mqtt&check=device_listener')
     await text(admin, '自检链接不明确，请重新选择模块。').waitFor()
     await enable(admin, url, 'catalog', 'nodes', 'identity', ...ids)
+    if (tag === 'complete') {
+      await admin.goto(base)
+      const mqtt = admin.getByRole('group', { name: 'mqtt', exact: true })
+      await text(mqtt, '配置待查 1').waitFor()
+      await choose(admin, '筛选模块状态', '配置待查 · 1')
+      await mqtt.waitFor()
+      assert.deepEqual(await admin.locator('[data-list-row]').evaluateAll(rows => rows.map(r => r.dataset.listRow)), ['mqtt'])
+      await button(admin, '清空筛选').click()
+      await admin.getByRole('group', { name: 'https', exact: true }).waitFor()
+    }
     const writes = []
     const details = []
     admin.on('request', r => {
