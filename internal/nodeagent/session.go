@@ -100,7 +100,8 @@ func (r runner) run(ctx context.Context) error {
 	ctx, fail := context.WithCancelCause(ctx)
 	defer fail(nil)
 	c := r.client
-	var generation int64
+	generation := c.Generation()
+	var samples sampleStream
 	var stopServices context.CancelFunc
 	stop := func() {
 		if stopServices != nil {
@@ -124,7 +125,8 @@ func (r runner) run(ctx context.Context) error {
 	}()
 	for ctx.Err() == nil {
 		var err error
-		if c.Generation() == 0 {
+		connecting := c.Generation() == 0
+		if connecting {
 			stop()
 			err = c.ConnectNode(ctx, generation, r.options)
 		} else {
@@ -134,18 +136,21 @@ func (r runner) run(ctx context.Context) error {
 			}
 		}
 		if err == nil {
-			if generation != c.Generation() {
+			// Only a successful challenge changes the remembered generation.
+			// A concurrent rejection may clear the SDK session at any time.
+			if connecting {
+				generation = c.Generation()
+				samples = sampleStream{}
 				fmt.Fprintln(r.out, "节点已连接")
 			} else {
 				fmt.Fprintln(r.out, "会话已续签")
 			}
-			generation = c.Generation()
 			if (r.options.Metrics || r.options.Diagnostics) && stopServices == nil {
 				var wg sync.WaitGroup
 				background, cancel := context.WithCancel(ctx)
 				current := generation
 				if r.options.Metrics {
-					wg.Go(func() { reportLoop(background, c, current) })
+					wg.Go(func() { samples.run(background, c, current) })
 				}
 				if r.options.Diagnostics {
 					wg.Go(func() { diagnosticLoop(background, c, r.dir, current, fail) })
