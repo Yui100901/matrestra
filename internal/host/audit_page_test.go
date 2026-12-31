@@ -112,6 +112,10 @@ func TestAuditBusinessReferences(t *testing.T) {
 			{me.Space.ID, "group-id", "batches.accept", 15}, {me.Space.ID, "single-id", "actions.accept", 5},
 			{me.Space.ID, "group-id-2", "batches.accept", 101}, {"elsewhere", "single-id", "actions.accept", 1},
 			{"elsewhere", "session-id", "actions.accept", 1}, {me.Space.ID, "session-id", "clients.logout", 1},
+			// A node-level event and a marker without the matching business
+			// target cannot make a private correlation searchable.
+			{me.Space.ID, "private-flow", "ops.diagnostic.agent.success", 1},
+			{me.Space.ID, "unconfirmed-flow", "ops.diagnostic.accept", 1},
 		} {
 			for i := range tc.count {
 				action := tc.action
@@ -130,7 +134,7 @@ func TestAuditBusinessReferences(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for cause, n := range map[string]int{"group-id": 15, "single-id": 5, "group-id-2": 101, "session-id": 0, "group-": 0, "GROUP-ID": 0} {
+	for cause, n := range map[string]int{"group-id": 15, "single-id": 5, "group-id-2": 101, "session-id": 0, "private-flow": 0, "unconfirmed-flow": 0, "group-": 0, "GROUP-ID": 0} {
 		q := api.AuditQuery{Field: "cause", Query: cause}
 		total := 0
 		for {

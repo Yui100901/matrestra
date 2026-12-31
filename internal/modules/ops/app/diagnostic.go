@@ -254,7 +254,11 @@ func (s *Service) DiagnosticApply(ctx context.Context, in api.OpsDiagnosticApply
 			}
 			out.Items = append(out.Items, d.receipt())
 		}
-		return nil
+		// Only an accepted business operation may expose its correlation
+		// number in the audit projection. Never use the session or ticket.
+		trace := a.Trace(list[0].Plan.ID)
+		trace.Cause = trace.Target
+		return s.Bus.Audit(ctx, tx, trace, "ops.diagnostic.accept", "ok")
 	})
 	if err != nil {
 		return api.OpsDiagnosticPage{}, err

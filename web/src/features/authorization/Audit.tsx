@@ -43,6 +43,7 @@ const names = new Map([
   ['role.update', '修改角色'], ['binding.create', '分配角色'], ['binding.revoke', '撤回授权'],
   ['group.create', '新建授权组'], ['group.update', '编辑授权组'], ['limit.create', '分配委派上限'], ['limit.revoke', '撤回委派上限'],
   ['confirmation.issue', '签发确认'], ['confirmation.consume', '使用确认'], ['limit.adopt', '追加委派上限'],
+  ['ops.diagnostic.accept', '受理只读诊断'],
   ['identity.device.heartbeat', '设备心跳'], ['actions.result.succeeded', '动作成功'], ['actions.result.failed', '动作失败'],
   ['batches.accept', '群控受理'], ['batches.pause.threshold', '群控因失败项达到上限而暂停'], ['batches.continue', '群控继续'],
   ['batches.reserve', '群控目标已预留'], ['batches.release', '群控批次已放行'], ['batches.pause.between', '群控批间暂停'],
@@ -59,6 +60,13 @@ for (const [tool, label] of Object.entries({ run_execution_flow: '运行纯计�
   for (const [state, title] of Object.entries({ pending: '发起提案', approved: '独立复核通过', rejected: '驳回提案',
     revoked: '撤回提案', admitted: '业务已受理', reconciled: '核对原回执' })) {
     names.set('ai.control.' + tool + '.' + state, label + ' · ' + title)
+  }
+}
+
+for (const [channel, label] of Object.entries({ agent: '节点代理', ssh: 'SSH' })) {
+  for (const [state, title] of Object.entries({ queued: '已排队', offered: '待开始', running: '处理中', success: '成功',
+    failed: '失败', rejected: '已拒绝', offline: '离线', timeout: '已超时', cancelled: '已取消', unknown: '结果未知' })) {
+    names.set('ops.diagnostic.' + channel + '.' + state, label + ' 只读诊断 · ' + title)
   }
 }
 
