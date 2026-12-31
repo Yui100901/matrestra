@@ -442,3 +442,64 @@ func TestAuditDirectoryAndCategories(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestAuditSystemSourcesBeforePaging(t *testing.T) {
+	h := rolesFixture(t)
+	auditor, ctx := h.account(t, "worklog")
+	_, visitor := h.account(t, "visitor")
+	h.bind(t, auditor, h.builtin(t, "audit_viewer"), domain.Whole)
+	me, err := h.s.Me(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = h.db.Write(t.Context(), func(ctx context.Context, tx *sql.Tx) error {
+		insert := func(id, space, subject, action string, at int) error {
+			_, err := tx.ExecContext(ctx, `INSERT INTO audit_records(id,space_id,actor,subject,target,cause,action,outcome,at)
+ VALUES(?,?,'private-actor',?,?,'private-trace',?,'ok',?)`, id, space, subject, id, action, at)
+			return err
+		}
+		if err := insert("old", me.Space.ID, "events", "job.start", 1); err != nil {
+			return err
+		}
+		if err := insert("app", me.Space.ID, "automated", "job.start", 2); err != nil {
+			return err
+		}
+		if err := insert("foreign", "outside", "events", "job.start", 3); err != nil {
+			return err
+		}
+		// A job submitted for a human stays with the recorded person.
+		if err := insert("attributed", me.Space.ID, auditor.ID, "job.start", 4); err != nil {
+			return err
+		}
+		for i := range 110 {
+			action := []string{"identity.exchange", "identity.device.renew"}[i%2]
+			if err := insert(fmt.Sprintf("pulse-%d", i), me.Space.ID, "device", action, 5+i); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := api.AuditQuery{Category: "system", Start: 1, End: 115, Limit: 1}
+	if _, err := h.s.SearchAudit(visitor, q); !errors.Is(err, app.ErrDenied) {
+		t.Fatal("system category must not bypass audit access", err)
+	}
+	for _, want := range []string{"app", "old"} {
+		page, err := h.s.SearchAudit(ctx, q)
+		if err != nil || len(page.Items) != 1 || page.Items[0].Target != want || (page.Next == "") != (want == "old") {
+			t.Fatal("wrong system page", page, err)
+		}
+		raw, _ := json.Marshal(page)
+		if bytes.Contains(raw, []byte("private-")) {
+			t.Fatal("internal actor or cause on system page")
+		}
+		q.Before = page.Next
+	}
+	q.Field, q.Query, q.Subject = "combined", "job.start", "events"
+	page, err := h.s.SearchAudit(ctx, q)
+	if err != nil || len(page.Items) != 1 || page.Items[0].Target != "old" || page.Next != "" {
+		t.Fatal("combined system search", page, err)
+	}
+}

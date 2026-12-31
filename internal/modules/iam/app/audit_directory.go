@@ -54,7 +54,7 @@ var deviceActions = map[string]string{"调光": "dim", "重置": "reset", "重�
 
 func (s *Service) auditContext(ctx context.Context, tx *sql.Tx, a identity, f *work.AuditFilter) (map[string]string, error) {
 	switch f.Category {
-	case "", "people", "devices":
+	case "", "people", "devices", "system":
 	default:
 		return nil, ErrInvalid
 	}
@@ -73,7 +73,8 @@ func (s *Service) auditContext(ctx context.Context, tx *sql.Tx, a identity, f *w
 		return nil, err
 	}
 	members := err == nil
-	if members || f.Category == "people" {
+	classify := f.Category == "people" || f.Category == "system"
+	if members || classify {
 		rows, err := tx.QueryContext(ctx, `SELECT m.id,p.kind,
  CASE WHEN ? AND m.enabled=1 AND p.enabled=1 THEN m.display_name ELSE '' END,
  CASE WHEN ? AND m.enabled=1 AND p.enabled=1 AND p.kind='person' THEN m.handle ELSE '' END
@@ -93,7 +94,7 @@ func (s *Service) auditContext(ctx context.Context, tx *sql.Tx, a identity, f *w
 			if name != "" {
 				directory[id] = name
 			}
-			if kind == "person" && f.Category == "people" {
+			if kind == "person" && classify {
 				f.People = append(f.People, id)
 			}
 		}

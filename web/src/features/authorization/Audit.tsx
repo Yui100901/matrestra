@@ -165,13 +165,14 @@ export default function Audit({ client, account }: Context) {
       actions={<Button onClick={() => { jump([]); reload() }}>刷新记录</Button>} />
     <Panel>
       <div className={a.sources}>
-        <Segments label="记录来源" options={{ people: '人员操作', devices: '设备通讯', '': '全部' }}
+        <Segments label="记录来源" options={{ people: '人员操作', devices: '设备通讯', system: '系统及其他', '': '全部' }}
           value={category} change={category => change({ category })} />
         <div className={s.actions}>
           <Button onClick={() => change({ ...initial, limit })}>清除筛选</Button>
           {cause && results?.some(row => row.cause === cause) && <CopyTrace key={cause} cause={cause} />}
         </div>
       </div>
+      {category === 'system' && <div className={a.searchNote}>含应用、系统任务和未关联人员的记录，不含设备通讯。以人员身份执行的任务仍归入人员操作。</div>}
       <div className={a.filters} data-expanded={more}>
         <label className={s.field}>{combined ? '操作' : '查找记录'}<Input ref={input} aria-label={combined ? '操作' : '查找记录'} value={filter.query} allowClear maxLength={160}
           placeholder={combined ? '操作名称或操作键' : field === 'cause' ? '粘贴完整的群控号或操作号' : '群控、可见登录名、设备名或关联号'} onChange={e => change({ query: e.target.value })} /></label>

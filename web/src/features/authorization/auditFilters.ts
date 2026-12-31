@@ -17,7 +17,7 @@ export function restoredAudit(owner: string): { filter: Ordinary; expanded: bool
     const saved = JSON.parse(raw)
     if (saved.owner !== owner || !saved.filter) return
     const { category, query, subject = '', target = '', start, end, outcome, field, limit = initial.limit } = saved.filter
-    if (!limits.includes(limit) || !['people', 'devices', ''].includes(category) || !['', 'action', 'target', 'subject', 'combined'].includes(field) ||
+    if (!limits.includes(limit) || !['people', 'devices', 'system', ''].includes(category) || !['', 'action', 'target', 'subject', 'combined'].includes(field) ||
       !['', 'ok', 'denied', 'failed', 'unknown'].includes(outcome) ||
       ![query, subject, target].every(v => typeof v === 'string' && v.length <= 160 && !v.includes('\0')) ||
       (field !== 'combined' && (subject || target)) ||

@@ -112,8 +112,7 @@ try {
       if (r.method() === 'POST' && path.startsWith('/api/v1/iam/changes/')) definitionCalls.push(path.split('/').pop())
     }
     admin.on('request', observeChanges)
-    const saveDefinition = async (label, title) => {
-      definitionCalls.length = 0
+    const focusSave = async label => {
       const save = admin.getByRole('button', { name: label, exact: true, disabled: false })
       // A copied role has a long permission tree on a phone. Wait for
       // layout, directory checks and the scroll to settle before focusing
@@ -121,10 +120,21 @@ try {
       await save.click({ trial: true })
       await save.focus()
       assert.ok(await save.evaluate(el => el === document.activeElement), label)
+      return save
+    }
+    const saveDefinition = async (label, title) => {
+      definitionCalls.length = 0
+      const save = await focusSave(label)
+      // A definition invalidates this session's directory. The host
+      // closes the stream on "changed"; its next "ready" rechecks the
+      // directory a second time. Finish both before editing again.
+      const reconnected = admin.waitForResponse(url + '/api/v1/me/events').then(() =>
+        admin.waitForResponse(url + '/api/v1/iam/authorization'))
       const [preview, response] = await Promise.all([
         admin.waitForResponse(url + '/api/v1/iam/changes/preview'),
         admin.waitForResponse(url + '/api/v1/iam/changes/apply'),
         save.press('Enter'),
+        reconnected,
       ])
       assert.equal(preview.status(), 200)
       assert.equal(response.status(), 200)
@@ -150,7 +160,8 @@ try {
     assert.ok(!await check(admin, '仅已选').isChecked())
     await check(admin, '查看项目日志').check()
     const submit = button(admin, '保存变更')
-    await submit.press('Enter')
+    const ready = await focusSave('保存变更')
+    await ready.press('Enter')
     await settledDialog(admin)
     await button(dialog, '取消').click()
     await dialog.waitFor({ state: 'hidden' })
@@ -158,7 +169,6 @@ try {
     assert.deepEqual((await api(admin, url, 'iam/authorization')).roles.find(r => r.id === empty.id).permissions, [])
     // A refresh between pointerdown and pointerup disables Save. This
     // release must not preview, apply or schedule a deferred submission.
-    const ready = admin.getByRole('button', { name: '保存变更', exact: true, disabled: false })
     await ready.hover()
     await admin.mouse.down()
     try {
@@ -321,8 +331,17 @@ try {
     await grant(longName, 'B', 'B1', 'beta')
     for (const name of ['reader', '协作成员']) {
       await field(admin, '搜索授权').fill(name)
-      await text(admin, '账号 reader').first().waitFor()
-      assert.equal(await text(admin, '账号 reader').count(), 2)
+      // A directory recheck temporarily hides all rows. Read both grants
+      // in one render, including the account and the two distinct roles.
+      const results = await admin.waitForFunction(value => {
+        if (document.querySelector('input[aria-label="搜索授权"]')?.value !== value) return
+        const rows = Array.from(document.querySelectorAll('[data-list-row]'),
+          row => [row.getAttribute('aria-label'), row.innerText.includes('账号 reader')])
+        if (rows.length) return rows.sort()
+      }, name)
+      assert.deepEqual(await results.jsonValue(),
+        ['项目测试部署', longName].map(role => ['协作成员 · ' + role, true]).sort())
+      await results.dispose()
     }
     await noOverflow(admin)
     const alpha = 'A / test / A1 / alpha'
