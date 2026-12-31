@@ -19,7 +19,7 @@ var requestID = regexp.MustCompile(`^[a-zA-Z0-9_-]{12,96}$`)
 
 func permission(action string) string {
 	switch action {
-	case "issue", "renew", "shorten", "revoke", "ban", "archive", "cleanup", "transfer", "limits":
+	case "issue", "renew", "shorten", "revoke", "ban", "archive", "cleanup", "transfer", "limits", "entitlements":
 		return "licenses." + action
 	case "unbind":
 		return "licenses.transfer"
@@ -40,6 +40,9 @@ func valid(c api.LicenseChange) bool {
 		return false
 	}
 	if c.Action != "renew" && c.Action != "shorten" && (c.Seconds != 0 || c.Months != 0) {
+		return false
+	}
+	if (c.Action == "entitlements") != (c.Entitlements != nil) || c.Action == "entitlements" && (len(c.Entitlements) == 0 || len(c.Entitlements) > 128) {
 		return false
 	}
 	if (c.Action == "limits") != (c.Limits != nil) || (c.Action == "transfer" || c.Action == "unbind") != (c.BindingID != "") || (c.Action == "transfer") != (c.Destination != "") {
@@ -170,6 +173,16 @@ func (s *Service) inspect(ctx context.Context, tx *sql.Tx, a access.Subject, c a
 	}
 	if v.Revision != c.Revision {
 		return o, access.ErrConflict
+	}
+	if c.Action == "entitlements" {
+		p, err := s.Product(ctx, tx, a.Space, c.ProductID)
+		if err != nil {
+			return o, err
+		}
+		if !domain.ValidEntitlements(p, c.Entitlements) {
+			return o, access.ErrInvalid
+		}
+		o.ProductRevision = p.Revision
 	}
 	next, ok := domain.Change(v, c, o.now)
 	if !ok {

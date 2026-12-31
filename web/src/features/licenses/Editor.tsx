@@ -25,16 +25,22 @@ export default function Editor({ draft: c, product, checking, setup, detail, edi
   const { terms, limits } = c
   const current = detail?.license
   const choices = [...new Set(product?.features.filter(f => f.access === 'licensed').map(f => f.entitlement))]
-  const unavailable = product ? terms?.entitlements.filter(key => !choices.includes(key)) ?? [] : []
+  const selected = terms?.entitlements ?? c.entitlements
+  const unavailable = product ? selected?.filter(key => !choices.includes(key)) ?? [] : []
+  const sameSelection = c.entitlements && current && c.entitlements.length === current.terms.entitlements.length &&
+    c.entitlements.every(key => current.terms.entitlements.includes(key))
   const guidance = checking ? '正在核对该产品的可用权益。' :
     !product ? '无法读取本产品的功能。请向产品管理员确认可用权益，输入标识并按回车添加。' :
+    c.entitlements ? (!selected?.length ? '请至少保留一项权益。' : '只调整这份许可的权益，期限和绑定保持不变。') :
     !product.features.length ? '此产品尚未定义功能，签发前请先添加受限功能。' :
     !choices.length ? '此产品仅有免许可功能，签发前请先添加受限功能。' :
     !terms?.entitlements.length ? '请至少勾选一项权益，再预览签发。' : ''
   const patch = (value: Partial<LicenseChange>) => edit({ ...c, ...value })
+  const select = (entitlements: string[]) => patch(terms ? { terms: { ...terms, entitlements } } : { entitlements })
   const sameLimits = limits && current && limits.bindingLimit === current.terms.bindingLimit && limits.seatLimit === current.terms.seatLimit
   const invalid = !!((limits && (sameLimits || limits.bindingLimit < 0 || limits.seatLimit < 0)) ||
-    (terms && (checking || unavailable.length > 0 || !terms.entitlements.length || terms.bindingLimit < 0 || terms.seatLimit < 0 ||
+    (selected && (checking || unavailable.length > 0 || !selected.length || sameSelection)) ||
+    (terms && (terms.bindingLimit < 0 || terms.seatLimit < 0 ||
       (c.cutover ? !ready(c.cutover) : !validInterval(terms.durationSeconds, terms.durationMonths)) || !c.count || c.count > 1000)) ||
     (c.action === 'archive_batch' && (!c.before || c.before < 1 || c.before > Date.now())) ||
     (c.action === 'transfer' && !c.destination?.trim()) ||
@@ -58,26 +64,26 @@ export default function Editor({ draft: c, product, checking, setup, detail, edi
         <div className={s.code}>许可 {current.id}</div>
         <div className={s.note}>修订 {current.revision} · 当前时长 {term(current.terms)} · 截止 {at(current.expiresAt)}</div>
         {stale && <Alert type="warning" showIcon title={'修订已从 ' + c.revision + ' 变为 ' + current.revision + '，请重新核对'}
-          action={<Button disabled={busy} onClick={() => patch({ revision: current.revision, requestId: newRequestId() })}>使用最新修订</Button>} />}
+          description={c.entitlements && '使用最新修订将重置选择，请按当前权益重新勾选。'}
+          action={<Button disabled={busy} onClick={() => patch({ revision: current.revision, requestId: newRequestId(),
+            ...(c.entitlements && { entitlements: current.terms.entitlements }) })}>使用最新修订</Button>} />}
       </>}
-      {terms && <>
-        <div className={s.field}>授予权益
+      {selected && <div className={s.field}>授予权益
           {product && <div className={s.muted}>产品修订 {product.revision}</div>}
           {guidance && <div role="status" className={s.note}>{guidance}</div>}
-          {!checking && !setup && product && !choices.length && <div className={s.muted}>
+          {!checking && (!terms || !setup) && product && !choices.length && <div className={s.muted}>
             {c.cutover ? '请先在产品中配置功能，再转入旧许可。' : '请联系有该产品功能设置权限的管理员添加权益。'}
           </div>}
           {unavailable.length > 0 && <Alert type="warning" showIcon title={'原选权益已失效：' + unavailable.join('、')}
             description="请清除失效项并重新核对，系统不会自动选择新增权益。"
-            action={<Button onClick={() => patch({ terms: { ...terms, entitlements: terms.entitlements.filter(k => choices.includes(k)) } })}>清除失效权益</Button>} />}
+            action={<Button onClick={() => select(selected.filter(k => choices.includes(k)))}>清除失效权益</Button>} />}
           {product ? <div className={s.actions}>{choices.map(key =>
-            <Checkbox key={key} checked={terms.entitlements.includes(key)}
-              onChange={e => patch({ terms: { ...terms, entitlements: e.target.checked ?
-                [...terms.entitlements, key] : terms.entitlements.filter(k => k !== key) } })}>{key}</Checkbox>)}</div> :
-            !checking && <Select mode="tags" aria-label="输入权益标识" value={terms.entitlements}
-              onChange={entitlements => patch({ terms: { ...terms, entitlements } })} />}
-          {setup && <div className={s.actions}><Button disabled={busy} onClick={setup}>为本产品设置功能权益</Button></div>}
-        </div>
+            <Checkbox key={key} checked={selected.includes(key)}
+              onChange={e => select(e.target.checked ? [...selected, key] : selected.filter(k => k !== key))}>{key}</Checkbox>)}</div> :
+            !checking && <Select mode="tags" aria-label="输入权益标识" value={selected} onChange={select} />}
+          {terms && setup && <div className={s.actions}><Button disabled={busy} onClick={setup}>为本产品设置功能权益</Button></div>}
+      </div>}
+      {terms && <>
         <Checkbox checked={!!c.cutover} onChange={e => patch({ count: 1, cutover: e.target.checked ? blankCutover() : undefined,
           terms: { ...terms, durationSeconds: e.target.checked ? 0 : initialTerm, durationMonths: undefined } })}>旧许可转入</Checkbox>
         {c.cutover ? <Cutover value={c.cutover} edit={cutover => patch({ cutover })} /> :

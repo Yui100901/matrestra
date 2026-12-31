@@ -19,7 +19,7 @@ func (s *Service) History(ctx context.Context, q api.LicenseHistoryQuery) (api.L
 			return err
 		}
 		if q.Limit < 1 || q.Limit > 100 || q.Before < 0 ||
-			q.Action != "" && q.Action != "renew" && q.Action != "shorten" {
+			q.Action != "" && q.Action != "renew" && q.Action != "shorten" && q.Action != "entitlements" {
 			return access.ErrInvalid
 		}
 		v, err := load(ctx, tx, a.Space, q.LicenseRef, s.Bus.Now().UnixMilli())

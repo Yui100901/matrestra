@@ -15,12 +15,18 @@ func CanAdd(base, seconds int64) bool {
 }
 func Valid(p api.Product, t api.LicenseTerms, now int64) bool {
 	_, _, valid := initialTerm(t, now)
-	if p.State != "active" || !valid || t.BindingLimit < 0 || t.SeatLimit < 0 || t.BindingLimit > 2147483647 || t.SeatLimit > 2147483647 ||
-		len(t.Entitlements) == 0 || len(t.Entitlements) > 128 {
+	return valid && t.BindingLimit >= 0 && t.SeatLimit >= 0 && t.BindingLimit <= 2147483647 && t.SeatLimit <= 2147483647 &&
+		ValidEntitlements(p, t.Entitlements)
+}
+
+// Use the same explicit product allowlist for issuance and adjustment.
+// An existing subscription must never be timed again just to change its features.
+func ValidEntitlements(p api.Product, keys []string) bool {
+	if p.State != "active" || len(keys) == 0 || len(keys) > 128 {
 		return false
 	}
 	seen := map[string]bool{}
-	for _, key := range t.Entitlements {
+	for _, key := range keys {
 		if key == "" || seen[key] || !slices.ContainsFunc(p.Features, func(f api.ProductFeature) bool { return f.Access == "licensed" && f.Entitlement == key }) {
 			return false
 		}
@@ -112,6 +118,18 @@ func Change(v api.License, c api.LicenseChange, now int64) (api.License, bool) {
 			if !Active(v, now) {
 				return v, false
 			}
+		case "entitlements":
+			if v.State == "revoked" || v.State == "banned" || len(c.Entitlements) == 0 || len(c.Entitlements) > 128 {
+				return v, false
+			}
+			// Ignore ordering, including on licenses issued by older clients.
+			before, after := slices.Clone(v.Terms.Entitlements), slices.Clone(c.Entitlements)
+			slices.Sort(before)
+			slices.Sort(after)
+			if after[0] == "" || len(slices.Compact(after)) != len(after) || slices.Equal(before, after) {
+				return v, false
+			}
+			v.Terms.Entitlements = after
 		case "limits":
 			if c.Limits == nil || v.State == "revoked" || v.State == "banned" || c.Limits.BindingLimit < 0 || c.Limits.SeatLimit < 0 ||
 				c.Limits.BindingLimit > 2147483647 || c.Limits.SeatLimit > 2147483647 ||

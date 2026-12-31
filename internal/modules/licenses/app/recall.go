@@ -96,7 +96,7 @@ func unexpiredSeats(ctx context.Context, tx *sql.Tx, space, id string, now int64
 func planDisplacement(ctx context.Context, tx *sql.Tx, space string, o *operation) error {
 	c := o.Change
 	switch c.Action {
-	case "limits", "shorten", "ban", "revoke", "archive", "transfer", "unbind":
+	case "limits", "shorten", "ban", "revoke", "archive", "transfer", "unbind", "entitlements":
 	default:
 		return nil
 	}
@@ -119,6 +119,11 @@ func planDisplacement(ctx context.Context, tx *sql.Tx, space string, o *operatio
 			continue
 		}
 		o.Occupied = append(o.Occupied, v.installation)
+		// Online feature decisions re-read the current entitlements. No
+		// binding or seat must move just because the allowance changed.
+		if c.Action == "entitlements" {
+			continue
+		}
 		if c.Limits != nil && (c.Limits.SeatLimit == 0 || i < c.Limits.SeatLimit) {
 			continue
 		}

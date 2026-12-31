@@ -153,6 +153,7 @@ type LicenseArchiveBatch struct {
 }
 
 type LicenseChange struct {
+	Entitlements   []string             `json:"entitlements,omitempty"`
 	ArchiveBatch   *LicenseArchiveBatch `json:"archiveBatch,omitempty"`
 	IncludeRevoked bool                 `json:"includeRevoked,omitempty"`
 	Cutover        *LicenseCutover      `json:"cutover,omitempty"`

@@ -15,6 +15,48 @@ import (
 	"github.com/Yui100901/matrestra/sdk/terminal"
 )
 
+func TestHTTPSSubscriptionEntitlementsWithoutNewSeat(t *testing.T) {
+	h := licenseFixture(t, https.Bundle)
+	_, editor, _ := h.operator(t, "editor", "licenses.read", "licenses.entitlements")
+	advance := h.wireClock()
+	ctx := t.Context()
+	send, _, _, _ := startChannel(t, h.roleLab)
+	key := h.writeLicense(t, h.issueChange(1)).Keys[0]
+	client := h.online(t, send, "权益调整", key)
+	lease, err := client.Heartbeat(ctx, client.binding)
+	if err != nil || client.check(ctx, "edit", 2) != nil {
+		t.Fatal("initial edit", err)
+	}
+	expectRejection(t, client.check(ctx, "control", 1), device.BusinessDenied)
+	advance(time.Second)
+	before := h.seats(t, key.ID, 1)
+	change := changeLicense(before.License, "entitlements", 0)
+	change.Entitlements = []string{"control"}
+	preview, err := h.licensing.Preview(editor, change)
+	if err != nil || !slices.Equal(preview.Occupied, preview.Affected) || len(preview.Occupied) != 1 ||
+		len(preview.Displaced) != 0 || preview.ProductRevision == 0 {
+		t.Fatal("wrong impact", err)
+	}
+	if _, err := h.licensing.Apply(editor, h.command(t, editor, change)); err != nil {
+		t.Fatal(err)
+	}
+	// New online decisions use the current terms immediately. The same
+	// binding and continuous seat remain valid, without another heartbeat.
+	expectRejection(t, client.check(ctx, "edit", 2), device.BusinessDenied)
+	if err := client.check(ctx, "control", 1); err != nil {
+		t.Fatal("missing new entitlement", err)
+	}
+	sub, err := client.Subscription(ctx, client.ref)
+	if err != nil || !slices.Equal(sub.Entitlements, []string{"control"}) || sub.Binding != client.binding ||
+		sub.SeatUntil != lease.ExpiresAt || sub.ExpiresAt != before.License.ExpiresAt {
+		t.Fatal("subscription changed seat or deadline", err)
+	}
+	after := h.seats(t, key.ID, 1)
+	if after.Bindings[0].SeatSince != before.Bindings[0].SeatSince || after.License.ActivatedAt != before.License.ActivatedAt {
+		t.Fatal("lost original activation or seat")
+	}
+}
+
 func TestHTTPSSubscriptionFollowsBindingWithoutTakingSeat(t *testing.T) {
 	h := licenseFixture(t, https.Bundle)
 	advance := h.wireClock()
