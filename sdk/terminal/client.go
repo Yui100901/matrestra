@@ -136,6 +136,23 @@ func (c *Client) Enroll(ctx context.Context, input device.Enrollment) (string, e
 // Connect always proves possession over a fresh generation-bound challenge.
 // It does not restore a previous session or acquire a commercial seat.
 func (c *Client) Connect(ctx context.Context) error {
+	return c.connect(ctx, false, 0)
+}
+
+// ConnectServer requires a server node with no live session. After a
+// transport outage pass the last known generation to respect intervening
+// administrative disconnects. A deliberate fresh start uses zero.
+func (c *Client) ConnectServer(ctx context.Context, previous int64) error {
+	return c.connect(ctx, true, previous)
+}
+
+func (c *Client) Generation() int64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.generation
+}
+
+func (c *Client) connect(ctx context.Context, server bool, previous int64) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.clear()
@@ -151,7 +168,10 @@ func (c *Client) Connect(ctx context.Context) error {
 	if probe.Session != "" || probe.State != "active" || device.Decode(probe.Body, &challenge) != nil || challenge.Nonce == "" || challenge.ExpiresAt <= c.now().UnixMilli() {
 		return device.ErrInvalid
 	}
-	res, err := c.call(ctx, kid, "connect", device.Connect{Nonce: challenge.Nonce}, probe.Generation, "")
+	if previous != 0 && probe.Generation != previous {
+		return Rejection{device.Denied}
+	}
+	res, err := c.call(ctx, kid, "connect", device.Connect{Nonce: challenge.Nonce, ExclusiveServer: server}, probe.Generation, "")
 	if err != nil {
 		return err
 	}

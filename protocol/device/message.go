@@ -57,6 +57,7 @@ type Request struct {
 }
 
 type Enrollment struct {
+	Server   bool         `json:"server,omitempty"`
 	Space    string       `json:"space"`
 	TypeID   string       `json:"typeId"`
 	Code     string       `json:"code"`
@@ -68,7 +69,8 @@ type Challenge struct {
 	ExpiresAt int64  `json:"expiresAt"`
 }
 type Connect struct {
-	Nonce string `json:"nonce"`
+	ExclusiveServer bool   `json:"exclusiveServer,omitempty"`
+	Nonce           string `json:"nonce"`
 }
 
 type Response struct {

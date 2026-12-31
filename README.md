@@ -11,6 +11,7 @@ Matrestra 是单机 Go 与 SQLite 服务，配套按模块裁剪的管理端。�
 - [执行图编译、草稿与版本发布](docs/graph-compiler.md)
 - [执行图运行与失租恢复](docs/graph-runtime.md)
 - [画布与模板](docs/graph-editor.md) · [入口与自动化规则](docs/graph-rules.md)
+- [服务器节点代理与主动 HTTPS 接入](docs/node-agent.md)
 - [SSH 接入](docs/ssh.md) · [服务监控](docs/services.md) · [日志订阅](docs/logs.md) · [分批运维](docs/operations.md)
 - [项目仓库](docs/repositories.md) · [Gitea 推送与轮询](docs/gitea.md) · [自由构建](docs/builds.md)
 - [产物台账](docs/artifacts.md) · [跨机部署](docs/deployment.md) · [生产执行与原件恢复](docs/production-releases.md)
