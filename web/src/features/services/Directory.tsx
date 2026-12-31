@@ -1,7 +1,6 @@
 import { Button, Input, Select, Tag } from 'antd'
 import { BellOutlined, CheckCircleOutlined, ClockCircleOutlined, DashboardOutlined, SearchOutlined, WarningOutlined } from '@ant-design/icons'
 import type { ServiceSummary } from '../../api/generated'
-import { useNavigation } from '../../patterns/Navigation'
 import ResourceName from '../../patterns/ResourceName'
 import RelatedLogs from '../../patterns/RelatedLogs'
 import NextStep from '../../patterns/NextStep'
@@ -12,15 +11,15 @@ import css from './Monitor.module.css'
 const labels: Record<string, string> = {
   healthy: '健康', unhealthy: '异常', pending: '尚未探测', offline: '无法连接', unavailable: '采集不可用',
 }
-const options = [{ value: '', label: '全部状态' }, { value: 'alerts', label: '有告警' }, { value: 'issues', label: '需关注' },
-  ...Object.entries(labels).map(([value, label]) => ({ value, label }))]
+const issueTypes = ['unhealthy', 'offline', 'unavailable']
+const options = [{ value: 'issues', label: '全部关注类型' }, ...issueTypes.map(value => ({ value, label: labels[value] }))]
 const size = 12
 const modes = [{ value: '', label: '全部方式' }, { value: 'auto', label: '定时探测' }, { value: 'manual', label: '手动探测' }]
 const summaries = [
-  { key: '', text: '全部服务', icon: <DashboardOutlined /> },
+  { key: '', text: '全部', icon: <DashboardOutlined /> },
   { key: 'healthy', text: '健康', icon: <CheckCircleOutlined /> },
   { key: 'issues', text: '需关注', icon: <WarningOutlined /> },
-  { key: 'pending', text: '尚未探测', icon: <ClockCircleOutlined /> },
+  { key: 'pending', text: '未探测', icon: <ClockCircleOutlined /> },
   { key: 'alerts', text: '有告警', icon: <BellOutlined /> },
 ]
 
@@ -53,8 +52,8 @@ type Props = {
 }
 
 export default function Directory({ items, selection, change, logs, busy, probe, edit }: Props) {
-  const { navigate } = useNavigation()
   const { keyword, filter, offset, order: mode, kind } = selection
+  const status = issueTypes.includes(filter) ? 'issues' : filter
   const term = keyword.trim().toLowerCase()
   const sources = [...new Set(items.flatMap(v => v.locations.map(a => a.source)))].sort()
   const filtered = items.filter(v => {
@@ -68,8 +67,8 @@ export default function Directory({ items, selection, change, logs, busy, probe,
   const update = (next: Partial<Selection>) => change({ ...selection, offset: 0, ...next })
   return <div className={s.stack}>
     <div className={css.metrics} role="group" aria-label="按服务状态筛选">
-      {summaries.map(v => <button type="button" key={v.key} aria-pressed={filter === v.key}
-        onClick={() => update({ filter: filter === v.key ? '' : v.key })}>
+      {summaries.map(v => <button type="button" key={v.key} aria-pressed={status === v.key}
+        onClick={() => update({ filter: status === v.key ? '' : v.key })}>
         <span>{v.icon} {v.text}</span>
         <b>{filtered.filter(item => matchesStatus(item, v.key)).length}</b>
       </button>)}
@@ -77,7 +76,7 @@ export default function Directory({ items, selection, change, logs, busy, probe,
     <div className={css.filters}>
       <Input allowClear aria-label="筛选服务" prefix={<SearchOutlined />} placeholder="服务、位置、负责人或编号"
         value={keyword} onChange={e => update({ keyword: e.target.value })} />
-      <Select aria-label="筛选服务状态" options={options} value={filter} onChange={filter => update({ filter })} />
+      {status === 'issues' && <Select aria-label="筛选服务状态" options={options} value={filter} onChange={filter => update({ filter })} />}
       <Select aria-label="筛选探测来源" value={kind} onChange={kind => update({ kind })}
         options={[{ value: '', label: '全部来源' }, ...sources.map(value => ({ value, label: value.toUpperCase() }))]} />
       <Select aria-label="筛选探测方式" options={modes} value={mode} onChange={order => update({ order })} />
@@ -106,12 +105,11 @@ export default function Directory({ items, selection, change, logs, busy, probe,
             {a.latest && (a.latest.cause ? ' · ' + label(a.latest.cause) : ' · ' + a.latest.value + ' ms')}
           </span>)}
         </div>
-        <div className={s.actions}>
-          <Button onClick={() => navigate('/console/services?' + new URLSearchParams({ service: v.id }))}>服务详情</Button>
+        {(v.canProbe || logs || (edit && v.canManage)) && <div className={s.actions}>
           {v.canProbe && <Button disabled={busy} onClick={() => probe(v)}>立即探测</Button>}
           {logs && <RelatedLogs kind="service" id={v.id} label="查看日志" />}
           {edit && v.canManage && <Button type="text" disabled={busy} onClick={() => edit(v)}>设置监控</Button>}
-        </div>
+        </div>}
       </div>)}</div>
     </>}
   </div>

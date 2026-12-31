@@ -41,7 +41,7 @@ function Views({ runtime = false }: { runtime?: boolean }) {
     <Button type={!runtime ? 'primary' : 'default'} aria-current={!runtime ? 'page' : undefined}
       onClick={() => navigate('/console/services')}>已登记服务</Button>
     {servers && <Button type={runtime ? 'primary' : 'default'} aria-current={runtime ? 'page' : undefined}
-      onClick={() => { if (!runtime) navigate('/console/services?view=systemd') }}>服务器服务</Button>}
+      onClick={() => { if (!runtime) navigate('/console/services?view=systemd') }}>系统服务</Button>}
     <PageLink to="containers" label="Docker 容器" />
   </nav>
 }
@@ -55,7 +55,7 @@ export default function Services(props: Context) {
       <PageHeader title="服务监控" />
       <Views runtime />
       {Runtime ? <Suspense fallback={<LoadState state="loading" />}><Runtime {...props} /></Suspense> :
-        <NextStep kind="readonly" message="当前账号或安装无法查看服务器服务。"
+        <NextStep kind="readonly" message="当前账号或安装无法查看系统服务。"
           action={<PageLink to="services" label="返回已登记服务" />} />}
     </div>
   }

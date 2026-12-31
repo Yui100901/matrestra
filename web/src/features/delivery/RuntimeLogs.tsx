@@ -72,7 +72,7 @@ export default function RuntimeLogs({client,target:t,logs,changed,start,close,ca
         {valid ? <span className={s.wrap}>匹配 {active?name:selector}。{active?'同名容器重建后自动跟随。请先在容器管理中接入此主机。':'服务重启后继续跟随 journal。'}</span> :
           <Alert type="warning" title="请填写具体运行名称，不支持通配符或路径。" />}
         {active ? <PageLink to="containers" params={{project:t.projectId,target:t.id}} label="查看容器管理" newTab/> :
-          <PageLink to="services" params={{view:'systemd',node:t.machine.target}} label="查看服务器服务" newTab/>}
+          <PageLink to="services" params={{view:'systemd',node:t.machine.target}} label="查看系统服务" newTab/>}
         <LogRetention value={days ?? previous?.retentionDays} change={retain} />
         {previous && <Alert type="info" title={conflict?'此来源已有其他绑定或无管理权限。':'将更新现有来源的授权并开启后台采集。'} />}
       </div>

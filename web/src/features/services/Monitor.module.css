@@ -12,7 +12,7 @@
 .rowTitle > div { min-width: 0; }
 .rowTitle > div:first-child > a { font-size: 16px; }
 .filters, .metrics, .targets { display: grid; min-width: 0; gap: 10px; }
-.metrics { grid-template-columns: repeat(auto-fit, minmax(min(118px, 100%), 1fr)); }
+.metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .metrics button {
   box-sizing: border-box;
   display: grid;
@@ -24,6 +24,7 @@
   font: inherit;
   color: inherit;
   text-align: start;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 .metrics button > span { color: var(--muted); font-size: 13px; }
@@ -33,7 +34,8 @@
 }
 .metrics button[aria-pressed=true] > span { color: var(--accent); }
 .metrics b { font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; }
-.filters { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(138px, 1fr)); }
+.filters { grid-template-columns: minmax(0, 2fr) repeat(2, minmax(138px, 1fr)); }
+.filters:has(> :nth-child(4)) { grid-template-columns: minmax(0, 2fr) repeat(3, minmax(138px, 1fr)); }
 .filters > * { min-width: 0; }
 .entry, .target {
   display: grid;
@@ -70,13 +72,16 @@
 .empty strong { font-size: 18px; }
 .empty span { color: var(--muted); line-height: 1.7; }
 @media (max-width: 1050px) {
-  .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filters, .filters:has(> :nth-child(4)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .filters > :first-child:nth-last-child(3) { grid-column: 1 / -1; }
+  .metrics button { padding: 8px 4px; text-align: center; }
 }
 @media (max-width: 640px) {
-  .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
-  .metrics button { padding: 8px; gap: 3px; }
-  .metrics button:first-child { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; }
-  .metrics b { font-size: 20px; }
-  .filters { grid-template-columns: minmax(0, 1fr); }
-  .views > * { flex: 1 1 auto; }
+  .metrics { gap: 4px; }
+  .metrics button { padding: 8px 1px; gap: 3px; }
+  .metrics :global(.anticon) { display: none; }
+  .metrics b { font-size: 18px; }
+  .filters > :first-child, .filters > :nth-child(2):nth-last-child(3) { grid-column: 1 / -1; }
+  .views { gap: 4px; }
+  .views > * { flex: 1 1 auto; padding-inline: 5px; }
 }
