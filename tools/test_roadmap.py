@@ -9,6 +9,7 @@ from pathlib import Path
 
 import capacity
 import installation_matrix as matrix
+import installation_upgrade as upgrade_checks
 
 
 DOCS = Path(__file__).resolve().parents[1] / "docs"
@@ -75,7 +76,8 @@ class RoadmapTest(unittest.TestCase):
             if milestone == "P7":
                 self.assertIn("(containers.md#验收与复跑)", links)
                 self.assertIn("(#选装与待核验范围)", links)
-                self.assertIn("暂停", scope)
+                self.assertIn("#47、#48 已有双平台隔离证据", scope)
+                self.assertIn("#49、#50 保留规模、长稳和推广门槛", scope)
                 self.assertEqual(counts, "—")
                 self.check_p7(text)
                 continue
@@ -120,6 +122,36 @@ class RoadmapTest(unittest.TestCase):
         self.assertEqual(profiles["without-ai"], profiles["all"] - {"ai"})
         self.assertIn(f"各 {len(cases)} 组", summary)
         self.assertRegex(summary, rf"(?<!\d){transitions} 条启停审计")
+        return cases
+
+    def test_native_installation_pair(self):
+        evidence = "verification/installation-20261231"
+        notes = (DOCS / "issue-47.md").read_text(encoding="utf-8")
+        self.assertIn(f"({evidence}/matrix.tsv)", notes)
+        self.assertIn(f"({evidence}/upgrade.tsv)", notes)
+        cases = self.check_installations(f"({evidence}/matrix.tsv) 各 12 组 375 条启停审计")
+        self.assertIn(cases[0]["commit"], notes)
+        self.assertEqual(sum(bool(re.match(r"[A-Z]+ /api/", k)) for k in cases[0]), 454)
+        with (DOCS / evidence / "upgrade.tsv").open(encoding="utf-8", newline="") as source:
+            upgrades = list(csv.DictReader(source, delimiter="\t"))
+        writes = 0
+        for case, upgrade in zip(cases, upgrades, strict=True):
+            self.assertEqual(case["package/profile"], upgrade["to"] + "/" + upgrade["profile"])
+            self.assertEqual(case["commit"], upgrade["to commit"])
+            self.assertEqual(upgrade["from commit"], "0ed57fd47a57b9daa06f9923c9e8c4bc0b547023")
+            for host in ("windows", "linux"):
+                self.assertEqual(case[host + "/amd64"], upgrade[host + " after"])
+            active = upgrade_checks.keep_grant(upgrade["from"], upgrade["to"], upgrade["profile"])
+            before = "200" if active else "403"
+            self.assertEqual([upgrade[k] for k in ("before", "upgraded", "afterRevoke", "restarted", "rollback")],
+                             [before, before, "403", "403", "frozen"])
+            for key in matrix.WRITES:
+                expected = key == upgrade["profile"] or upgrade["profile"] in ("all", "without-ai")
+                fields = ("readOnly", "disabledRestart", "allowed", "withdrawn", "records", "audits")
+                self.assertEqual([case[f"write {key} {k}"] for k in fields],
+                                 ["403", "403", "200", "403", "1", "1"] if expected else ["-"] * 6)
+                writes += expected
+        self.assertEqual(writes, 20)
 
     def check_windows(self, summary, mode):
         paths = re.findall(r"\((verification/[^)]+\.json)\)", summary)
@@ -157,6 +189,10 @@ class RoadmapTest(unittest.TestCase):
         self.assertEqual([r[0] for r in (installations, recovery, short, mixed, soak)],
                          ["#47", "#48", "#49 授权", "#49 混合", "#50"])
         self.check_installations(installations[1])
+        self.assertIn("(issue-47.md#2026-12-31-双平台复核)", installations[2])
+        self.assertIn("每端 20 笔业务建档", installations[2])
+        self.assertIn("(recovery-drill.md#2026-12-31-双平台故障复核)", recovery[2])
+        self.assertIn("双平台各 39 项", recovery[2])
         self.assertIn("(recovery-drill.md#演练记录)", recovery[1])
         self.check_windows(short[1], "short")
         self.check_windows(mixed[1], "mixed")
@@ -193,6 +229,9 @@ class RoadmapTest(unittest.TestCase):
             ("超限中止", "达标", AssertionError),
             ("capacity-mixed-repeat.json", "capacity-mixed.json", AssertionError),
             ("311、326 毫秒", "326、311 毫秒", AssertionError),
+            ("每端 20 笔业务建档", "每端 40 笔业务建档", AssertionError),
+            ("双平台各 39 项", "双平台共 39 项", AssertionError),
+            ("保留规模、长稳和推广门槛", "已验收", AssertionError),
             ("均未测", "均通过", AssertionError),
         ):
             with self.subTest(edit=new):
