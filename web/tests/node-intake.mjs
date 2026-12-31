@@ -193,6 +193,7 @@ async function checkWidth(browser, viewport) {
 
     // A type publication committed, but its response was lost. Never replay it.
     await page.goto(url + '/console/devices')
+    await button(page, '添加新设备').click()
     await page.getByRole('link', { name: '登记设备节点' }).click()
     await fill('节点名称', '一号机')
     await click('创建设备类型')

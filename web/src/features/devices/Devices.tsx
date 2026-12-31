@@ -1,6 +1,8 @@
 import { Suspense, useEffect, useState } from 'react'
 import { features } from '@features'
+import { ReloadOutlined } from '@ant-design/icons'
 import { Alert, Button, Checkbox, Input, InputNumber, Modal, Select } from 'antd'
+import { endpoints } from '../../api/routes'
 import type { Device, DeviceChange, DeviceImpact, DeviceResult } from '../../api/generated'
 import { useAction } from '../../patterns/useAction'
 import CopyableID from '../../patterns/CopyableID'
@@ -81,7 +83,8 @@ export default function Devices(context: Context) {
   const scope = [generation, account.revision, reconnect].join(':')
   const list = useRead(client, 'deviceList', !interrupted, scope)
   const caps = useRead(client, 'capabilities', !interrupted, scope)
-  const { node: detail, navigate, memory, hasReturn } = useNavigation()
+  const { node: detail, navigate, memory, hasReturn, params } = useNavigation()
+  const [panel, show] = useState<'settings' | 'add'>()
   const [keyword, search] = useState(memory.filters?.keyword ?? '')
   const [filter, select] = useState(memory.filters?.filter ?? '')
   useListPosition(memory, !!list.data && !!caps.data, detail ? undefined : { keyword, filter })
@@ -129,6 +132,19 @@ export default function Devices(context: Context) {
   const updated = notice && list.data?.find(v => v.node.id === notice.nodeId)
   const readError = list.error || caps.error
   const ready = !!list.data && !!caps.data
+  const empty = ready && !list.data?.length
+  const gateway = GatewaySettings && account.permissions.includes('actions.gateways')
+  const listener = DeviceTLSSettings && endpoints.deviceTLSStatus && account.member.installationRoot && account.permissions.includes('identity.listener')
+  const mqtt = MqttSettings && endpoints.mqttStatus && account.permissions.includes('mqtt.read')
+  const grouped = [gateway, listener, mqtt].filter(Boolean).length > 1
+  const linked = params.size === 1 && ((listener && params.get('setup') === 'listener') ||
+    (mqtt && params.get('setup') === 'mqtt') || (gateway && params.get('setup') === 'gateway'))
+  const expanded = !!linked || panel === 'settings'
+  const settings = !interrupted && !detail && <Suspense fallback={null}>
+    {GatewaySettings && gateway && <GatewaySettings {...context} />}
+    {DeviceTLSSettings && listener && <DeviceTLSSettings {...context} />}
+    {MqttSettings && mqtt && <MqttSettings {...context} />}
+  </Suspense>
   const editable = c && rights.get(c.nodeId)?.includes('identity.' + c.action) &&
     list.data?.some(v => v.node.id === c.nodeId && v.node.revision === c.nodeRevision && v.revision === c.revision)
   const issued = receipt?.device
@@ -136,21 +152,23 @@ export default function Devices(context: Context) {
     rights.get(issued.node.id)?.includes('identity.' + issued.reason) &&
     list.data?.some(v => v.id === issued.id && v.node.id === issued.node.id && v.revision === issued.revision))
   return <div className={s.stack}>
-    <PageHeader title="设备接入" description="身份、当前连接和商业席位分别判断。登记后仍需设备认证。"
+    <PageHeader title="设备接入" description="登记后仍需设备认证。设备连接和商业席位分别核对。"
       actions={!draft && !readError && <>
-        {!detail && !interrupted && <Suspense fallback={null}>
-          {GatewaySettings && <GatewaySettings {...context} />}
-          {DeviceTLSSettings && account.member.installationRoot && account.permissions.includes('identity.listener') &&
-            <DeviceTLSSettings {...context} />}
-          {MqttSettings && <MqttSettings {...context} />}
-        </Suspense>}
-        {!detail && <PageLink to="device-overview" />}
-        <Button loading={refreshing} disabled={busy} onClick={() => void refresh()}>刷新状态</Button>
+        {!detail && !interrupted && <>
+          {ready && !empty && (define || create || importNodes) && <Button type="primary" aria-expanded={panel === 'add'}
+            onClick={() => show(panel === 'add' ? undefined : 'add')}>添加新设备</Button>}
+          {grouped ? <Button aria-expanded={expanded} onClick={() => show(expanded ? undefined : 'settings')}>
+            接入设置</Button> : settings}
+        </>}
+        <Button aria-label="刷新状态" title="刷新状态" icon={<ReloadOutlined aria-hidden="true" />}
+          loading={refreshing} disabled={busy} onClick={() => void refresh()} />
       </>} />
+    {!detail && !draft && !interrupted && !readError && grouped && expanded &&
+      <div role="group" aria-label="设备接入设置" className={s.actions}>{settings}</div>}
     {detail && !draft && !readError && visible?.[0] && caps.data &&
       <DeviceSections node={detail} name={visible[0].node.name} active="devices" caps={caps.data} />}
-    {!detail && !draft && !readError && <div className={s.note}><div className={s.stack}>
-      <strong>添加新设备</strong>
+    {!detail && !draft && !readError && ready && (empty || panel === 'add') && <div className={s.note}><div className={s.stack}>
+      {empty && <strong>添加新设备</strong>}
       <span>先发布设备类型，再登记或导入设备节点。回到这里打开「接入详情」，签发注册码，等待设备证明身份。</span>
       {(define || create || importNodes) && <div className={s.actions}>
         {define && <PageLink to="node-types" params={{ kind: 'device' }} label="创建设备类型" />}
@@ -193,12 +211,16 @@ export default function Devices(context: Context) {
         detail ? <Alert type="warning" title="原节点不可用或无接入权限" /> : <LoadState state="empty" /> :
         visible.map(v => <div className={s.row} data-list-row={v.node.id} key={v.node.id}>
           <div className={s.grow}><strong>{v.node.name}</strong><div><CopyableID value={v.node.id} label="复制节点标识" /></div></div>
-          <Status>{v.expiresAt && v.expiresAt <= now ? '登记已过期' : states[v.state]}</Status>
-          {v.channel && <Status>{v.channel.toUpperCase()}</Status>}
-          {v.channel && !v.channelReady ? <Status>已暂停</Status>
-            : connected(v, now) ? <Status tone="success">在线</Status> : <Status>离线</Status>}
-          {readable.has(v.node.id) && <NodeLink to="nodes" node={v.node.id} label="节点详情" />}
-          {!detail && <Button onClick={() => navigate(nodeHref('/console/devices', v.node.id))}>接入详情</Button>}
+          <div className={s.actions}>
+            <Status>{v.expiresAt && v.expiresAt <= now ? '登记已过期' : states[v.state]}</Status>
+            {v.channel && <Status>{v.channel.toUpperCase()}</Status>}
+            {v.channel && !v.channelReady ? <Status>已暂停</Status>
+              : connected(v, now) ? <Status tone="success">在线</Status> : <Status>离线</Status>}
+          </div>
+          <div className={s.actions}>
+            {readable.has(v.node.id) && <NodeLink to="nodes" node={v.node.id} label="节点详情" />}
+            {!detail && <Button onClick={() => navigate(nodeHref('/console/devices', v.node.id))}>接入详情</Button>}
+          </div>
           {detail === v.node.id && <div className={s.stack} style={{ flexBasis: '100%' }}>
             {refreshing ? <LoadState state="loading" /> :
               <Onboarding key={[v.node.id, version, scope].join(':')} client={client} account={account} node={v.node} device={v} caps={caps.data} />}

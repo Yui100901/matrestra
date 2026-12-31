@@ -47,7 +47,7 @@
 .recent button { color: var(--accent); padding-inline: 8px; }
 .tools { justify-content: flex-end; }
 .tools button { padding-inline: 8px; }
-@media (min-width: 421px) and (max-width: 1170px) {
+@media (min-width: 375px) and (max-width: 1170px) {
   .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metrics > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
