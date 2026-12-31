@@ -1,0 +1,32 @@
+[Unit]
+Description=Matrestra outbound server agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=matrestra-node
+Group=matrestra-node
+ExecStart=/opt/matrestra-node/matrestra-node run --state /var/lib/matrestra-node
+TimeoutStopSec=20
+Restart=no
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/matrestra-node
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictSUIDSGID=yes
+LockPersonality=yes
+LimitCORE=0
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
