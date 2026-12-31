@@ -3,15 +3,17 @@ import hashlib
 import io
 import json
 import os
+import sys
 import tempfile
+from types import SimpleNamespace
 import unittest
 from collections import Counter
 from pathlib import Path
 from unittest.mock import patch
 
 import sample_capacity
-from capacity import (Invalid, PERIOD, PROTOCOLS, issuance, latency_gate, ledger as check_ledger,
-                      line, manifest, ms, normal, plan, restart, verify)
+from capacity import (Invalid, PERIOD, PROTOCOLS, budget, issuance, latency_gate, ledger as check_ledger,
+                      line, main, manifest, ms, normal, plan, restart, verify)
 
 BASE = 1_700_000_000_000
 MS = 1_000_000
@@ -127,6 +129,39 @@ class CapacityTest(unittest.TestCase):
                              (waves, beats, 2160000))
         with self.assertRaises(Invalid):
             plan(100, "soak")
+
+    def test_budget_rechecks_all_raw_short_tiers(self):
+        self.save(*fixture())
+        with self.assertRaisesRegex(Invalid, "complete short ladder"):
+            budget(self.root, self.root)
+        self.normal.write_bytes(b"{}\n")
+        with self.assertRaises(Invalid):
+            budget(self.root, self.root)
+
+    def test_disk_budget_cli_boundaries(self):
+        estimates = [dict(clients=10_000, wave_json_bytes=4, database_bytes=11),
+                     dict(clients=30_000, wave_json_bytes=5, database_bytes=10)]
+        full = dict(reports=[dict(clients=20), dict(clients=40),
+                             dict(clients=100, build="a" * 64, sha256="b" * 64, linear_estimates=estimates)])
+        with patch("capacity.verify", return_value=full) as verify_raw, \
+             patch("capacity.shutil.disk_usage", return_value=SimpleNamespace(free=42)):
+            for extra, expected in [(0, 0), (12, 0), (13, 1), (32, 20)]:
+                argv = ["capacity", "--budget", "private-input", str(self.root), "--reserve-bytes", str(extra)]
+                with patch.object(sys, "argv", argv), patch("sys.stdout", new_callable=io.StringIO) as output:
+                    self.assertEqual(main(), 3 if expected else 0)
+                    verify_raw.assert_called_with(Path("private-input"), "short")
+                    self.assertNotIn("private-input", output.getvalue())
+                    self.assertNotIn(str(self.root), output.getvalue())
+                    result = json.loads(output.getvalue())
+                    self.assertFalse(result["deployment_approved"])
+                    self.assertEqual(result["estimated_bytes"], 30)
+                    self.assertEqual(result["shortfall_bytes"], expected)
+                    self.assertEqual([t["shortfall_bytes"] for t in result["tiers"]], [max(0, extra - 27)] * 2)
+            with self.assertRaises(Invalid):
+                budget(self.root, self.root, -1)
+            with self.assertRaises(Invalid):
+                budget(self.root, self.root / "missing")
+        self.assertEqual(list(self.root.iterdir()), [])
 
     def test_wrapper_isolates_mixture_and_preserves_failed_directories(self):
         target = self.root / "sample"

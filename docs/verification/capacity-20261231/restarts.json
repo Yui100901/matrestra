@@ -1,0 +1,83 @@
+[
+  {
+    "mode": "restart",
+    "evidence": "loopback-process-only",
+    "deployment_approved": false,
+    "build": "071dbf2f3d7d8375969b40e13e0309753408634b02ecc4c459aead9080731d07",
+    "sha256": "4946b16e25928ccdcd639d53de4e58eaa585bbfa16298f43d1cf1f8109c560cc",
+    "start_ms": 1798737983244,
+    "end_ms": 1798737985293,
+    "recovery": {
+      "host": {
+        "affected": 3,
+        "recovered_ms": 250,
+        "persistent_seats": 2,
+        "restored_seats": 2
+      },
+      "broker": {
+        "affected": 1,
+        "recovered_ms": 1097,
+        "persistent_seats": 2,
+        "restored_seats": 2
+      }
+    },
+    "renewals": 1,
+    "added_seconds": 60,
+    "replays": 2,
+    "changed_request_conflicts": 2
+  },
+  {
+    "mode": "restart",
+    "evidence": "loopback-process-only",
+    "deployment_approved": false,
+    "build": "071dbf2f3d7d8375969b40e13e0309753408634b02ecc4c459aead9080731d07",
+    "sha256": "f82d137e5feb9a9a2ef8d7e7d42c3c0ab4bd9d96974bf63457849454a281f858",
+    "start_ms": 1798737988921,
+    "end_ms": 1798737991080,
+    "recovery": {
+      "host": {
+        "affected": 3,
+        "recovered_ms": 691,
+        "persistent_seats": 2,
+        "restored_seats": 2
+      },
+      "broker": {
+        "affected": 1,
+        "recovered_ms": 1183,
+        "persistent_seats": 2,
+        "restored_seats": 2
+      }
+    },
+    "renewals": 1,
+    "added_seconds": 60,
+    "replays": 2,
+    "changed_request_conflicts": 2
+  },
+  {
+    "mode": "restart",
+    "evidence": "loopback-process-only",
+    "deployment_approved": false,
+    "build": "071dbf2f3d7d8375969b40e13e0309753408634b02ecc4c459aead9080731d07",
+    "sha256": "45330fd02f976a5b3300c927fb7d46f1c45be152d8b7282b0bb9f7c6e24058f7",
+    "start_ms": 1798737995357,
+    "end_ms": 1798737997136,
+    "recovery": {
+      "host": {
+        "affected": 3,
+        "recovered_ms": 431,
+        "persistent_seats": 2,
+        "restored_seats": 2
+      },
+      "broker": {
+        "affected": 1,
+        "recovered_ms": 1112,
+        "persistent_seats": 2,
+        "restored_seats": 2
+      }
+    },
+    "renewals": 1,
+    "added_seconds": 60,
+    "replays": 2,
+    "changed_request_conflicts": 2
+  }
+]
