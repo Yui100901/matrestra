@@ -107,6 +107,7 @@ export default function Servers(context: Context) {
   const target = list.find(v => v.id === serverId)
   const detail = params.has('server')
   const inGroups = seeGroups && params.get('view') === 'groups'
+  const directory = !inGroups && !compare && !maintenance && !settings
   const reloadStatus = ssh.reload
   useEffect(() => {
     if (!Monitoring || detail || compare || maintenance || settings || inGroups) return
@@ -162,6 +163,7 @@ export default function Servers(context: Context) {
   const pending = read && !catalog.data && !catalog.error
   const failure = catalog.error || teams.error || ssh.error || capabilities.error
   const onlyGroup = !!group && !access && !keyword && !tags.length
+  const selectable = (canOperate || canTest || editGroups || !!Monitoring) && !!list.length
   const byId = new Map(list.map(v => [v.id, v]))
   const tools: Tools = { account, operate: canOperate, inspect: !!Monitoring, test: canTest ? test : undefined,
     ready: id => !!status.get(id)?.probeRevision && status.get(id)?.nodeRevision === byId.get(id)?.revision }
@@ -169,7 +171,7 @@ export default function Servers(context: Context) {
     const targets = ids.map(id => byId.get(id)).filter((v): v is Server => !!v)
     if (ids.length === targets.length) startTests(targets.map(server => ({ server, status: statusOf(server) })), source)
   }
-  const rows: ServerItem[] = detail || compare || maintenance || settings || inGroups ? [] : matches.map(server => ({
+  const rows: ServerItem[] = detail || !directory ? [] : matches.map(server => ({
     server, agent: agentFor(server), now, status: statusOf(server), groups: lookup.get(server.id) ?? [], manage: manageable.has(server.id),
     selectable: canOperate || canTest || !!Monitoring || editGroups && manageable.has(server.id),
     selected: checked.has(server.id), operate: canOperate && has(account, 'ops.command'),
@@ -191,22 +193,23 @@ export default function Servers(context: Context) {
         agentError={agents.error || (agents.data && !agentFor(target) ? '未获此服务器接入查看权限或节点已变更，请刷新核对。' : '')}
         status={statusOf(target)} groups={lookup.get(target.id) ?? []} manage={manageable.has(target.id)}
         edit={(remove, endpoint) => open({ server: target, remove, endpoint })} /> : <>
-      <PageHeader title="服务器管理" actions={<>
-        {read && <Button icon={<ReloadOutlined />} onClick={refresh}>刷新</Button>}
-        {canOperate && <PageLink to="ops" params={{ view:'targets' }} label="常用目标" />}
-        {editGroups && <Button onClick={() => amend({})}>新建分组</Button>}
-        {create && <Button type="primary" icon={<PlusOutlined />} onClick={() => open({})}>接入服务器</Button>}
-      </>} />
+      <div className={css.head}>
+        <PageHeader title="服务器管理" actions={<>
+          {read && <Button aria-label="刷新" title="刷新" icon={<ReloadOutlined />} onClick={refresh} />}
+          {inGroups && editGroups && <Button type="primary" icon={<PlusOutlined />} aria-label="新建分组" onClick={() => amend({})}>新建分组</Button>}
+          {directory && create && <Button type="primary" icon={<PlusOutlined />} onClick={() => open({})}>接入服务器</Button>}
+        </>} />
+      </div>
       {(seeGroups || Monitoring || Policy) && <nav className={css.nav} aria-label="服务器资源">
-        <Button type={!inGroups && !compare && !maintenance && !settings ? 'primary' : 'default'} aria-current={!inGroups && !compare && !maintenance && !settings ? 'page' : undefined}
+        <Button type="text" aria-current={directory ? 'page' : undefined}
           onClick={() => replaceQuery(q => { q.delete('view'); q.delete('nodes') })}>服务器</Button>
-        {seeGroups && <Button type={inGroups ? 'primary' : 'default'} aria-current={inGroups ? 'page' : undefined}
+        {seeGroups && <Button type="text" aria-current={inGroups ? 'page' : undefined}
           onClick={() => replaceQuery(q => { q.set('view', 'groups'); q.delete('nodes') })}>服务器分组</Button>}
-        {Monitoring && <Button type={compare ? 'primary' : 'default'} aria-current={compare ? 'page' : undefined}
+        {Monitoring && <Button type="text" aria-current={compare ? 'page' : undefined}
           onClick={() => filter('view', 'compare')}>资源对比</Button>}
-        {Monitoring && <Button type={maintenance ? 'primary' : 'default'} aria-current={maintenance ? 'page' : undefined}
+        {Monitoring && <Button type="text" aria-current={maintenance ? 'page' : undefined}
           onClick={() => filter('view', 'maintenance')}>维护窗口</Button>}
-        {Policy && <Button type={settings ? 'primary' : 'default'} aria-current={settings ? 'page' : undefined}
+        {Policy && <Button type="text" aria-current={settings ? 'page' : undefined}
           onClick={() => filter('view', 'monitor-policy')}>监控策略</Button>}
       </nav>}
       {!read ? <Alert type="info" title="可登记服务器，查看清单需要分配服务器读取权限。" /> :
@@ -222,12 +225,8 @@ export default function Servers(context: Context) {
               <span>待接入<strong>{list.filter(v => keyOf(statusOf(v)) === 'pending').length}</strong></span>
               <span>需检查<strong>{list.filter(v => keyOf(statusOf(v)) === 'issue').length}</strong></span>
             </>}
-            <div className={css.switch} role="group" aria-label="服务器显示方式">
-              <Button type={!table ? 'primary' : 'default'} icon={<AppstoreOutlined />} aria-label="卡片" aria-pressed={!table} onClick={() => switchView(false)}>卡片</Button>
-              <Button type={table ? 'primary' : 'default'} icon={<TableOutlined />} aria-label="表格" aria-pressed={table} onClick={() => switchView(true)}>表格</Button>
-            </div>
           </div>
-          <div className={css.toolbar}>
+          <div className={css.filters}>
             <Input allowClear aria-label="搜索服务器" className={css.search} prefix={<SearchOutlined />} value={term}
               placeholder={seeSSH ? '名称、IP、SSH 用户、标签或说明' : '名称、IP、标签或说明'} onChange={e => search(e.target.value)} />
             {seeGroups && teams.data && <GroupFilter className={css.filter} label="筛选服务器分组"
@@ -252,11 +251,19 @@ export default function Servers(context: Context) {
             </>}
             {filtered && <Button type="text" onClick={clearFilters}>清空筛选</Button>}
           </div>
-          {(canOperate || canTest || editGroups || Monitoring) && !!list.length && <div className={picked.length ? css.picked : undefined}>
-            <div className={css.actions}>
+          <div className={css.actions}>
+            {selectable &&
               <Checkbox disabled={!matches.length} checked={allOn} indeterminate={!allOn && matches.some(v => checked.has(v.id))}
                 onChange={e => select(e.target.checked ? Array.from(new Set([...picked,...matches.map(v => v.id)])) :
-                  picked.filter(id => !matches.some(v => v.id === id)))}>全选本页 · {matches.length}</Checkbox>
+                  picked.filter(id => !matches.some(v => v.id === id)))}>全选本页 · {matches.length}</Checkbox>}
+            {canOperate && <PageLink to="ops" params={{ view:'targets' }} label="常用目标" />}
+            <div className={css.switch} role="group" aria-label="服务器显示方式">
+              <Button type="text" icon={<AppstoreOutlined />} title="卡片" aria-label="卡片" aria-pressed={!table} onClick={() => switchView(false)} />
+              <Button type="text" icon={<TableOutlined />} title="表格" aria-label="表格" aria-pressed={table} onClick={() => switchView(true)} />
+            </div>
+          </div>
+          {selectable && (!!picked.length || onlyGroup) && <div className={picked.length ? css.picked : undefined}>
+            <div className={css.actions}>
               {onlyGroup && !picked.length && group.members.every(m => byId.get(m.id)?.revision === m.revision) &&
                 <TargetActions tools={tools} command="按组控制" group={group} ids={group.members.map(m => m.id)} />}
               {!!picked.length && <>

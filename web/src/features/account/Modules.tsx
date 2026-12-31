@@ -12,8 +12,14 @@ import ModuleDetails from './ModuleDetails'
 import { states, useModuleChange } from './ModuleChange'
 import { useModuleChecks } from './useModuleChecks'
 import s from '../../patterns/Fields.module.css'
+import styles from './Modules.module.css'
 
 const InstanceBackups = lazy(() => import('./InstanceBackups'))
+
+function pendingSettings(item: ModuleStatus) {
+  return item.state === 'enabled' ? item.checks?.filter(check =>
+    !check.ready && hostSetting(item.id, check)?.optional === false).length ?? 0 : 0
+}
 
 function clearAddress(params: URLSearchParams) {
   for (const key of [...params.keys()]) params.delete(key)
@@ -39,7 +45,9 @@ export default function Modules({ client, account, accessCheck, refreshAccess, i
   const linked = request && list?.some(m => m.id === request.module &&
     m.checks?.some(c => c.code === request.check && hostSetting(m.id, c))) ? request : undefined
   const selected = linked?.module ?? detail
-  const visible = searchModules(list?.filter(m => !state || state === m.state) ?? [], query)
+  const pending = new Map(list?.map(m => [m.id, pendingSettings(m)]))
+  const attention = list?.filter(m => pending.get(m.id)) ?? []
+  const visible = searchModules(state === 'settings' ? attention : list?.filter(m => !state || state === m.state) ?? [], query)
   const missing = (state === 'absent' || !state && query.trim()) && list ?
     searchModules(knownModules.filter(id => !list.some(m => m.id === id)).map(id => ({ id })), query) : []
 
@@ -113,14 +121,14 @@ export default function Modules({ client, account, accessCheck, refreshAccess, i
     navigate('/console/modules?' + new URLSearchParams({ module: id, view: 'detail' }))
   }
   function action(m: ModuleStatus) {
-    if (['platform', 'iam'].includes(m.id)) return <span className={s.muted}>必装</span>
+    if (['platform', 'iam'].includes(m.id)) return null
     if (m.state !== 'enabled' && m.state !== 'disabled') return null
     return <Button disabled={change.busy || !!checks.pending || !!checks.stale} danger={m.state === 'enabled'} onClick={() => change.preview(m)}>
       {m.state === 'enabled' ? '预检停用' : '预检启用'}
     </Button>
   }
   return <div className={s.stack}>
-    <PageHeader title="模块管理" description="启用和停用影响所有空间。停用保留原有数据，未安装的模块需换包重启。"
+    <PageHeader title="模块管理" description="在自检详情中启停模块，变更影响所有空间。停用保留数据。"
       actions={<div className={s.actions}>
         {canBackUp && <Button aria-expanded={backups} disabled={backupBusy} onClick={() => showBackups(!backups)}>
           {backups ? '收起实例备份' : '实例备份'}
@@ -139,46 +147,48 @@ export default function Modules({ client, account, accessCheck, refreshAccess, i
     {detail && list && !visible.some(v => v.item.id === detail) && <Alert type="warning" showIcon
       title="指定模块当前不可见，请重新选择模块。" action={<Button onClick={() => choose('')}>返回列表</Button>} />}
     {checks.stale && <Alert type="warning" showIcon title="读取失败。当前列表为旧结果，请刷新或在原检查项重试。" />}
-    <Panel title="查找模块">
-      <div className={s.fields}>
-        <Input aria-label="查找模块" allowClear placeholder="菜单名、标识或用途，如群控" value={query}
+    <Panel title={state === 'absent' ? '未安装模块' : '已安装模块'} extra={list && <span className={s.muted}>
+      已安装 {list.length} 个 · 已启用 {list.filter(m => m.state === 'enabled').length} 个
+    </span>}>
+      <div className={styles.filters}>
+        <Input className={styles.keyword} aria-label="查找模块" allowClear placeholder="菜单名、标识或用途，如群控" value={query}
           onChange={e => { search(e.target.value); choose('') }} />
-        <Select aria-label="筛选模块状态" value={state} onChange={v => { filter(v); choose('') }}
-          options={[{ value: '', label: '所有已安装状态' }, ...Object.entries(states).map(([value, label]) => ({ value, label })),
-            { value: 'absent', label: '未安装' }]} />
-      </div>
-      {list && <div className={s.actions}>
-        <span className={s.muted}>已安装 {list.length} 个 · 已启用 {list.filter(m => m.state === 'enabled').length} 个</span>
+        <div className={styles.condition}>
+          <Select aria-label="筛选模块状态" value={state} onChange={v => { filter(v); choose('') }}
+            options={[{ value: '', label: '所有已安装状态' }, ...Object.entries(states).map(([value, label]) => ({ value, label })),
+              { value: 'settings', label: '配置待查 · ' + attention.length }, { value: 'absent', label: '未安装' }]} />
+        </div>
         {(query || state) && <Button type="link" onClick={() => { search(''); filter(''); choose('') }}>清空筛选</Button>}
-      </div>}
-    </Panel>
-    <Panel title={state === 'absent' ? '未安装模块' : '已安装模块'}>
+      </div>
       {denied ? <Alert type="warning" showIcon title="当前无权查看模块，请刷新后核对权限。" /> :
         failed ? <LoadState state="error" retry={refreshAccess} /> : !list ? <LoadState state="loading" /> :
-        visible.map(({ item: m, reason, rank }) => <div key={m.id} data-list-row={m.id} className={s.row} aria-label={m.id} role="group"
+        visible.map(({ item: m, reason, rank }) => <div key={m.id} data-list-row={m.id} className={styles.entry} aria-label={m.id} role="group"
           tabIndex={-1} ref={selected === m.id ? target : undefined}>
           <div className={s.grow}>
             <strong>{describe(m.id).title}</strong> <span className={s.code}>{m.id}</span>
-            <div>{describe(m.id).purpose}</div>
+            <div className={selected === m.id || reason ? s.muted : styles.purpose}>{describe(m.id).purpose}</div>
             {reason && <div className={s.muted}>{reason}</div>}
             {reason && rank < 3 && relatedMenus(m.id).length > 0 &&
               <div className={s.muted}>相关菜单 · {relatedMenus(m.id).map(page => page.label).join('、')}</div>}
           </div>
-          <div className={s.actions}>
+          <div className={styles.state}>
             <Status tone={m.state === 'enabled' ? 'success' : m.state === 'draining' ? 'warning' : 'neutral'}>
               {states[m.state]}
             </Status>
+            {['platform', 'iam'].includes(m.id) && <span className={s.muted}>必装</span>}
+            {!!pending.get(m.id) && <span className={styles.attention}>配置待查 {pending.get(m.id)}</span>}
+          </div>
+          <Button type="text" aria-expanded={selected === m.id} onClick={() => choose(selected === m.id ? '' : m.id)}>
+            {selected === m.id ? '收起自检' : '查看自检'}
+          </Button>
+          {selected === m.id && <div className={styles.expanded}>
             {m.id === 'events' && m.state === 'enabled' && account.scoped.includes('events.read') &&
               (account.scoped.includes('events.manage') && account.scoped.includes('telemetry.read') ||
                 account.scoped.includes('events.subscribe') && (account.scoped.includes('telemetry.read') || account.scoped.includes('telemetry.events'))) &&
               <PageLink to="telemetry" label="核对待恢复配置" params={{ recover: '1' }} />}
-            <Button aria-expanded={selected === m.id} onClick={() => choose(selected === m.id ? '' : m.id)}>
-              {selected === m.id ? '收起自检' : '查看自检'}
-            </Button>
-            {selected !== m.id && action(m)}
-          </div>
-          {selected === m.id && <ModuleDetails client={client} account={account} item={m} list={list} locate={locate}
-            target={linked} read={checks} change={action(m)} />}
+            <ModuleDetails client={client} account={account} item={m} list={list} locate={locate}
+              target={linked} read={checks} change={action(m)} />
+          </div>}
         </div>)}
       {list && !visible.length && !missing.length && <div className={s.note}>没有匹配的模块，请尝试其他关键词或清空筛选。</div>}
       {missing.length > 0 && <div className={s.note}>以下模块未安装。需要更换包含相应模块的安装包并重启。

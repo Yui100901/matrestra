@@ -266,6 +266,7 @@ try {
 
     await visit('modules')
     const catalog = page.getByRole('group', { name: 'catalog', exact: true })
+    await button(catalog, '查看自检').click()
     for (const action of ['启用', '停用', '启用']) {
       await button(catalog, '预检' + action).click()
       await page.getByRole('dialog').getByText(/影响所有空间/).waitFor()
