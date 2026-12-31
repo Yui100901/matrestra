@@ -11,8 +11,8 @@ import { launch } from './runtime.mjs'
 
 const browser = await launch()
 try {
-  await withConnectedServer(browser, 'complete', async ({ admin, page, user, url, call, host, target, runtime }) => {
-    await assign(admin, url, user.id, '终端诊断', ['ssh.read', 'ssh.use', 'identity.read', 'identity.enroll', 'ops.read', 'ops.command', 'platform.audit'])
+  await withConnectedServer(browser, 'complete', async ({ admin, page, user, url, call, change, detail, host, target, runtime }) => {
+    await assign(admin, url, user.id, '终端诊断', ['ssh.read', 'ssh.use', 'identity.read', 'identity.enroll', 'identity.revoke', 'ops.read', 'ops.command', 'platform.audit'])
     const peer = await call('nodes/save', { change: { action: 'create', typeId: 'builtin.server', version: 1,
       name: '仅出站', endpoints: [] } })
     const bin = join(runtime.root, 'matrestra-node')
@@ -34,7 +34,7 @@ try {
       return stop
     }
     try {
-      await start(target.nodeId, target.nodeRevision)
+      const stopDual = await start(target.nodeId, target.nodeRevision)
       const stop = await start(peer.id, peer.revision)
       const devices = await call('devices')
       assert.ok(devices.length === 2 && devices.every(v => v.agentDiagnostics && v.online))
@@ -103,7 +103,23 @@ try {
       await dialog.getByText(/成功 1 台/).waitFor({ timeout: 30000 })
       await text(dialog, '离线').waitFor()
       assert.equal((await host.control()).commands, 1)
-      console.log('Passed mixed diagnostics, lost acceptance, dual-channel isolation, per-node receipts, offline and narrow views')
+      // Withdraw the agent on the dual-channel asset. Returning to the
+      // original pinned SSH path is a separate deliberate operation.
+      await stopDual()
+      const current = async () => (await call('devices')).find(d => d.node.id === target.nodeId)
+      const stopped = await current()
+      assert.ok(!stopped.online && stopped.agentLastSeen > 0)
+      await change('devices', { action: 'revoke', nodeId: target.nodeId, nodeRevision: target.nodeRevision, revision: stopped.revision })
+      const revoked = await current()
+      assert.ok(revoked.state === 'revoked' && !revoked.online && revoked.id === stopped.id)
+      const assets = await call('nodes/servers')
+      assert.ok(assets.length === 2 && assets.filter(v => v.id === target.nodeId).length === 1)
+      const { binding } = await detail()
+      assert.equal(binding.revision, target.revision)
+      assert.equal(binding.trusted.fingerprint, host.pin)
+      assert.equal((await call('ssh/probe', target)).status, 'connected')
+      assert.equal((await host.control()).commands, 1)
+      console.log('Passed mixed diagnostics, lost acceptance, batch audit, per-node receipts, offline, narrow views and SSH after withdrawal')
     } finally {
       await Promise.all(active.map(stop => stop()))
     }
