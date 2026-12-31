@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { launch, withHost } from './runtime.mjs'
-import { api, button, choose, enable, field, identifier, noOverflow, text } from './live.mjs'
+import { api, button, choose, enable, field, identifier, noOverflow, settledDialog, text } from './live.mjs'
 
 const root = mkdtempSync(join(tmpdir(), 'matrestra-sshgit-'))
 const git = (...args) => execFileSync('git', ['-c', 'user.name=fixture', '-c', 'user.email=fixture@example.test', ...args], {
@@ -62,6 +62,7 @@ try {
         await button(page, 'Git SSH 内网放行').click()
         const networks = page.getByRole('dialog', { name: /Git SSH 内网放行/ })
         const ips = field(networks, 'Git SSH 私网 IP 或网段')
+        await settledDialog(page, { name: 'Git SSH 内网放行 · 当前空间' })
         await ips.fill('127.0.0.1')
         await button(networks, '预览放行变更').click()
         await networks.getByText(/请核对私网地址与网段边界/).waitFor()
@@ -123,10 +124,17 @@ try {
         assert.ok(!JSON.stringify([before, after, await page.evaluate(() => [location.href, history.state, document.body.innerText, sessionStorage, localStorage])]).includes('PRIVATE KEY'))
         await page.goto(url + '/console/modules?module=delivery&check=git_sources')
         await button(page, 'Git SSH 内网放行').click()
-        await ips.waitFor()
+        // The initial loading shell and the editable policy are separate
+        // dialogs. Wait for the editor to own focus before clearing the input.
+        await settledDialog(page, { name: 'Git SSH 内网放行 · 当前空间' })
         assert.equal(await ips.inputValue(), '10.23.4.5/32\nfd12:3456::/64')
         await ips.fill('')
-        await button(networks, '预览放行变更').click()
+        const [preview] = await Promise.all([
+          page.waitForResponse(r => r.url() === url + '/api/v1/delivery/settings/git/networks/preview'),
+          button(networks, '预览放行变更').click(),
+        ])
+        assert.equal(preview.status(), 200)
+        assert.equal((await preview.json()).removed.length, 2)
         await networks.getByText(/撤销 2 项/).waitFor()
         await button(networks, '确认保存').click()
         await networks.getByText(/内网放行已更新/).waitFor()
