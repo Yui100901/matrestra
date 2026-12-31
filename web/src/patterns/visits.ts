@@ -20,7 +20,7 @@ export type Filters = {
   clientCursors?: string[]
   catalogExpanded?: boolean
   catalogView?: { id: string; revision: number; access: number }
-  licenseList?: { productId: string; archived: boolean; state: string; offset: number }
+  licenseList?: { productId: string; overview?: boolean; archived: boolean; state: string; offset: number }
   conditions?: { field: string; value: string }[]
   reviews?: { source: string; cursors: { before: number; id: string }[] }
   cursors?: { before: number; id: string }[]

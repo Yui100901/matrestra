@@ -119,7 +119,7 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
     discard(proceed, '离开许可清单将清除暂存条款，尚未签发任何密钥。', '清除并离开')
   }
   useListPosition(memory, !!page, id ? undefined : { keyword: query.match, licenseList: {
-    productId, archived: query.archived, state: query.state, offset: query.offset,
+    productId, archived: query.archived, overview: query.overview, state: query.state, offset: query.offset,
   } })
 
   useEffect(() => {
@@ -182,7 +182,7 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
     announce(r.repeated ? '已核对原回执，未重复执行。许可标识 ' + r.ids.join('、') :
       titles[c.action] + '成功 · ' + (c.action === 'issue' ? r.ids.length + ' 份' : '修订 ' + r.revision))
     if (['archive', 'unarchive', 'cleanup', 'issue'].includes(c.action)) {
-      search({ ...query, archived: c.action === 'archive' || c.action === 'cleanup', offset: 0, state: '', match: '' })
+      search({ ...query, overview: false, archived: c.action === 'archive' || c.action === 'cleanup', offset: 0, state: '', match: '' })
       open('')
     } else open(c.id)
   }

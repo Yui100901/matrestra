@@ -3944,6 +3944,12 @@ export interface PublishedGraph {
   plan: GraphPlan;
   available: boolean;
 }
+export interface LicenseOccupancy {
+  nodes: number;
+  occupied: number;
+  bound: number;
+  full: number;
+}
 export interface LicenseTerms {
   durationSeconds: number;
   durationMonths?: number;
@@ -3969,11 +3975,13 @@ export interface License {
   terms: LicenseTerms;
 }
 export interface LicensePage {
+  overview?: LicenseOccupancy | null;
   asOf: number;
   total: number;
   items: Array<License>;
 }
 export interface LicenseQuery {
+  overview?: boolean;
   allProducts?: boolean;
   productId: string;
   archived: boolean;
