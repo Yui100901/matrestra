@@ -16,6 +16,7 @@ import SpacePicker from './SpacePicker'
 import GlobalSearch from './GlobalSearch'
 import Home, { section } from './Home'
 import { workspaceMenu } from './menuLayout'
+import { notificationViews } from './notificationViews'
 import s from './account.module.css'
 
 const Members = lazy(() => import('./Members'))
@@ -93,12 +94,32 @@ export default function Workspace(props: Context & { checking: boolean }) {
   const destinations = links.map(p => ({ ...p,
     keywords: p.id === 'projects' && delivery ? [...(p.keywords ?? []), delivery.id, delivery.label, ...(delivery.keywords ?? [])] : p.keywords,
     href: p.nodeTarget ? nodeHref(p.href, node) : p.href }))
+  const notices = notificationViews(account, params)
   const menu = workspaceMenu(destinations, pageId ?? '', item => {
+    if (item.id === 'inbox') return { ...item, label: '设备通知' }
+    if (item.id === 'notifications') {
+      return notices.items.map(({ key, label }, i) => ({
+        ...item, label, icon: null, currentTab: pageId === item.id && notices.active === key,
+        href: i ? item.href + '?view=' + key : item.href,
+      }))
+    }
     const key = ['containers', 'images'].includes(item.id) ? 'project'
       : ['products', 'licenses'].includes(item.id) ? 'product' : undefined
     if (!key) return item
     const id = targetParam(params, key)
     return id ? { ...item, href: item.href + '?' + new URLSearchParams({ [key]: id }) } : item
+  })
+  // Resolve both menu search fields to the authorized tab. Keep the original
+  // route available by name without advertising administrator-only actions.
+  const menuLinks = menu.links.flatMap(link => {
+    if (link.id !== 'notifications') return [link]
+    return [
+      { ...link, keywords: link.keywords?.filter(name => name !== link.accountLabel) },
+      ...notices.items.map(({ key, label, keywords }) => ({
+        ...link, id: 'mail-' + key, href: link.href + '?view=' + key,
+        label, keywords, domain: undefined, searchOnly: true,
+      })),
+    ]
   })
 
   function switchSpace(id: string) {
@@ -145,7 +166,7 @@ export default function Workspace(props: Context & { checking: boolean }) {
   const AssistantDock = links.find(v => v.id === 'ai')?.AssistantDock
   const Search = links.find(v => v.Search && v.nodeTarget?.some(visible))?.Search
   return <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, switchSpace, memory: entry.memory, hasReturn, returnPath, returnFromProjectList, localReturn }}>
-    <Shell links={passwordPrompt ? destinations : menu.links} extraSearch={Search && ((term, go) =>
+    <Shell links={passwordPrompt ? destinations : menuLinks} extraSearch={Search && ((term, go) =>
       <Search key={account.revision} client={client} term={term} go={go} />)} active={page?.id ?? ''} navigate={openSection} context={account.spaces.length > 1
       // Never carry an open selection across a changed directory or session.
       ? <SpacePicker key={JSON.stringify([account.viewKey, account.space.id, account.spaces, props.interrupted])}
@@ -158,12 +179,13 @@ export default function Workspace(props: Context & { checking: boolean }) {
       </div>}
       actions={<>
         {!passwordPrompt && <GlobalSearch key={account.space.id + '/' + account.member.id + '/' + account.revision + '/' + props.generation + '/' + entry.id}
-          client={client} menu={menu.links} links={destinations.map(p => ({ ...p, href: '/console/' + p.id }))} navigate={openSearchResult} />}
+          client={client} menu={menuLinks} links={destinations.map(p => ({ ...p, href: '/console/' + p.id }))} navigate={openSearchResult} />}
         {!passwordPrompt && AssistantDock && <AssistantDock {...props} onPage={pageId === 'ai'}
           key={JSON.stringify([account.viewKey, account.space.id, account.member.id, account.revision, props.generation])} />}
         {!passwordPrompt && <Dropdown trigger={['click']} menu={{
           items: menu.personal.map(p => ({
-            key: p.href, icon: <span aria-hidden="true">{p.icon}</span>, label: p.accountLabel ?? p.label,
+            key: p.id === 'notifications' ? p.href + '?view=email' : p.href,
+            icon: <span aria-hidden="true">{p.icon}</span>, label: p.accountLabel ?? p.label,
           })),
           onClick: ({ key }) => navigate(key),
         }}>

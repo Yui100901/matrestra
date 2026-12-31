@@ -16,8 +16,8 @@ export const domains = [
 ]
 export const pages = (page, label) => page.getByRole('navigation', { name: label + '页内导航', exact: true })
 const titles = ['资源', '设备运行', '项目与交付', '自动化', '监控与运维', '应用与许可', '空间管理']
-const top = ['home', 'tasks', 'calendar', 'servers', 'nodes', 'catalog', 'vault', 'device-overview', 'batches', 'inbox',
-  'projects', 'containers', 'engine', 'scenes', 'ai', 'services', 'logs', 'ops', 'clients', 'products',
+const top = ['home', 'tasks', 'calendar', 'servers', 'nodes', 'catalog', 'vault', 'device-overview', 'batches',
+  'projects', 'containers', 'engine', 'scenes', 'ai', 'services', 'logs', 'ops', 'inbox', 'clients', 'products',
   'members', 'roles', 'audit', 'settings']
 
 export async function checkAccountMenu(page, expected) {
@@ -72,11 +72,37 @@ export async function checkLayout(page, url) {
     await page.waitForURL(url + '/console/' + expected[0])
     assert.deepEqual(await visible(page), top)
   }
+  const notices = link(page, '通知与告警')
+  for (const [query, label, view] of [['SMTP', '发信通道', 'channel'], ['我的邮箱', '我的邮箱', 'email'],
+    ['运维消息', '运维消息', 'messages'], ['投递记录', '投递记录', 'history']]) {
+    await search(page).fill(query)
+    const match = link(page, label)
+    assert.equal(await match.getAttribute('href'), '/console/notifications?view=' + view)
+    await search(page).press('Enter')
+    await page.waitForURL(url + '/console/notifications?view=' + view)
+    assert.deepEqual(await pages(page, '通知与告警').locator('[aria-current="page"]').allTextContents(), [label])
+  }
+  await button(page, '账号菜单').click()
+  await page.getByRole('menuitem', { name: '我的邮箱', exact: true }).click()
+  await page.waitForURL(url + '/console/notifications?view=email')
+  await notices.press('Enter')
+  await page.waitForURL(url + '/console/inbox')
+  const tabs = pages(page, '通知与告警')
+  assert.deepEqual(await tabs.getByRole('link').allTextContents(), ['设备通知', '运维消息', '我的邮箱', '投递记录', '发信通道'])
+  for (const [label, suffix] of [
+    ['运维消息', '/notifications'], ['我的邮箱', '/notifications?view=email'],
+    ['投递记录', '/notifications?view=history'], ['发信通道', '/notifications?view=channel'], ['设备通知', '/inbox'],
+  ]) {
+    await tabs.getByRole('link', { name: label, exact: true }).click()
+    await page.waitForURL(url + '/console' + suffix)
+    assert.equal(await notices.getAttribute('aria-current'), 'page')
+    assert.deepEqual(await tabs.locator('[aria-current="page"]').allTextContents(), [label])
+  }
   const calendar = link(page, '计划周历')
   const before = await calendar.boundingBox()
   await link(page, '系统设置').scrollIntoViewIfNeeded()
   assert.equal((await calendar.boundingBox()).y, before.y)
-  await checkAccountMenu(page, ['我的凭据引用', '个人安全', '我的权限', '通知中心'])
+  await checkAccountMenu(page, ['我的凭据引用', '个人安全', '我的权限', '我的邮箱'])
   await page.setViewportSize({ width: 390, height: 844 })
   await button(page, '打开导航').press('Enter')
   await link(page, '节点管理').press('Enter')

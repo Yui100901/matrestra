@@ -6,7 +6,7 @@ assert.equal(groups.length, 7)
 assert.equal(rows.length, 21)
 const pinned = ['home', 'tasks', 'calendar']
 const personal = ['security', 'notifications', 'capabilities', 'references']
-const entries = [...pinned, ...rows.flat(), ...personal].map(id => ({
+const entries = [...pinned, ...rows.flat(), ...personal.filter(id => id !== 'notifications')].map(id => ({
   id, label: id, href: '/console/' + id + '?node=selected',
   section: id === 'references' ? '应用与许可' : personal.includes(id) ? '个人' : '',
 }))
@@ -19,7 +19,7 @@ function verify(items, current = '') {
   const menu = workspaceMenu(items, current)
   assert.deepEqual(hrefs(menu.links), hrefs(items), 'search set')
   const visible = menu.links.filter(v => !v.searchOnly)
-  const reachable = [...visible.flatMap(v => v.domain?.pages ?? [v]), ...menu.personal]
+  const reachable = [...visible.flatMap(v => v.domain?.pages ?? [v]), ...menu.personal.filter(v => v.id !== 'notifications')]
   assert.deepEqual(hrefs(reachable), hrefs(items), 'authorized destinations')
   assert.deepEqual(ids(menu.personal), ids(items).filter(id => personal.includes(id)))
   assert.deepEqual(ids(visible.filter(v => v.pinned)), pinned.filter(id => items.some(v => v.id === id)))
@@ -31,7 +31,7 @@ assert.equal(full.length, 24)
 assert.deepEqual(ids(full), [...pinned, ...rows.map(row => row[0])])
 
 assert.deepEqual(full.filter(v => v.domain).map(v => v.domain.label),
-  ['节点管理', '设备管理', '容器与镜像', '产品与许可', '成员与空间', '角色与权限', '系统设置'])
+  ['节点管理', '设备管理', '容器与镜像', '通知与告警', '产品与许可', '成员与空间', '角色与权限', '系统设置'])
 
 // The grants determine which groups exist. Missing groups have no placeholders.
 for (let mask = 0; mask < 2 ** groups.length; ++mask) {
@@ -60,7 +60,8 @@ for (const row of rows) {
 }
 for (let mask = 0; mask < 2 ** personal.length; ++mask) {
   const allowed = personal.filter((_, i) => mask & 1 << i)
-  assert.deepEqual(verify(entries.filter(v => allowed.includes(v.id))), [])
+  // The mailbox shortcut points into the shared notification workspace.
+  assert.deepEqual(ids(verify(entries.filter(v => allowed.includes(v.id)))), allowed.filter(id => id === 'notifications'))
 }
 const members = verify([{ id: 'members', section: '空间与权限', label: '成员管理' }])[0]
 assert.equal(members.section, '空间管理')

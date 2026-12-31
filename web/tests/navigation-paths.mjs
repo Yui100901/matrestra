@@ -90,6 +90,7 @@ async function visit(page, url, item) {
   const domain = domains.find(([, ...ids]) => ids.includes(id))
   if (personal) assert.equal(await choice(page, label).count(), 0)
   else assert.equal(await choice(page, domain?.[0] ?? label).getAttribute('aria-current'), 'page')
+  if (id === 'notifications') assert.equal(await choice(page, '通知与告警').getAttribute('aria-current'), 'page')
   const alternate = id === 'home' ? '任务中心' : '工作台'
   async function confirmLeave() {
     // The legacy kind=device bookmark opens a new, unsaved type editor.
@@ -103,6 +104,10 @@ async function visit(page, url, item) {
   await page.goBack()
   await bookmarkReady(page, item)
   assert.equal(page.url(), address)
+  if (id === 'inbox' || id === 'notifications') {
+    const selected = pages(page, '通知与告警').locator('[aria-current="page"]')
+    assert.deepEqual(await selected.allTextContents(), [id === 'inbox' ? '设备通知' : '运维消息'])
+  }
   if (domain) {
     const section = pages(page, domain[0])
     assert.equal(await section.getByRole('link', { name: label, exact: true }).getAttribute('aria-current'), 'page')

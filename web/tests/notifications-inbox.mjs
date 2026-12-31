@@ -48,8 +48,16 @@ export async function checkInbox(browser) {
     assert.equal(JSON.stringify(latest).includes('/usr/bin/date'), false)
     const task = latest.items.find(v => v.target === runId)
     assert.equal(task.kind, 'success')
+    const otherReads = []
+    function record(request) {
+      const path = new URL(request.url()).pathname
+      if (path.startsWith('/api/v1/notifications/') && !path.startsWith('/api/v1/notifications/inbox')) otherReads.push(path)
+    }
+    page.on('request', record)
     await page.goto(url + '/console/notifications')
     await text(page, '4 条未读 · 共 4 条').waitFor()
+    page.off('request', record)
+    assert.deepEqual(otherReads, [])
     await text(page, '挂载容量恢复').waitFor()
     assert.equal(await text(page, '挂载容量告警').count(), 2)
     await noOverflow(page)
@@ -60,6 +68,8 @@ export async function checkInbox(browser) {
     assert.equal((await api(guest, url, 'notifications/inbox', {})).unread, 3)
     await choose(page, '阅读状态', '未读')
     await text(page, '暂无匹配的站内消息').waitFor()
+    assert.equal(await button(page, '本页标为已读').count(), 0)
+    assert.equal(await page.getByText(/筛选后有 0 条/).count(), 0)
     await choose(page, '消息级别', '全部级别')
     await choose(page, '消息来源', '运维任务')
     await text(page, '运维任务成功').waitFor()

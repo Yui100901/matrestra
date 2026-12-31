@@ -5,7 +5,7 @@ export const groups = [
     ['servers'], ['nodes', 'node-types', 'node-groups'], ['catalog'], ['vault'],
   ] },
   { title: '设备运行', rows: [
-    ['device-overview', 'devices', 'telemetry', 'actions'], ['batches'], ['inbox'],
+    ['device-overview', 'devices', 'telemetry', 'actions'], ['batches'],
   ] },
   { title: '项目与交付', rows: [
     ['projects'], ['containers', 'images'],
@@ -14,7 +14,7 @@ export const groups = [
     ['engine'], ['scenes'], ['ai'],
   ] },
   { title: '监控与运维', rows: [
-    ['services'], ['logs'], ['ops'],
+    ['services'], ['logs'], ['ops'], ['inbox', 'notifications'],
   ] },
   { title: '应用与许可', rows: [
     ['clients'], ['products', 'licenses'],
@@ -30,6 +30,7 @@ const pinned = ['home', 'tasks', 'calendar']
 // Keys are the first registered page in each row, not the first visible page.
 export const domains: Readonly<Record<string, string>> = {
   nodes: '节点管理',
+  inbox: '通知与告警',
   'device-overview': '设备管理',
   containers: '容器与镜像',
   products: '产品与许可',
@@ -43,7 +44,7 @@ type Item = {
   keywords?: string[]; accountLabel?: string
 }
 
-export function workspaceMenu<T extends Item>(items: T[], active: string, tab: (item: T) => T = item => item) {
+export function workspaceMenu<T extends Item>(items: T[], active: string, tab: (item: T) => T | T[] = item => item) {
   const byId = new Map(items.map(v => [v.id, v]))
   // Delivery is a project capability. Its resource links remain available
   // without exposing a second project picker or a second navigation row.
@@ -79,7 +80,7 @@ export function workspaceMenu<T extends Item>(items: T[], active: string, tab: (
       const current = members.some(v => v.id === active)
       // Only adjacent tabs may carry the current object. Search and the
       // sidebar always allow a fresh entry, even from a stale deep link.
-      put(head, title, false, label ? { label, pages: current ? members.map(tab) : members, current } : undefined)
+      put(head, title, false, label ? { label, pages: current ? members.flatMap(tab) : members, current } : undefined)
       for (const other of others) put(other, title, true)
     }
   }

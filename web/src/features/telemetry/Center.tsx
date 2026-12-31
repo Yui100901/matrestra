@@ -73,8 +73,7 @@ export default function Center({ client, account }: Context) {
   const names = new Map(list.data?.map(v => [v.id, v.name]))
   return <div className={s.stack}>
     <PageHeader title="通知与告警" description="查看设备通知、订阅事件和属性告警。标为已读只影响自己的收件箱。"
-      actions={<><PageLink to="device-overview" /><PageLink to="telemetry" label="前往设备观测" />
-        <PageLink to="notifications" label="运维消息与邮件" /></>} />
+      actions={<><PageLink to="device-overview" /><PageLink to="telemetry" label="前往设备观测" /></>} />
     {notices && <NoticePanel client={client} snapshots={follow && !denied} readable={readable} names={names} before={before} jump={jump} query={inbox} unread={unread} only={only} />}
     {events && (follow && !denied ? <>
       <Subscriptions client={client} query={subscriptions} keyword={keyword} search={search} offset={offset} move={page} refresh={refresh} />

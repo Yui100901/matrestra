@@ -14,7 +14,7 @@ try {
   page.on('pageerror', err => errors.push(err.name))
   page.setDefaultTimeout(15000)
   await api(page, url, 'login', { space: 'east', handle: 'mailer', password })
-  await page.goto(url + '/console/notifications')
+  await page.goto(url + '/console/notifications?view=email')
   const history = async () => (await api(page, url, 'notifications/deliveries', {})).items
   const unexpected = []
   page.on('request', request => {
@@ -58,6 +58,8 @@ try {
   }
   const failed = await result('failed')
   assert.equal(failed.attempts, 1)
+  const views = page.getByRole('navigation', { name: '通知与告警页内导航' })
+  await views.getByRole('link', { name: '投递记录', exact: true }).click()
   await button(page, '刷新投递').click()
   await cancel('重试投递', '仅本人当时验证的邮箱')
   assert.deepEqual((await history())[0], failed)
@@ -80,6 +82,7 @@ try {
   assert.deepEqual(entries.map(v => [v.kind, v.state, v.attempts]), [['test', 'confirmed', 2], ['verify', 'sent', 1]])
   assert.equal(JSON.stringify(entries).includes('@'), false)
   assert.equal((await page.content()).includes('operator@example.org'), false)
+  await views.getByRole('link', { name: '我的邮箱', exact: true }).click()
   await cancel('解除绑定', 'o***@example.org')
   assert.ok((await api(page, url, 'notifications/email')).verified)
   await button(page, '解除绑定').click()

@@ -21,14 +21,15 @@ async function status(page, url, p, expected) {
 }
 
 async function find(page, item, allowed) {
-  const name = item.id === 'references' ? '我的凭据引用' : item.label
+  const name = item.id === 'references' ? '我的凭据引用' : item.id === 'notifications' ? '我的邮箱' : item.label
   for (const query of new Set([item.label, name])) {
     await search(page).fill(query)
-    const a = link(page, item.label)
+    const email = query === '我的邮箱'
+    const a = link(page, email ? query : item.label)
     if (allowed) {
       const current = new URL(page.url())
       const node = current.pathname === item.path && current.searchParams.get('node')
-      assert.equal(await a.getAttribute('href'), node ? item.path + '?node=' + node : item.path)
+      assert.equal(await a.getAttribute('href'), email ? item.path + '?view=email' : node ? item.path + '?node=' + node : item.path)
     } else assert.equal(await a.count(), 0, item.id)
     await search(page).press('Escape')
   }
