@@ -137,35 +137,53 @@ type LicenseCutover struct {
 	RenewalDenied      bool   `json:"renewalDenied"`
 }
 
+// A batch is an exact, ordered, single-product preview. It never carries a
+// license key, its hint or customer data. The server rechecks the whole page.
+type LicenseArchiveEntry struct {
+	ID          string `json:"id"`
+	Revision    int64  `json:"revision"`
+	State       string `json:"state"`
+	ReferenceAt int64  `json:"referenceAt"`
+	Bindings    int    `json:"bindings"`
+}
+
+type LicenseArchiveBatch struct {
+	Entries []LicenseArchiveEntry `json:"entries"`
+	More    bool                  `json:"more"`
+}
+
 type LicenseChange struct {
-	Cutover     *LicenseCutover `json:"cutover,omitempty"`
-	Limits      *LicenseLimits  `json:"limits,omitempty"`
-	BindingID   string          `json:"bindingId,omitempty"`
-	Destination string          `json:"destination,omitempty"`
-	ID          string          `json:"id"`
-	ProductID   string          `json:"productId"`
-	RequestID   string          `json:"requestId"`
-	Revision    int64           `json:"revision"`
-	Action      string          `json:"action"`
-	Count       int             `json:"count,omitempty"`
-	Terms       *LicenseTerms   `json:"terms,omitempty"`
-	Seconds     int64           `json:"seconds,omitempty"`
-	Months      int64           `json:"months,omitempty"`
-	Before      int64           `json:"before,omitempty"`
+	ArchiveBatch   *LicenseArchiveBatch `json:"archiveBatch,omitempty"`
+	IncludeRevoked bool                 `json:"includeRevoked,omitempty"`
+	Cutover        *LicenseCutover      `json:"cutover,omitempty"`
+	Limits         *LicenseLimits       `json:"limits,omitempty"`
+	BindingID      string               `json:"bindingId,omitempty"`
+	Destination    string               `json:"destination,omitempty"`
+	ID             string               `json:"id"`
+	ProductID      string               `json:"productId"`
+	RequestID      string               `json:"requestId"`
+	Revision       int64                `json:"revision"`
+	Action         string               `json:"action"`
+	Count          int                  `json:"count,omitempty"`
+	Terms          *LicenseTerms        `json:"terms,omitempty"`
+	Seconds        int64                `json:"seconds,omitempty"`
+	Months         int64                `json:"months,omitempty"`
+	Before         int64                `json:"before,omitempty"`
 }
 type LicenseImpact struct {
-	Occupied            []string `json:"occupied"`
-	DestinationRevision int64    `json:"destinationRevision,omitempty"`
-	DeviceRevision      int64    `json:"deviceRevision,omitempty"`
-	CutoverSeconds      int64    `json:"cutoverSeconds,omitempty"`
-	Affected            []string `json:"affected"`
-	OverLimit           []string `json:"overLimit"`
-	Displaced           []string `json:"displaced"`
-	Current             *License `json:"current"`
-	Next                *License `json:"next"`
-	ProductRevision     int64    `json:"productRevision"`
-	AsOf                int64    `json:"asOf"`
-	Repeated            bool     `json:"repeated"`
+	ArchiveBatch        *LicenseArchiveBatch `json:"archiveBatch,omitempty"`
+	Occupied            []string             `json:"occupied"`
+	DestinationRevision int64                `json:"destinationRevision,omitempty"`
+	DeviceRevision      int64                `json:"deviceRevision,omitempty"`
+	CutoverSeconds      int64                `json:"cutoverSeconds,omitempty"`
+	Affected            []string             `json:"affected"`
+	OverLimit           []string             `json:"overLimit"`
+	Displaced           []string             `json:"displaced"`
+	Current             *License             `json:"current"`
+	Next                *License             `json:"next"`
+	ProductRevision     int64                `json:"productRevision"`
+	AsOf                int64                `json:"asOf"`
+	Repeated            bool                 `json:"repeated"`
 }
 type LicenseReview struct {
 	Change LicenseChange `json:"change"`

@@ -6,6 +6,7 @@ export const states: Record<string, string> = {
 export const titles: Record<string, string> = {
   issue: '签发许可', renew: '续期', shorten: '缩期', revoke: '吊销许可', restore: '恢复许可',
   recovery_hold: '快照恢复待核对',
+  archive_batch: '批量归档',
   ban: '封禁许可', unban: '解除封禁', archive: '归档', unarchive: '取回归档', cleanup: '清理归档',
   transfer: '换机', unbind: '解绑', limits: '调整上限', activate: '激活绑定', replace: '到期替换',
 }
@@ -16,6 +17,7 @@ const warnings: Record<string, string> = {
   ban: '封禁将解除绑定并停止授权。',
   unban: '解除封禁后仍处于吊销状态。',
   archive: '将移出当前许可清单，结束其余绑定并收回席位。归档后可取回或清理。',
+  archive_batch: '只归档下列许可。剩余绑定将结束，取回归档也不会恢复绑定。不会清理许可或自动处理下一批。',
   unarchive: '取回后保留原许可状态，已结束的绑定不会恢复。',
   cleanup: '永久清除许可摘要、提示和权益，保留审计。此操作无法撤销。',
   transfer: '旧绑定立即失效，新安装需使用自己的身份与绑定。',
@@ -115,13 +117,22 @@ export function snapshot(v: LicenseImpact, change: LicenseChange) {
   const renewalDate = change.action === 'renew' && change.months && v.current?.state === 'expired'
     ? Math.floor((v.asOf + 8 * 3600 * 1000) / (day * 1000)) : undefined
   return JSON.stringify([v.current, v.next?.state, v.next?.terms, v.productRevision, v.destinationRevision, v.deviceRevision,
-    v.affected, v.occupied, v.displaced, v.overLimit, v.repeated, renewalDate])
+    v.affected, v.occupied, v.displaced, v.overLimit, v.repeated, renewalDate, v.archiveBatch])
 }
 
 export function summary(c: LicenseChange, impact: LicenseImpact): [string, string][] {
   const rows: [string, string][] = [['产品标识', c.productId]]
   const { current, next } = impact
   if (impact.productRevision) rows.push(['产品修订', String(impact.productRevision)])
+  if (impact.archiveBatch && c.before) {
+    const { entries, more } = impact.archiveBatch
+    rows.push(['严格早于', new Date(c.before).toISOString()], ['纳入状态', c.includeRevoked ? '已到期、已吊销' : '仅已到期'],
+      ['本批归档', entries.length + ' 份' + (more ? ' · 还有符合条件的许可，需另行预览' : '')])
+    entries.forEach((v, i) => rows.push(['许可 ' + (i + 1),
+      v.id + ' · 修订 ' + v.revision + ' · ' + states[v.state] + ' · ' +
+      (v.state === 'revoked' ? '最后变更 ' : '到期 ') + new Date(v.referenceAt).toISOString() + ' · 结束绑定 ' + v.bindings + ' 个']))
+    if (impact.affected.length) rows.push(['影响安装', impact.affected.join('、')])
+  }
   if (c.terms) {
     const t = c.terms
     if (c.cutover) {
