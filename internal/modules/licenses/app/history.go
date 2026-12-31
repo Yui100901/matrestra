@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"math"
 
 	"github.com/Yui100901/matrestra/api"
 	products "github.com/Yui100901/matrestra/internal/modules/products/contract"
@@ -41,20 +42,16 @@ func (s *Service) History(ctx context.Context, q api.LicenseHistoryQuery) (api.L
 // pages. Never reinterpret a corrupt migration event as a valid deadline.
 func history(ctx context.Context, tx *sql.Tx, space string, q api.LicenseHistoryQuery) (api.LicenseHistoryPage, error) {
 	out := api.LicenseHistoryPage{Events: []api.LicenseEvent{}}
-	query := `SELECT action,subject,revision,at,expires_at,duration_seconds,duration_months FROM license_events e
+	last := int64(math.MaxInt64)
+	if q.Before > 0 {
+		last = q.Before - 1
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT action,subject,revision,at,expires_at,duration_seconds,duration_months FROM license_events e
  WHERE space_id=? AND license_id=? AND (revision<>1 OR NOT EXISTS(
  SELECT 1 FROM license_cutovers c WHERE c.space_id=e.space_id AND c.license_id=e.license_id) OR (
- e.action='licenses.issue' AND typeof(e.at)='integer' AND typeof(e.expires_at)='integer' AND typeof(e.duration_seconds)='integer' AND typeof(e.duration_months)='integer'))`
-	args := []any{space, q.ID}
-	if q.Before != 0 {
-		query += " AND revision<?"
-		args = append(args, q.Before)
-	}
-	if q.Action != "" {
-		query += " AND action=?"
-		args = append(args, "licenses."+q.Action)
-	}
-	rows, err := tx.QueryContext(ctx, query+" ORDER BY revision DESC LIMIT ?", append(args, q.Limit+1)...)
+ e.action='licenses.issue' AND typeof(e.at)='integer' AND typeof(e.expires_at)='integer' AND typeof(e.duration_seconds)='integer' AND typeof(e.duration_months)='integer'))
+ AND revision<=? AND (?='' OR action=?) ORDER BY revision DESC LIMIT ?`,
+		space, q.ID, last, q.Action, "licenses."+q.Action, q.Limit+1)
 	if err != nil {
 		return out, err
 	}
