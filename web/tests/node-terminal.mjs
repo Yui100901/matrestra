@@ -12,7 +12,7 @@ import { launch } from './runtime.mjs'
 const browser = await launch()
 try {
   await withConnectedServer(browser, 'complete', async ({ admin, page, user, url, call, host, target, runtime }) => {
-    await assign(admin, url, user.id, '终端诊断', ['ssh.read', 'ssh.use', 'identity.read', 'identity.enroll', 'ops.read', 'ops.command'])
+    await assign(admin, url, user.id, '终端诊断', ['ssh.read', 'ssh.use', 'identity.read', 'identity.enroll', 'ops.read', 'ops.command', 'platform.audit'])
     const peer = await call('nodes/save', { change: { action: 'create', typeId: 'builtin.server', version: 1,
       name: '仅出站', endpoints: [] } })
     const bin = join(runtime.root, 'matrestra-node')
@@ -60,6 +60,8 @@ try {
       }, { times: 1 })
       await button(dialog, '确认执行 2 台').click()
       await dialog.getByText(/提交结果不明/).waitFor()
+      const auditLink = dialog.getByRole('link', { name: '查看批次审计' })
+      assert.equal(await auditLink.count(), 0)
       assert.equal(accepted, 1)
       await button(dialog, '核对批次回执').click()
       await dialog.getByText(/成功 2 台/).waitFor({ timeout: 30000 })
@@ -67,6 +69,18 @@ try {
       await dialog.getByText(/linux [0-9]+\./).waitFor()
       assert.equal(await dialog.getByText(/fixture-hidden|not-public/).count(), 0)
       assert.equal((await host.control()).commands, 1)
+      const [audit] = await Promise.all([page.waitForEvent('popup'), auditLink.click()])
+      try {
+        await audit.getByRole('article', { name: 'ops.diagnostic.accept', exact: true }).waitFor()
+        for (const channel of ['agent', 'ssh']) {
+          const success = audit.getByRole('article', { name: 'ops.diagnostic.' + channel + '.success', exact: true })
+          assert.equal(await success.count(), 1)
+        }
+        const id = new URL(audit.url()).searchParams.get('cause')
+        assert.ok(id && (await dialog.innerText()).includes(id))
+      } finally {
+        await audit.close()
+      }
       await button(dialog, '核对本机回执').first().click()
       await page.setViewportSize({ width: 320, height: 850 })
       await noOverflow(page)

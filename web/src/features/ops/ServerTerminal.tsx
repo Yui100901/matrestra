@@ -4,6 +4,7 @@ import { Failure, type Client, reason } from '../../api/client'
 import type { Device, OpsDiagnosticChange, OpsDiagnosticReceipt, Server, Ticket } from '../../api/generated'
 import { newRequestId } from '../../api/requestId'
 import { connected } from '../../patterns/deviceSession'
+import { PageLink } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
 import s from '../../patterns/Fields.module.css'
 import terminal from './Terminal.module.css'
@@ -193,6 +194,8 @@ export default function ServerTerminal({ client, servers, agents, now, ssh, clos
         <strong>成功 {rows.filter(v => v.status === 'success').length} 台 · 处理中 {rows.filter(pending).length} 台 ·
           待核对 {rows.filter(v => v.status === 'unknown').length} 台</strong>
         <div className={s.code}>操作号 {batch}</div>
+        {!uncertain && rows.some(v => v.id === batch && v.createdAt > 0) &&
+          <PageLink to="audit" params={{ cause: batch }} label="查看批次审计" newTab />}
       </div>}
       {history && <strong>{history} · 本人最近 10 条回执{!rows.length && ' · 暂无记录'}</strong>}
       {!!rows.length && <div className={terminal.grid}>{rows.map(v => <Receipt key={v.id + v.nodeId} row={v} busy={busy}
