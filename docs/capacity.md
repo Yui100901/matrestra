@@ -37,6 +37,23 @@ foreach ($w in $waves | Where-Object { $null -ne $_.Wave }) {
 }
 ```
 
+### Linux 同组资源取样
+
+在分配了独立 cgroup v2 的 Linux 环境，可用 `--linux-cgroup` 随短样本同时记录资源计数。需要本进程能读取 `cpu.stat`、`cpu.max`、`memory.current`、`memory.max`、`memory.events` 和 `io.stat`。采样器不写系统设置，不需要特权。计数只覆盖当前控制组，包含同组其他进程，复测时请暂停无关构建和并行测试。
+
+```sh
+python3 -B tools/sample_capacity.py run-linux-01 --max-clients 100 --mixed --linux-cgroup
+python3 -B tools/sample_capacity_linux.py run-linux-01 short
+python3 -B tools/sample_capacity_linux.py run-linux-01 mixed
+```
+
+每组在测试程序启动前、运行中约每秒和结束后各采样。原始文件为同目录的 `short-linux.jsonl` 与 `mixed-linux.jsonl`，只保存聚合计数，不含路径、设备号和命令。核查时先独立验证业务窗口，再把各波计划起点至业务完成时刻对应到覆盖这段时间的最小完整采样区间。输出含业务文件和采样文件各自的 SHA-256，便于与首次生成的 `*-linux.json` 核对。
+
+- `from_ms`、`to_ms` 为取样区间的墙钟时间，`elapsed_us` 取自单调时钟。亚秒业务波次也按完整取样区间算资源，不能由此推断单笔延迟。
+- `cpu_cores` 按 CPU 累计用时增量除以经过时间，表示区间平均占用核数。`throttled_periods`、`periods`、`throttled_us` 分别为限流周期数、总周期数和累计限流微秒数，不能将累计限流时间直接加到心跳延迟上。
+- `max_memory_bytes` 是区间内采到的内存用量最大值。`oom_kills` 为内存不足终止数增量。`read_bytes`、`written_bytes`、`writes` 是控制组下各设备合计增量，不能替代单盘延迟。配额或内存上限为 0 表示本层没有设置上限。
+- 采样中发现设备集合变化时停止。时间回退、间隔超过 2.5 秒、累计计数回退、配额改变、窗口覆盖不全或缺少完成记录时拒绝生成资源结论。失败目录原样保留，使用新目录复测。该选项不改变心跳门槛和扩大档位的停止条件。
+
 ## 核算方法
 
 - **登记与占位**。按序号循环分配 HTTPS、WSS、MQTT TLS，每台一份许可、一个席位。登记耗时覆盖设备登记、连接证明和激活，设备资料、安装和通信通道预先准备。激活成功时只建立绑定，首跳后才有席位。心跳从调用 SDK 到收到并校验业务租约计时。传输层确认不计成功。
