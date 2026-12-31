@@ -17,7 +17,7 @@ func (s *Service) Audit(ctx context.Context) ([]api.AuditEntry, error) {
 func (s *Service) SearchAudit(ctx context.Context, in api.AuditQuery) (api.AuditPage, error) {
 	out := api.AuditPage{Items: []api.AuditEntry{}}
 	err := s.run(ctx, "audit.read", "platform.audit", func(ctx context.Context, tx *sql.Tx, a identity) error {
-		if len(in.Before) > 64 || in.Start < 0 || in.End < 0 || in.End > 0 && in.Start >= in.End ||
+		if in.Limit < 0 || in.Limit > 100 || len(in.Before) > 64 || in.Start < 0 || in.End < 0 || in.End > 0 && in.Start >= in.End ||
 			in.Field != "combined" && (in.Subject != "" || in.Target != "") {
 			return ErrInvalid
 		}
@@ -45,7 +45,7 @@ func (s *Service) SearchAudit(ctx context.Context, in api.AuditQuery) (api.Audit
 		default:
 			return ErrInvalid
 		}
-		filter := work.AuditFilter{Before: in.Before, Field: in.Field, Query: in.Query, Category: in.Category,
+		filter := work.AuditFilter{Limit: in.Limit, Before: in.Before, Field: in.Field, Query: in.Query, Category: in.Category,
 			Subject: in.Subject, Target: in.Target, Outcome: in.Outcome, Start: in.Start, End: in.End}
 		directory, err := s.auditContext(ctx, tx, a, &filter)
 		if err != nil {

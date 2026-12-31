@@ -8,6 +8,7 @@ import (
 )
 
 type AuditFilter struct {
+	Limit                                 int
 	Category, ActionAlias                 string
 	People, Subjects, Targets, Operations []string
 	Before, Field, Query, Outcome         string
@@ -67,7 +68,12 @@ func (b *Bus) HasBusinessTrace(ctx context.Context, tx *sql.Tx, space, cause str
 // transaction. Resolve the last row's random ID within the same space. The
 // global sequence and activity in other spaces never leave the database.
 func (b *Bus) AuditPage(ctx context.Context, tx *sql.Tx, space string, filter AuditFilter) ([]AuditHit, string, error) {
-	const size = 100
+	size := filter.Limit
+	if size == 0 {
+		size = 100
+	} else if size < 0 || size > 100 {
+		return nil, "", ErrInvalid
+	}
 	var args []any
 	// Encode ID sets once. Filtering a page after LIMIT can miss the only
 	// human event in thousands of device exchanges.

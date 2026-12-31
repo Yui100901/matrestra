@@ -5836,6 +5836,7 @@ export interface AuditPage {
   next: string;
 }
 export interface AuditQuery {
+  limit?: number;
   category?: string;
   subject?: string;
   target?: string;
