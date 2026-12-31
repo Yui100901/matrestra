@@ -8,6 +8,7 @@ import { LoadState } from '../../ui'
 import { describe, moduleName } from './moduleGuide'
 import s from '../../patterns/Fields.module.css'
 import { checksByModule } from './readiness'
+import InstanceMetrics from './InstanceMetrics'
 import FeatureReadiness from './FeatureReadiness'
 import { HostChecks, HostOverview } from './HostChecks'
 import { settings, type CheckTarget } from './hostSettings'
@@ -86,6 +87,8 @@ export default function ModuleDetails({ client, account, item, list, locate, tar
           <Targets client={client} /> : <div>查看目标还需服务读取权限。</div>)}
         {!item.checks?.length && item.id !== 'identity' && <div>此模块仅核对安装、启停和依赖，未验证外部资源。</div>}
       </div>
+      {item.id === 'platform' && !read.stale && account.member.installationRoot && account.permissions.includes('platform.modules') &&
+        <InstanceMetrics client={client} />}
       {ExecutionSettings && <ExecutionSettings client={client} />}
       {item.id === 'platform' ? <HostOverview item={item} list={list} locate={locate} /> :
         <HostChecks item={item} target={target} read={read} account={account} identityEnabled={active('identity')} />}

@@ -99,6 +99,9 @@ func TestHTTPSSoftwareAdmissionAndActivation(t *testing.T) {
 	h.inject(t, `CREATE TRIGGER fail_binding BEFORE INSERT ON license_activations BEGIN SELECT RAISE(ABORT,'injected'); END;`)
 	_, err = a.Activate(ctx, first)
 	expectRejection(t, err, device.Unavailable)
+	if h.bus.Devices.Failed.Load() != 1 || h.bus.Devices.Active.Load() != 0 {
+		t.Fatal("rolled back exchange not counted separately")
+	}
 	failed := a.last
 	signed, err := device.Parse(failed)
 	if err != nil {

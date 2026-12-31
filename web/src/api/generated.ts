@@ -5572,6 +5572,31 @@ export interface ModuleStatus {
   settings: Array<string>;
   checks?: Array<ModuleCheck>;
 }
+export interface ConnectionPool {
+  limit: number;
+  inUse: number;
+  open: number;
+  waits: number;
+  waitSeconds: number;
+}
+export interface ExchangeTotals {
+  active: number;
+  accepted: number;
+  rejected: number;
+  unavailable: number;
+  failed: number;
+}
+export interface InstanceMetrics {
+  at: number;
+  uptimeSeconds: number;
+  heapBytes: number;
+  goroutines: number;
+  reads: ConnectionPool;
+  writes: ConnectionPool;
+  failedWrites: number;
+  devices: ExchangeTotals;
+  scrapeEnabled: boolean;
+}
 export interface InstanceBackup {
   id: string;
   createdAt: number;
@@ -6609,6 +6634,7 @@ export interface Requests {
   health: undefined;
   ready: undefined;
   modules: undefined;
+  instanceMetrics: undefined;
   instanceBackups: undefined;
   instanceBackupReview: InstanceBackupReview;
   instanceBackupCreate: InstanceBackupCreate;
@@ -7071,6 +7097,7 @@ export interface Responses {
   health: Health;
   ready: Health;
   modules: Array<ModuleStatus>;
+  instanceMetrics: InstanceMetrics;
   instanceBackups: InstanceBackups;
   instanceBackupReview: Ticket;
   instanceBackupCreate: InstanceBackup;
@@ -7533,6 +7560,7 @@ export const endpoints = {
   health: { method: "GET", path: "/healthz" }, // Health
   ready: { method: "GET", path: "/readyz" }, // Health
   modules: { method: "GET", path: "/api/v1/modules" }, // Array<ModuleStatus>
+  instanceMetrics: { method: "GET", path: "/api/v1/instance/metrics" }, // InstanceMetrics
   instanceBackups: { method: "GET", path: "/api/v1/instance/backups" }, // InstanceBackups
   instanceBackupReview: { method: "POST", path: "/api/v1/instance/backups/review" }, // Ticket
   instanceBackupCreate: { method: "POST", path: "/api/v1/instance/backups/create" }, // InstanceBackup

@@ -2,6 +2,7 @@ package config
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"os"
@@ -28,7 +29,29 @@ func Keygen(name string) error {
 }
 
 func (c Config) Key() ([]byte, error) {
-	path, err := filepath.Abs(c.KeyFile)
+	return privateKey(c.KeyFile, c.Data)
+}
+
+// MetricsToken is an independent read-only credential. Never give the
+// scraper the installation key, even if the two files have different names.
+func (c Config) MetricsToken(master []byte) ([]byte, error) {
+	if c.MetricsTokenFile == "" {
+		return nil, nil
+	}
+	dirs := []string{c.Data}
+	if c.WebDir != "" {
+		dirs = append(dirs, c.WebDir)
+	}
+	token, err := privateKey(c.MetricsTokenFile, dirs...)
+	if err != nil || subtle.ConstantTimeCompare(token, master) == 1 {
+		clear(token)
+		return nil, errors.New("need a separate private metrics token outside data and web directories")
+	}
+	return token, nil
+}
+
+func privateKey(file string, outside ...string) ([]byte, error) {
+	path, err := filepath.Abs(file)
 	if err != nil {
 		return nil, ErrKeyFile
 	}
@@ -36,16 +59,18 @@ func (c Config) Key() ([]byte, error) {
 	if err != nil {
 		return nil, ErrKeyFile
 	}
-	dir, err := filepath.Abs(c.Data)
-	if err != nil {
-		return nil, ErrKeyFile
-	}
-	if real, err := filepath.EvalSymlinks(dir); err == nil {
-		dir = real
-	}
-	rel, err := filepath.Rel(dir, path)
-	if err == nil && filepath.IsLocal(rel) {
-		return nil, ErrKeyFile
+	for _, root := range outside {
+		dir, err := filepath.Abs(root)
+		if err != nil {
+			return nil, ErrKeyFile
+		}
+		if real, err := filepath.EvalSymlinks(dir); err == nil {
+			dir = real
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err == nil && filepath.IsLocal(rel) {
+			return nil, ErrKeyFile
+		}
 	}
 	info, err := os.Stat(path)
 	if err != nil || !info.Mode().IsRegular() || info.Size() > 66 || (runtime.GOOS != "windows" && info.Mode().Perm()&0077 != 0) {
@@ -55,6 +80,7 @@ func (c Config) Key() ([]byte, error) {
 	if err != nil {
 		return nil, ErrKeyFile
 	}
+	defer clear(contents)
 	b, err := hex.DecodeString(strings.TrimSpace(string(contents)))
 	if err != nil || len(b) != 32 {
 		return nil, ErrKeyFile

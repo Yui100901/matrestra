@@ -54,7 +54,22 @@ func (s *Service) ExchangeHTTPS(ctx context.Context, packet []byte, effect Effec
 	return s.exchange(ctx, packet, effect, Link{Channel: "https"})
 }
 
-func (s *Service) exchange(ctx context.Context, packet []byte, effect Effect, link Link) (device.Response, error) {
+func (s *Service) exchange(ctx context.Context, packet []byte, effect Effect, link Link) (reply device.Response, failure error) {
+	counts := &s.Bus.Devices
+	counts.Active.Add(1)
+	defer func() {
+		counts.Active.Add(-1)
+		switch {
+		case failure != nil || reply.Code == "":
+			counts.Failed.Add(1)
+		case reply.Code == device.OK:
+			counts.Accepted.Add(1)
+		case reply.Code == device.Unavailable:
+			counts.Unavailable.Add(1)
+		default:
+			counts.Rejected.Add(1)
+		}
+	}()
 	reject := func(code device.Code) device.Response { return device.Reply(s.Bus.Now(), device.Request{}, code) }
 	if len(packet) > device.DataLimit {
 		return reject(device.TooLarge), nil

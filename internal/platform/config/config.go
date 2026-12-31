@@ -14,6 +14,7 @@ import (
 )
 
 type Config struct {
+	MetricsTokenFile string `json:"metricsTokenFile"`
 	MQTTURL          string `json:"mqttUrl"`
 	MQTTUser         string `json:"mqttUser"`
 	MQTTPasswordFile string `json:"mqttPasswordFile"`
@@ -35,7 +36,7 @@ func Load(args []string, lookup func(string) (string, bool)) (Config, error) {
 	fs.SetOutput(io.Discard)
 	seen := map[string]bool{}
 	values := map[string]string{}
-	for _, name := range []string{"config", "listen", "data", "key-file", "web-dir", "device-listen", "device-cert", "device-key", "mqtt-url", "mqtt-user", "mqtt-password-file", "mqtt-ca"} {
+	for _, name := range []string{"config", "listen", "metrics-token-file", "data", "key-file", "web-dir", "device-listen", "device-cert", "device-key", "mqtt-url", "mqtt-user", "mqtt-password-file", "mqtt-ca"} {
 		fs.Func(name, "", func(value string) error {
 			if seen[name] || strings.TrimSpace(value) == "" {
 				return errors.New("duplicate or empty flag")
@@ -91,7 +92,7 @@ func Load(args []string, lookup func(string) (string, bool)) (Config, error) {
 	if seen["web-dir"] {
 		c.WebDir = values["web-dir"]
 	}
-	for name, p := range map[string]*string{"device-listen": &c.DeviceListen, "device-cert": &c.DeviceCert, "device-key": &c.DeviceKey, "mqtt-url": &c.MQTTURL, "mqtt-user": &c.MQTTUser, "mqtt-password-file": &c.MQTTPasswordFile, "mqtt-ca": &c.MQTTCA} {
+	for name, p := range map[string]*string{"metrics-token-file": &c.MetricsTokenFile, "device-listen": &c.DeviceListen, "device-cert": &c.DeviceCert, "device-key": &c.DeviceKey, "mqtt-url": &c.MQTTURL, "mqtt-user": &c.MQTTUser, "mqtt-password-file": &c.MQTTPasswordFile, "mqtt-ca": &c.MQTTCA} {
 		if val, ok := lookup("MATRESTRA_" + strings.ReplaceAll(strings.ToUpper(name), "-", "_")); ok {
 			*p = val
 		}

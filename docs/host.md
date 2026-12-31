@@ -16,6 +16,8 @@ out/matrestra serve --data ./data --key-file ./master.key --listen 127.0.0.1:733
 
 `GET /healthz` 返回存活状态 `ok`，`GET /readyz` 返回接流量状态 `ready`。Ctrl+C 或 SIGTERM 停止接流量，给在途请求 15 秒完成。错误响应含 `code`、`requestId`，以服务端生成的 `X-Request-ID` 关联。启动诊断只返回安全类别，不回显配置、请求或内部错误。
 
+安装超级管理员可在「模块管理 → 宿主配置自检」查看[实例运行指标](instance-metrics.md)。可用独立的只读采集令牌开启 Prometheus，默认关闭。
+
 配置按命令行、环境、JSON、默认值依次取优先项。`--config FILE` 接收 `data`、`listen`、`keyFile`、`webDir`。对应 `MATRESTRA_DATA`、`MATRESTRA_LISTEN`、`MATRESTRA_KEY_FILE`、`MATRESTRA_WEB_DIR` 与 `--data`、`--listen`、`--key-file`、`--web-dir`。数据目录必填，监听默认 `127.0.0.1:7331`。检查目录权限、IP 和端口占用。未知字段、重复参数、无效端口在监听前失败。禁止将私密配置提交到仓库。
 
 设备端另有一组需同时提供的可选参数 `deviceListen`、`deviceCert` 和 `deviceKey`，对应的命令行参数和环境变量见[独立设备入口](device-v1.md)。安装授权中心时请使用[对应的主程序和网页组合](license-center.md)。
