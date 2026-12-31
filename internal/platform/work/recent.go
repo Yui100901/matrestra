@@ -19,7 +19,7 @@ type AuditFilter struct {
 // The accept marker and the event must be in the very same space.
 const businessTrace = `EXISTS(SELECT 1 FROM audit_records m
  WHERE m.space_id=r.space_id AND m.cause=r.cause AND (m.action IN ('batches.accept','actions.accept')
- OR (m.action='ops.host_accept' AND m.outcome='ok' AND m.target=m.cause)))`
+ OR (m.action IN ('ops.host_accept','ops.diagnostic.accept') AND m.outcome='ok' AND m.target=m.cause)))`
 
 // A search result contains only matched field names, never additional
 // directory entries or the original (unredacted) trace.

@@ -157,6 +157,9 @@ func TestHTTPSNodeExclusiveRenewal(t *testing.T) {
 		t.Fatal("renewal")
 	}
 	advance(16 * time.Minute)
+	if v := h.currentDevice(t); v.Online || v.NodeAgent || v.AgentLastSeen == 0 {
+		t.Fatal("expired connection exposed as active")
+	}
 	if c.ConnectServer(ctx, previous) != nil || c.Generation() <= previous {
 		t.Fatal("idle reconnect")
 	}

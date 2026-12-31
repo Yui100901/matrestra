@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/Yui100901/matrestra/api"
@@ -80,11 +81,38 @@ func BeforeResume(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
+// Each transition removes one row from the active index and appends
+// its audit record in the same drain or restore transaction. A restored
+// snapshot cannot prove that even a queued command was never started.
+func stopDiagnostics(ctx context.Context, tx *sql.Tx, space string, now int64, restored bool) error {
+	audit := work.Bus{Now: func() time.Time { return time.UnixMilli(now) }}
+	s := Service{Runtime: access.Runtime{Bus: &audit}}
+	for {
+		var id, node string
+		err := tx.QueryRowContext(ctx, `SELECT operation_id,node_id FROM ops_diagnostics
+ WHERE space_id=? AND status IN ('queued','offered','running') LIMIT 1`, space).Scan(&id, &node)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		d, err := findDiagnostic(ctx, tx, space, id, node)
+		if err != nil {
+			return err
+		}
+		status := "cancelled"
+		if restored || d.Status == "running" {
+			status = "unknown"
+		}
+		if err := s.transition(ctx, tx, &d, status, "interrupted", ""); err != nil {
+			return err
+		}
+	}
+}
+
 func stopBatches(ctx context.Context, tx *sql.Tx, space string, now int64, restored bool) error {
-	// Never resume a mixed batch from a restored or stopped space. A
-	// snapshot taken before a start cannot prove the command never ran.
-	if _, err := tx.ExecContext(ctx, `UPDATE ops_diagnostics SET status=CASE WHEN status='running' OR ? THEN 'unknown' ELSE 'cancelled' END,
- reason='interrupted' WHERE space_id=? AND status IN ('queued','offered','running')`, restored, space); err != nil {
+	if err := stopDiagnostics(ctx, tx, space, now, restored); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, "DELETE FROM ops_previews WHERE space_id=?", space); err != nil {

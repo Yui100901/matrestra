@@ -43,7 +43,7 @@ export type Entry = {
     node: NodeDetail; checking: boolean; section: string; changed: () => void; preferred?: string
     editEndpoint?: (value: NodeEndpoint) => void
   }>
-  serverTerminal?: ComponentType<{ client: Client; servers: Server[]; agents?: Device[]; ssh: boolean; close: () => void }>
+  serverTerminal?: ComponentType<{ client: Client; servers: Server[]; agents?: Device[]; now: number; ssh: boolean; close: () => void }>
   HostCommands?: ComponentType<{ client: Client; node: NodeDetail; detail: SSHDetail; disabled: boolean }>
   ServicePortal?: ComponentType<Context>
   ProjectPanel?: ComponentType<Context & { project: Project; embedded: boolean }>

@@ -56,7 +56,7 @@ export default function NodeAgent({ context, server, device, now, refresh, error
       {problem && <Alert type="info" title={problem} />}
       {(caps.error || modules.error || tls.error) && <Alert type="warning" title={caps.error || modules.error || tls.error} />}
       {device && <Details values={[
-        ['当前通道', device.channel ? device.channel.toUpperCase() + (device.nodeAgent ? ' · 节点代理' : ' · 其他终端') : '无活动会话'],
+        ['当前通道', connected(device, now) && device.channel ? device.channel.toUpperCase() + (device.nodeAgent ? ' · 节点代理' : ' · 其他终端') : '无活动会话'],
         ['只读诊断', !connected(device, now) || !device.nodeAgent ? '无在线代理' :
           device.agentDiagnostics ? '本机已开启，执行前仍需授权' : '未开启'],
         ['最近代理通信', date(device.agentLastSeen)], ['会话代次', String(device.generation || '—')],

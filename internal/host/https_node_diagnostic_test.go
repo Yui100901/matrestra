@@ -25,6 +25,7 @@ import (
 
 type diagnosticLab struct {
 	wire terminal.Transport
+	stop func()
 	peer simulatedDevice
 	*opsLab
 	d          *deviceLab
@@ -50,7 +51,7 @@ func nodeDiagnostics(t *testing.T) *diagnosticLab {
 	node, peer := create("出站节点"), create("对照节点")
 	d := makeDeviceLab(t, h.roleLab, manager, node)
 	advance := h.wireClock()
-	send, _, _, _ := startChannel(t, h.roleLab)
+	send, _, _, stop := startChannel(t, h.roleLab)
 	config, err := opsConfiguration()
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +78,7 @@ func nodeDiagnostics(t *testing.T) *diagnosticLab {
 	if err = c.ConnectNode(t.Context(), 0, terminal.NodeOptions{Diagnostics: true}); err != nil {
 		t.Fatal(err)
 	}
-	return &diagnosticLab{wire: send, peer: x, opsLab: h, d: d, t: t, c: c, advance: advance,
+	return &diagnosticLab{wire: send, stop: stop, peer: x, opsLab: h, d: d, t: t, c: c, advance: advance,
 		agent: api.OpsDiagnosticTarget{NodeID: node.ID, NodeRevision: node.Revision, Channel: "agent"},
 		ssh:   api.OpsDiagnosticTarget{NodeID: peer.ID, NodeRevision: peer.Revision, Channel: "ssh"}}
 }

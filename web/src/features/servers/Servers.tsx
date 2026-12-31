@@ -179,7 +179,7 @@ export default function Servers(context: Context) {
   return <div className={s.stack}>
     {results}
     {Terminal && terminal && !context.interrupted && <Suspense fallback={null}>
-      <Terminal client={client} servers={terminal} ssh={seeSSH} agents={seeAgent ? agents.data ?? [] : undefined}
+      <Terminal client={client} now={now} servers={terminal} ssh={seeSSH} agents={seeAgent ? agents.data ?? [] : undefined}
         close={() => showTerminal(undefined)} />
     </Suspense>}
     {failure && <Alert type="warning" title={failure} action={<Button onClick={refresh}>重试</Button>} />}

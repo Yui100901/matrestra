@@ -169,6 +169,11 @@ func (s *Service) List(ctx context.Context) ([]api.Device, error) {
 				}
 				v.ChannelReady = ready[v.Channel]
 			}
+			// A timed-out session may remain in storage until another
+			// challenge. Never advertise its opt-ins as current capabilities.
+			if !v.Online || !v.ChannelReady {
+				v.NodeAgent, v.AgentMetrics, v.AgentDiagnostics = false, false, false
+			}
 			out = append(out, v)
 		}
 		return nil

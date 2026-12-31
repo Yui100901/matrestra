@@ -26,6 +26,18 @@ func allowed(file, imp string) bool {
 	if strings.Contains(strings.ToLower(imp), "yui100901/veyops") || strings.Contains(imp, "nexus-core") {
 		return false
 	}
+	// The optional outbound node uses public device messages and native
+	// counters. Keep host services, shell execution and SSH out of the
+	// production client, including the Windows-only service sources.
+	if strings.HasPrefix(file, "cmd/matrestra-node/") || strings.HasPrefix(file, "internal/nodeagent/") {
+		if imp == "os/exec" || imp == "golang.org/x/crypto/ssh" || strings.HasPrefix(imp, "golang.org/x/crypto/ssh/") {
+			return false
+		}
+		if strings.HasPrefix(imp, project) {
+			return dep == "internal/nodeagent" || strings.HasPrefix(dep, "internal/nodeagent/") ||
+				dep == "protocol/device" || dep == "sdk/terminal"
+		}
+	}
 	if strings.HasPrefix(file, "internal/platform/") && (strings.HasPrefix(dep, "internal/modules/") || strings.HasPrefix(dep, "internal/host")) {
 		return false
 	}
@@ -285,6 +297,13 @@ func TestCounterexamples(t *testing.T) {
 		{file, "github.com/Yui100901/veyops/internal/store", false},
 		{"internal/platform/store/db.go", project + "internal/modules/iam/store", false},
 		{"internal/host/adapter.go", project + "internal/modules/delivery/app", true},
+		{"cmd/matrestra-node/main.go", project + "internal/nodeagent", true},
+		{"internal/nodeagent/session.go", project + "sdk/terminal", true},
+		{"internal/nodeagent/diagnostic.go", project + "internal/nodeagent/metrics", true},
+		{"cmd/matrestra-node/service_windows.go", project + "internal/host", false},
+		{"internal/nodeagent/session.go", project + "internal/modules/licenses/app", false},
+		{"internal/nodeagent/diagnostic.go", "os/exec", false},
+		{"internal/nodeagent/diagnostic.go", "golang.org/x/crypto/ssh", false},
 	} {
 		quote := strconv.Quote(tc.imp)
 		err := checkGo(tc.file, []byte("package example\nimport alias "+quote), nil)

@@ -51,7 +51,7 @@ try {
     await bootstrap(admin,url,code)
     await enable(admin,url,'catalog','nodes','identity','https','telemetry','vault','ssh','services','logs','ops')
     const user = await member(admin,page,url,'nodeadmin')
-    await assign(admin,url,user.id,'Node operator',['nodes.types','nodes.create','nodes.read','identity.enroll','identity.read','identity.revoke','telemetry.read','ops.read','ops.command'])
+    await assign(admin,url,user.id,'Node operator',['nodes.types','nodes.create','nodes.read','identity.enroll','identity.read','identity.revoke','telemetry.read','ops.read','ops.command','platform.audit'])
     const n = await api(page,url,'nodes/save',{ change:{ action:'create',name:'Service',typeId:'builtin.server',version:2,endpoints:[] } })
     const { space } = await api(page,url,'me')
     const first = build(root,'1.0.0'), next = build(root,'1.0.1')
@@ -82,7 +82,12 @@ try {
     manage('start')
     await checkOnline()
     assert.ok(manage('status').includes('1.0.0'))
-    const firstSample = await api(page,url,'telemetry/read',{id:n.id})
+    const samples = () => api(page,url,'telemetry/read',{id:n.id})
+    let firstSample = await samples()
+    for (let i=0; i<40 && !firstSample.properties.some(p => p.field.key === 'disk_status' && p.actual?.generation === generation); i++) {
+      await delay(250)
+      firstSample = await samples()
+    }
     for (const key of ['system','architecture','cpu','disk','memory']) {
       const reading = firstSample.properties.find(p => p.field.key === key)?.actual
       assert.ok(reading && reading.generation === generation && !reading.stale, key + ' missing')
@@ -138,7 +143,18 @@ try {
     assert.ok(!existsSync(state) && !existsSync(app))
     if (win) ps("if ((Get-Service MatrestraNode -ErrorAction Ignore) -or (Get-Process matrestra-node -ErrorAction Ignore)) { exit 1 }")
     else assert.equal(run('sudo',['ps','-u','matrestra-node','--no-headers','-o','pid'],{failure:true}), '')
-    assert.equal((await current()).state,'revoked')
+    const retired = await current()
+    assert.ok(retired.state === 'revoked' && !retired.online && !retired.nodeAgent && retired.id === d.id)
+    const assets = await api(page,url,'nodes/servers')
+    assert.ok(assets.length === 1 && assets[0].id === n.id)
+    const trail = await api(page,url,'iam/audit/search',{field:'cause',query:receipt.id})
+    for (const action of ['ops.diagnostic.accept','ops.diagnostic.agent.running','ops.diagnostic.agent.success']) {
+      assert.equal(trail.items.filter(v => v.cause === receipt.id && v.action === action).length, 1)
+    }
+    const revocations = await api(page,url,'iam/audit/search',{field:'action',query:'identity.revoke'})
+    assert.ok(revocations.items.some(v => v.target === d.id && v.action === 'identity.revoke' && v.outcome === 'ok'))
+    const audit = JSON.stringify([trail,revocations])
+    assert.ok(!audit.includes(invite.code) && !audit.includes(publicKey))
     console.log('Passed service lifecycle, restricted state, real HTTPS, metrics, typed diagnostics and revocation',process.platform,process.arch)
   },run => run('setup-code'),'complete',{devices:true})
 } finally {

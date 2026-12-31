@@ -3,11 +3,13 @@ import { Alert, Button, Modal, Radio, Select, Tag } from 'antd'
 import { Failure, type Client, reason } from '../../api/client'
 import type { Device, OpsDiagnosticChange, OpsDiagnosticReceipt, Server, Ticket } from '../../api/generated'
 import { newRequestId } from '../../api/requestId'
+import { connected } from '../../patterns/deviceSession'
+import { PageLink } from '../../patterns/Navigation'
 import { useAction } from '../../patterns/useAction'
 import s from '../../patterns/Fields.module.css'
 import terminal from './Terminal.module.css'
 
-type Props = { client: Client; servers: Server[]; agents?: Device[]; ssh: boolean; close: () => void }
+type Props = { client: Client; servers: Server[]; agents?: Device[]; now: number; ssh: boolean; close: () => void }
 type Review = { change: OpsDiagnosticChange; ticket: Ticket }
 type Row = OpsDiagnosticReceipt
 const commands = [
@@ -55,7 +57,7 @@ function Receipt({ row: v, busy, read, cancel }: {
 
 // Never retain tickets in navigation state or browser storage. A failed
 // submission is followed by a receipt lookup, never another apply request.
-export default function ServerTerminal({ client, servers, agents, ssh, close }: Props) {
+export default function ServerTerminal({ client, servers, agents, now, ssh, close }: Props) {
   const action = useAction()
   const [command, select] = useState('uptime')
   const agent = (server: Server) => agents?.find(v => v.node.id === server.id && v.node.revision === server.revision)
@@ -175,7 +177,7 @@ export default function ServerTerminal({ client, servers, agents, ssh, close }: 
                 onChange={channel => choose({ ...channels, [v.id]: channel })} />
             </div>
             {channels[v.id] === 'agent' && <span className={s.muted}>{!d?.id ? '未登记或无查阅权限' :
-              !d.online ? '代理离线' : d.agentDiagnostics ? '已开启诊断 · 会话代次 ' + d.generation : '未开启只读诊断'}</span>}
+              !connected(d, now) || !d.nodeAgent ? '代理离线' : d.agentDiagnostics ? '已开启诊断 · 会话代次 ' + d.generation : '未开启只读诊断'}</span>}
             <div className={s.actions}>
               <Button disabled={busy || !channels[v.id]} onClick={() => preview([v])}>只发本机</Button>
               <Button disabled={busy} onClick={() => recent(v)}>最近回执</Button>
@@ -192,6 +194,8 @@ export default function ServerTerminal({ client, servers, agents, ssh, close }: 
         <strong>成功 {rows.filter(v => v.status === 'success').length} 台 · 处理中 {rows.filter(pending).length} 台 ·
           待核对 {rows.filter(v => v.status === 'unknown').length} 台</strong>
         <div className={s.code}>操作号 {batch}</div>
+        {!uncertain && rows.some(v => v.id === batch && v.createdAt > 0) &&
+          <PageLink to="audit" params={{ cause: batch }} label="查看批次审计" newTab />}
       </div>}
       {history && <strong>{history} · 本人最近 10 条回执{!rows.length && ' · 暂无记录'}</strong>}
       {!!rows.length && <div className={terminal.grid}>{rows.map(v => <Receipt key={v.id + v.nodeId} row={v} busy={busy}
