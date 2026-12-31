@@ -73,7 +73,7 @@ export default function LicenseRecord({ client, data, rights, busy, start }: Pro
         description="请暂停后续批次，核对首次签发记录和旧台账。无法读取的首签记录不会列入变更历史。" />}
       <p className={s.muted}>回退前先阻断新端调用并吊销许可，核对零绑定和零占席，再独立确认新端离线授权已到期。经授权后方可恢复旧端。</p>
     </Panel>}
-    <Seats data={data} transfer={rights.includes('licenses.transfer')} busy={busy} start={start} />
+    <Seats data={data} transfer={rights.includes('licenses.transfer')} reconfirm={rights.includes('licenses.reconfirm')} busy={busy} start={start} />
     <History key={v.id} client={client} data={data} />
   </>
 }

@@ -90,15 +90,16 @@ type LicenseLimits struct {
 	SeatLimit    int `json:"seatLimit"`
 }
 type LicenseBinding struct {
-	ID             string `json:"id"`
-	InstallationID string `json:"installationId"`
-	Generation     int64  `json:"generation"`
-	BoundAt        int64  `json:"boundAt"`
-	Online         bool   `json:"online"`
-	SeatSince      int64  `json:"seatSince"`
-	LastHeartbeat  int64  `json:"lastHeartbeat"`
-	SeatUntil      int64  `json:"seatUntil"`
-	GraceUntil     int64  `json:"graceUntil"`
+	ReactivationRequired bool   `json:"reactivationRequired,omitempty"`
+	ID                   string `json:"id"`
+	InstallationID       string `json:"installationId"`
+	Generation           int64  `json:"generation"`
+	BoundAt              int64  `json:"boundAt"`
+	Online               bool   `json:"online"`
+	SeatSince            int64  `json:"seatSince"`
+	LastHeartbeat        int64  `json:"lastHeartbeat"`
+	SeatUntil            int64  `json:"seatUntil"`
+	GraceUntil           int64  `json:"graceUntil"`
 }
 
 // LicenseCutoverReceipt comes from the first issuance event, even after

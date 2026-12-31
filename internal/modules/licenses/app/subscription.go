@@ -29,7 +29,7 @@ func (s *Service) Subscription(ctx context.Context, tx *sql.Tx, d identity.Subje
 		return zero, err
 	}
 	now := s.Bus.Now().UnixMilli()
-	if b.ID == "" || b.Device != d.DeviceID || b.Product != x.Product.ID || b.BoundAt > now || d.IdleUntil <= now {
+	if b.ID == "" || b.ReactivationRequired || b.Device != d.DeviceID || b.Product != x.Product.ID || b.BoundAt > now || d.IdleUntil <= now {
 		return zero, access.ErrDenied
 	}
 	v, err := load(ctx, tx, d.Space, api.LicenseRef{ID: b.License, ProductID: x.Product.ID}, now)

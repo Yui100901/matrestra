@@ -8,6 +8,7 @@ export const titles: Record<string, string> = {
   recovery_hold: '快照恢复待核对',
   archive_batch: '批量归档',
   entitlements: '调整权益',
+  reconfirm: '要求重新激活', reactivate: '已重新激活',
   ban: '封禁许可', unban: '解除封禁', archive: '归档', unarchive: '取回归档', cleanup: '清理归档',
   transfer: '换机', unbind: '解绑', limits: '调整上限', activate: '激活绑定', replace: '到期替换',
 }
@@ -20,6 +21,7 @@ const warnings: Record<string, string> = {
   archive: '将移出当前许可清单，结束其余绑定并收回席位。归档后可取回或清理。',
   archive_batch: '只归档下列许可。剩余绑定将结束，取回归档也不会恢复绑定。不会清理许可或自动处理下一批。',
   entitlements: '在线授权将按新权益核对。已发出的本地宽限可能持续至原截止时间。调整不改变期限、绑定和席位。',
+  reconfirm: '将释放这份许可的全部席位。下列安装需用原密钥重新激活，离线宽限可能持续至原截止。保留绑定和订阅期限，不影响设备连接与其他许可。',
   unarchive: '取回后保留原许可状态，已结束的绑定不会恢复。',
   cleanup: '永久清除许可摘要、提示和权益，保留审计。此操作无法撤销。',
   transfer: '旧绑定立即失效，新安装需使用自己的身份与绑定。',
@@ -171,7 +173,7 @@ export function summary(c: LicenseChange, impact: LicenseImpact): [string, strin
     if (c.destination) rows.push(['目标安装', c.destination], ['目标安装修订', String(impact.destinationRevision)],
       ['目标设备修订', String(impact.deviceRevision)])
     rows.push(['影响安装', impact.affected.join('、') || '无'])
-    if (['limits', 'shorten', 'ban', 'revoke', 'archive', 'transfer', 'unbind'].includes(c.action)) {
+    if (['limits', 'shorten', 'ban', 'revoke', 'archive', 'transfer', 'unbind', 'reconfirm'].includes(c.action)) {
       rows.push(['范围内实际占位', impact.occupied.length + ' 席'], ['占位的安装', impact.occupied.join('、') || '无'],
         ['将释放席位', impact.displaced.length + ' 席'], ['释放席位的安装', impact.displaced.join('、') || '无'])
     }

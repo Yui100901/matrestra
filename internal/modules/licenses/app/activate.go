@@ -46,8 +46,9 @@ func (s *Service) Activate(ctx context.Context, tx *sql.Tx, d identity.Subject, 
 	command := sha256.Sum256(material)
 	var prior []byte
 	var observed string
-	err = tx.QueryRowContext(ctx, `SELECT command_hash,binding_id FROM license_activations
- WHERE space_id=? AND device_id=? AND request_hash=?`, d.Space, d.DeviceID, request[:]).Scan(&prior, &observed)
+	var generation int64
+	err = tx.QueryRowContext(ctx, `SELECT command_hash,binding_id,binding_generation FROM license_activations
+ WHERE space_id=? AND device_id=? AND request_hash=?`, d.Space, d.DeviceID, request[:]).Scan(&prior, &observed, &generation)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return denied, err
 	}
@@ -71,7 +72,7 @@ func (s *Service) Activate(ctx context.Context, tx *sql.Tx, d identity.Subject, 
 	if err != nil {
 		return denied, err
 	}
-	if observed != "" && observed != b.ID {
+	if observed != "" && (observed != b.ID || generation != b.Generation || b.ReactivationRequired) {
 		return denied, access.ErrDenied
 	}
 	if b.ID != "" && b.Device != d.DeviceID {
@@ -85,10 +86,28 @@ func (s *Service) Activate(ctx context.Context, tx *sql.Tx, d identity.Subject, 
 		if err != nil {
 			return denied, err
 		}
+	} else if b.ReactivationRequired {
+		if b.BoundAt > now {
+			return denied, access.ErrDenied
+		}
+		result, err := tx.ExecContext(ctx, `UPDATE license_bindings SET reactivation_required=0
+ WHERE space_id=? AND id=? AND generation=? AND ended_at=0 AND reactivation_required=1`, d.Space, b.ID, b.Generation)
+		if err != nil {
+			return denied, err
+		}
+		if n, err := result.RowsAffected(); err != nil || n != 1 {
+			return denied, access.ErrConflict
+		}
+		a := access.Subject{Space: d.Space, Member: d.DeviceID, Principal: "device." + d.DeviceID}
+		v.Revision++
+		v.ChangedAt = now
+		if err := s.update(ctx, tx, a, "licenses.reactivate", v, 0); err != nil {
+			return denied, err
+		}
 	}
 	if observed == "" {
-		_, err := tx.ExecContext(ctx, `INSERT INTO license_activations(space_id,device_id,request_hash,command_hash,binding_id,at)
- VALUES(?,?,?,?,?,?)`, d.Space, d.DeviceID, request[:], command[:], b.ID, now)
+		_, err := tx.ExecContext(ctx, `INSERT INTO license_activations(space_id,device_id,request_hash,command_hash,binding_id,at,binding_generation)
+ VALUES(?,?,?,?,?,?,?)`, d.Space, d.DeviceID, request[:], command[:], b.ID, now, b.Generation)
 		if err != nil {
 			return denied, err
 		}

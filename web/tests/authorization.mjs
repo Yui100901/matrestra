@@ -115,6 +115,12 @@ try {
     const saveDefinition = async (label, title) => {
       definitionCalls.length = 0
       const save = admin.getByRole('button', { name: label, exact: true, disabled: false })
+      // A copied role has a long permission tree on a phone. Wait for
+      // layout, directory checks and the scroll to settle before focusing
+      // the off-screen save button. A trial click never submits the draft.
+      await save.click({ trial: true })
+      await save.focus()
+      assert.ok(await save.evaluate(el => el === document.activeElement), label)
       const [preview, response] = await Promise.all([
         admin.waitForResponse(url + '/api/v1/iam/changes/preview'),
         admin.waitForResponse(url + '/api/v1/iam/changes/apply'),

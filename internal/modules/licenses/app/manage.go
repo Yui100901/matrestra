@@ -19,7 +19,7 @@ var requestID = regexp.MustCompile(`^[a-zA-Z0-9_-]{12,96}$`)
 
 func permission(action string) string {
 	switch action {
-	case "issue", "renew", "shorten", "revoke", "ban", "archive", "cleanup", "transfer", "limits", "entitlements":
+	case "issue", "renew", "shorten", "revoke", "ban", "archive", "cleanup", "transfer", "limits", "entitlements", "reconfirm":
 		return "licenses." + action
 	case "unbind":
 		return "licenses.transfer"
