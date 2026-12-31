@@ -1,7 +1,7 @@
 import json
 import unittest
 
-from installation_guards import required, verify
+from installation_guards import incomplete, required, verify
 
 
 class InstallationGuards(unittest.TestCase):
@@ -29,3 +29,11 @@ class InstallationGuards(unittest.TestCase):
         lines = [json.dumps(dict(Package=p, Test=t, Action="pass")) for p, t in required("Windows")]
         with self.assertRaises(ValueError):
             verify("Linux", lines)
+
+    def test_only_list_missing_known_names(self):
+        rows = [dict(Package=p, Test=t, Action="pass") for p, t in sorted(required("Windows"))]
+        lines = [json.dumps(row) for row in rows[1:]]
+        self.assertEqual(incomplete("Windows", lines + [
+            b"partial", b"123", json.dumps(dict(rows[0], Action="fail", Output="private")),
+            json.dumps(dict(rows[0], Test="private")), json.dumps(dict(rows[0], Test=[])),
+        ]), [rows[0]["Test"]])
