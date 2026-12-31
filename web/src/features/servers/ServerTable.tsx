@@ -1,3 +1,4 @@
+import { AgentStatus } from './NodeAgent'
 import { Button, Checkbox } from 'antd'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { Access, addresses, ConnectionActions, type ServerItem, Usage } from './ServerCard'
@@ -23,6 +24,7 @@ export default function ServerTable({ rows, ssh, metrics }: { rows: ServerItem[]
               {selectable && <Checkbox aria-label={'选择 ' + server.name} checked={selected} onChange={e => toggle(e.target.checked)} />}
               <button className={css.name} onClick={() => navigate('/console/servers?' + new URLSearchParams({ server: server.id }))}>{server.name}</button>
             </div>
+            {item.agent && <AgentStatus device={item.agent} now={item.now} />}
             {!!tags.length && <span className={css.info} title={tags.join(' · ')}>{tags.slice(0, 2).join(' · ')}{tags.length > 2 && ' 等 ' + tags.length + ' 项'}</span>}
           </td>
           <td className={css.endpoint}>{status?.login && <div>{status.login}</div>}{status?.address ?? (addresses(server) || '未登记地址')}</td>

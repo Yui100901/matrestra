@@ -1,8 +1,9 @@
+import NodeAgent, { AgentStatus } from './NodeAgent'
 import { Suspense } from 'react'
 import { Alert, Button, Tag } from 'antd'
 import { ArrowLeftOutlined } from '@ant-design/icons'
 import { features } from '@features'
-import type { NodeEndpoint, NodeGroup, Server, SSHStatus } from '../../api/generated'
+import type { Device, NodeEndpoint, NodeGroup, Server, SSHStatus } from '../../api/generated'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import { useQuery } from '../../patterns/useQuery'
 import { requestLeave } from '../../patterns/useDraft'
@@ -13,7 +14,8 @@ import { addresses, Access } from './ServerCard'
 import s from '../../patterns/Fields.module.css'
 import css from './Servers.module.css'
 
-export default function ServerDetail({ context, server, groups, status, manage, edit, refresh }: {
+export default function ServerDetail({ context, server, groups, status, manage, edit, refresh, agent, now, agentError }: {
+  agent?: Device; now: number; agentError: string
   context: Context; server: Server; groups: NodeGroup[]; status?: SSHStatus; manage: boolean
   edit: (remove?: boolean, endpoint?: NodeEndpoint) => void; refresh: () => void
 }) {
@@ -31,6 +33,7 @@ export default function ServerDetail({ context, server, groups, status, manage, 
   const tabs: [string, string][] = [['overview', '概览']]
   if (Monitoring) tabs.push(['metrics', '资源监控'])
   if (SSH) tabs.push(['ssh', 'SSH 接入'])
+  tabs.push(['agent', '节点代理'])
   if (Delivery) tabs.push(['delivery', '构建与部署'])
   if (canOperate) tabs.push(['ops', '运维命令'])
   if (ConfigFiles) tabs.push(['files', '配置文件'])
@@ -54,6 +57,7 @@ export default function ServerDetail({ context, server, groups, status, manage, 
     </>} />
     <div className={css.actions}><div className={css.endpoint}>{addresses(server) || '尚未登记地址'}</div>
       {tab !== 'ssh' && <Access status={status} />}
+      {agent && tab !== 'agent' && <AgentStatus device={agent} now={now} />}
       {groups.map(v => <Tag className={css.tag} key={v.id} color="cyan">{v.name}</Tag>)}
       {server.profile.tags.map(v => <Tag className={css.tag} key={v}>{v}</Tag>)}
     </div>
@@ -62,6 +66,7 @@ export default function ServerDetail({ context, server, groups, status, manage, 
         aria-current={tab === key ? 'page' : undefined} onClick={() => switchTo(key)}>{label}</Button>)}
     </nav>
     <Suspense fallback={<LoadState state="loading" />}>
+      {tab === 'agent' && <NodeAgent context={context} server={server} device={agent} now={now} refresh={refresh} error={agentError} />}
       {tab === 'overview' && <div className={s.stack}>
         {server.profile.description && <div className={css.info}>{server.profile.description}</div>}
         <div className={css.actions}>

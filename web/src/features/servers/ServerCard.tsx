@@ -1,5 +1,6 @@
 import { Button, Checkbox, Tag } from 'antd'
-import type { NodeGroup, Server, SSHStatus, ServerUsage } from '../../api/generated'
+import { AgentStatus } from './NodeAgent'
+import type { Device, NodeGroup, Server, SSHStatus, ServerUsage } from '../../api/generated'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
 import s from '../../patterns/Fields.module.css'
 import css from './Servers.module.css'
@@ -48,7 +49,7 @@ export function addresses(server: Server) {
 }
 
 export type ServerItem = {
-  server: Server; status?: SSHStatus; groups: NodeGroup[]; selectable: boolean; selected: boolean; operate: boolean
+  server: Server; agent?: Device; now: number; status?: SSHStatus; groups: NodeGroup[]; selectable: boolean; selected: boolean; operate: boolean
   toggle: (on: boolean) => void; manage: boolean; edit: () => void; test: () => void
 }
 export function ConnectionActions({ server, status, test }: Pick<ServerItem, 'server' | 'status' | 'test'>) {
@@ -61,7 +62,7 @@ export function ConnectionActions({ server, status, test }: Pick<ServerItem, 'se
   </>
 }
 
-export default function ServerCard({ server, status, groups, selectable, selected, operate, toggle, manage, edit, test }: ServerItem) {
+export default function ServerCard({ server, agent, now, status, groups, selectable, selected, operate, toggle, manage, edit, test }: ServerItem) {
   const { navigate } = useNavigation()
   const open = () => navigate('/console/servers?' + new URLSearchParams({ server: server.id }))
   return <article className={css.card} aria-label={server.name} data-selected={selected} data-list-row={server.id}
@@ -74,6 +75,8 @@ export default function ServerCard({ server, status, groups, selectable, selecte
       <Access status={status} />
     </div>
     <div className={css.endpoint}>{status?.login && status.address ? status.login + '@' + status.address : addresses(server) || '尚未登记地址'}</div>
+    {agent && <div className={css.actions}><AgentStatus device={agent} now={now} />
+      <PageLink to="servers" params={{ server:server.id, tab:'agent' }} label="代理接入" /></div>}
     {(!!groups.length || !!server.profile.tags.length) && <div className={css.actions}>
       {groups.map(g => <Tag color="cyan" className={css.tag} key={g.id}>{g.name}</Tag>)}
       {server.profile.tags.map(t => <Tag className={css.tag} key={t}>{t}</Tag>)}

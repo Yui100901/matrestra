@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Alert, Button, Input, InputNumber, Modal, Select } from 'antd'
+import { Alert, Button, Checkbox, Input, InputNumber, Modal, Select } from 'antd'
 import type { Client } from '../../api/client'
 import type { Node, NodeChange, NodeEndpoint, NodeImpact, Server, ServerProfile } from '../../api/generated'
 import { newRequestId } from '../../api/requestId'
@@ -16,11 +16,12 @@ import css from './Servers.module.css'
 type Props = {
   client: Client
   seeSSH: boolean
+  seeAgent: boolean
   server?: Server
   endpoint?: NodeEndpoint
   remove?: boolean
   close: () => void
-  saved: (n: Node, more?: boolean) => void
+  saved: (n: Node, more?: boolean, agent?: boolean) => void
 }
 
 function updateEndpoint(list: NodeEndpoint[], value?: NodeEndpoint) {
@@ -28,7 +29,8 @@ function updateEndpoint(list: NodeEndpoint[], value?: NodeEndpoint) {
   return value.id ? list.map(v => v.id === value.id ? value : v) : [...list, value]
 }
 
-export default function ServerEditor({ client, seeSSH, server, endpoint, remove, close, saved }: Props) {
+export default function ServerEditor({ client, seeSSH, seeAgent, server, endpoint, remove, close, saved }: Props) {
+  const [agent, chooseAgent] = useState(false)
   const [requestId, request] = useState(newRequestId)
   const [name, rename] = useState(server?.name ?? '')
   const [endpoints, edit] = useState(() => updateEndpoint(server?.endpoints ?? [], endpoint))
@@ -55,7 +57,7 @@ export default function ServerEditor({ client, seeSSH, server, endpoint, remove,
       request(newRequestId())
       rename(''); edit([]); describe({ tags: profile.tags, description: '', revision: 0 })
     }
-    saved(n, more)
+    saved(n, more, agent)
   }
   function save(more = false) {
     if (disabled || busy) return
@@ -119,6 +121,8 @@ export default function ServerEditor({ client, seeSSH, server, endpoint, remove,
         value={profile.tags} placeholder="输入后按回车，可使用逗号分隔" onChange={tags => describe({ ...profile, tags })} /></div>
       <label className={s.field}>说明<Input.TextArea aria-label="服务器说明" maxLength={500} rows={2} value={profile.description}
         onChange={e => describe({ ...profile, description: e.target.value })} placeholder="用途、位置或维护人，请勿填写密码" /></label>
+      {!server && seeAgent && <Checkbox checked={agent} onChange={e => chooseAgent(e.target.checked)}>保存后接入节点代理（可留空 SSH 地址）</Checkbox>}
+      {!server && !seeAgent && <span className={s.muted}>节点代理可不填地址。请先启用设备接入与 HTTPS 模块并取得身份查看权限。</span>}
       {!server && seeSSH && <span className={s.muted}>保存后可在 SSH 接入中选择登录用户和凭据，核对指纹并测试连接。</span>}
     </div>
   </Modal>

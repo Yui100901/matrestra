@@ -66,7 +66,8 @@
       "003_denials.sql",
       "004_channels.sql",
       "005_delivery.sql",
-      "006_device_tls.sql"
+      "006_device_tls.sql",
+      "007_node_agent.sql"
     ],
     "page": {
       "title": "设备接入",

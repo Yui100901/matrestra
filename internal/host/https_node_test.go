@@ -95,7 +95,7 @@ func TestHTTPSNodeCommand(t *testing.T) {
 			t.Fatal("connection timeout")
 		}
 		current := h.currentDevice(t)
-		if !current.Online || current.ID != invitation.Device.ID || current.Generation <= previous || current.Channel != "https" {
+		if !current.Online || !current.NodeAgent || current.AgentLastSeen == 0 || current.ID != invitation.Device.ID || current.Generation <= previous || current.Channel != "https" {
 			cancel()
 			t.Fatal("identity or generation")
 		}
@@ -106,6 +106,9 @@ func TestHTTPSNodeCommand(t *testing.T) {
 		cancel()
 		if err := <-done; err != nil || h.currentDevice(t).Online {
 			t.Fatal("orderly stop", err)
+		}
+		if stopped := h.currentDevice(t); stopped.NodeAgent || stopped.AgentLastSeen != current.AgentLastSeen {
+			t.Fatal("lost last communication or stale connection")
 		}
 		previous = current.Generation
 	}

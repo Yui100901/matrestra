@@ -45,6 +45,33 @@ export default function Servers(context: Context) {
   const maintenance = params.get('view') === 'maintenance' && !!Monitoring
   const canOperate = links.some(link => link.id === 'ops')
   const catalog = useRead(client, 'serverList', read)
+  const seeAgent = read && !!endpoints.deviceList && has(account, 'identity.read') && links.some(l => l.id === 'devices')
+  const agents = useRead(client, 'deviceList', seeAgent && !context.interrupted,
+    [context.generation, account.revision, context.reconnect].join(':'))
+  const [now, tick] = useState(Date.now)
+  const reloadAgents = agents.reload
+  useEffect(() => {
+    if (!seeAgent) return
+    const timer = window.setInterval(() => { if (!document.hidden) void reloadAgents() }, 30000)
+    return () => window.clearInterval(timer)
+  }, [seeAgent, reloadAgents])
+  useEffect(() => {
+    // Repaint at the first deadline instead of re-rendering the entire
+    // inventory every second. The server remains authoritative on refresh.
+    let deadline = Infinity
+    for (const v of agents.data ?? []) {
+      if (v.node.kind !== 'server') continue
+      for (const at of [v.expiresAt, v.idleUntil]) if (at > now) deadline = Math.min(deadline, at)
+    }
+    if (!Number.isFinite(deadline)) return
+    const timer = window.setTimeout(() => tick(Date.now()), Math.max(0, deadline - Date.now()))
+    return () => window.clearTimeout(timer)
+  }, [agents.data, now])
+  const devices = new Map(agents.data?.filter(d => d.node.kind === 'server').map(d => [d.node.id, d]))
+  function agentFor(server: Server) {
+    const device = devices.get(server.id)
+    return device?.node.revision === server.revision ? device : undefined
+  }
   const ssh = useRead(client, 'sshStatuses', seeSSH)
   const { startTests, results } = useConnectionTests(client, changed => changed ? refresh() : void ssh.reload())
   const teams = useRead(client, 'nodeGroups', seeGroups)
@@ -114,7 +141,7 @@ export default function Servers(context: Context) {
   const blocked = !!picked.find(id => !list.some(s => s.id === id))
   const overLimit = picked.length > 32
   function refresh() {
-    void catalog.reload(); void teams.reload(); void ssh.reload(); void capabilities.reload()
+    void agents.reload(); void catalog.reload(); void teams.reload(); void ssh.reload(); void capabilities.reload()
   }
   function filter(key: string, value?: string) {
     replaceQuery(q => { if (value) q.set(key, value); else q.delete(key) })
@@ -140,7 +167,7 @@ export default function Servers(context: Context) {
     if (ids.length === targets.length) startTests(targets.map(server => ({ server, status: statusOf(server) })), source)
   }
   const rows: ServerItem[] = detail || compare || maintenance || settings || inGroups ? [] : matches.map(server => ({
-    server, status: statusOf(server), groups: lookup.get(server.id) ?? [], manage: manageable.has(server.id),
+    server, agent: agentFor(server), now, status: statusOf(server), groups: lookup.get(server.id) ?? [], manage: manageable.has(server.id),
     selectable: canOperate || canTest || !!Monitoring || editGroups && manageable.has(server.id),
     selected: checked.has(server.id), operate: canOperate && has(account, 'ops.command'),
     toggle: on => select(on ? [...picked, server.id] : picked.filter(id => id !== server.id)),
@@ -149,10 +176,12 @@ export default function Servers(context: Context) {
   return <div className={s.stack}>
     {results}
     {failure && <Alert type="warning" title={failure} action={<Button onClick={refresh}>重试</Button>} />}
+    {agents.error && !detail && <Alert type="warning" title={agents.error} />}
     {notice && <Alert type="success" title={notice} closable={{ onClose: () => notify('') }} />}
     {detail ? pending ? <LoadState state="loading" /> : !target ? <Alert type="warning"
       title="该服务器已移除或当前账号不可查看" action={<PageLink to="servers" label="返回服务器管理" />} /> :
-      <ServerDetail context={context} key={target.id} server={target} refresh={refresh}
+      <ServerDetail context={context} key={target.id} server={target} refresh={refresh} agent={agentFor(target)} now={now}
+        agentError={agents.error || (agents.data && !agentFor(target) ? '未获此服务器接入查看权限或节点已变更，请刷新核对。' : '')}
         status={statusOf(target)} groups={lookup.get(target.id) ?? []} manage={manageable.has(target.id)}
         edit={(remove, endpoint) => open({ server: target, remove, endpoint })} /> : <>
       <PageHeader title="服务器管理" actions={<>
@@ -245,12 +274,12 @@ export default function Servers(context: Context) {
           {groupId && !ungrouped && (!seeGroups || teams.data) && !group && <Alert type="warning" title="此分组不可用，请重新选择。" />}
           {!matches.length && !failure && <Alert type="info" showIcon
             title={filtered ? '没有匹配的服务器' : '还没有服务器'}
-            description={filtered ? '请检查搜索条件或分组成员。' : create ? '点击「接入服务器」，填写名称和主机地址。' : '请联系管理员分配可见的服务器。'} />}
+            description={filtered ? '请检查搜索条件或分组成员。' : create ? '点击「接入服务器」，填写名称。仅使用节点代理时可留空主机地址。' : '请联系管理员分配可见的服务器。'} />}
           {!!rows.length && (table ? <ServerTable rows={rows} ssh={seeSSH} metrics={!!Monitoring} /> :
             <div className={css.rows}>{rows.map(item => <ServerCard key={item.server.id} {...item} />)}</div>)}
         </>}
     </>}
-    {edit && <ServerEditor {...edit} client={client} seeSSH={seeSSH} close={close} saved={(n, more) => {
+    {edit && <ServerEditor {...edit} client={client} seeSSH={seeSSH} seeAgent={seeAgent} close={close} saved={(n, more, agent) => {
       refresh()
       if (more) return
       close()
@@ -258,7 +287,7 @@ export default function Servers(context: Context) {
         select(picked.filter(id => id !== n.id))
         if (detail) afterSave('/console/servers')
       } else if (!edit.server && read) {
-        afterSave('/console/servers?' + new URLSearchParams({ server: n.id, ...(seeSSH && {tab:'ssh'}) }))
+        afterSave('/console/servers?' + new URLSearchParams({ server: n.id, ...(agent ? {tab:'agent'} : seeSSH && {tab:'ssh'}) }))
       }
       notify(n.retired ? '已移除服务器' : '已保存服务器「' + n.name + '」')
     }} />}
