@@ -40,6 +40,16 @@ OPTIONS = ["--data", "db", "--key-file", "key"]
 STEPS = ["initialize", "grant", "restart", "disable", "restart", "enable", "revoke"]
 PHASES = ("initial", "unassigned", "granted", "restarted", "disabled", "disabledRestart", "resumed", "revoked")
 GUARDS = {"foreignSpace": 403, "lastAdministrator": 409, "unauthorizedCopy": 403, "moduleControl": 403}
+# Fixed creation examples, with no deployment, probe, client or device side effect.
+# Keys here also select the only tables we inspect. Never take a table from a report.
+WRITES = {
+    "license": ("products/apply", "product_registry", "products.create", ["products.create"]),
+    "delivery": ("projects/apply", "project_workspaces", "projects.create", ["projects.create"]),
+    "services": ("services/apply", "service_records", "services.save", ["services.create"]),
+    "sensors": ("nodes/save", "node_instances", "nodes.create", ["nodes.create", "nodes.types"]),
+    "iot": ("nodes/save", "node_instances", "nodes.create", ["nodes.create", "nodes.types"]),
+}
+WRITE_PHASES = {"readOnly": 403, "disabledRestart": 403, "allowed": 200, "withdrawn": 403}
 
 
 def require(condition, message):
@@ -215,6 +225,47 @@ def exercise_reads(call, profiles, status):
     return results
 
 
+def write_body(profile, phase):
+    name = f"matrix-{profile}-{phase}"
+    if profile == "services":
+        address = dict(source="http", label="loopback", target="http://127.0.0.1:8080/health",
+                       timeoutMs=2000, expectedStatus=200)
+        return dict(policy=dict(name=name, owner="east", intervalSeconds=30, failures=2,
+                                enabled=False, addresses=[address]))
+    change = dict(action="create", name=name)
+    if profile in ("sensors", "iot"):
+        change.update(typeId="builtin.server", version=2 if profile == "sensors" else 1, endpoints=[])
+    return dict(change=change)
+
+
+def write_phase(user, profiles, phase, results):
+    created = {}
+    for profile in profiles:
+        path = WRITES[profile][0]
+        status = WRITE_PHASES[phase]
+        reply = user(path, write_body(profile, phase), status)
+        if status == 200:
+            require(reply.get("id") and reply["revision"] == 1, "missing creation receipt")
+            created[profile] = reply["id"]
+        results.setdefault(profile, {})[phase] = status
+    return created
+
+
+def check_writes(root, member, created, results):
+    with read_database(root) as db:
+        for profile, identifier in created.items():
+            _, table, action, _ = WRITES[profile]
+            rows = list(db.execute(f"SELECT id, name, revision FROM {table} WHERE name LIKE ?",
+                                   (f"matrix-{profile}-%",)))
+            require(rows == [(identifier, f"matrix-{profile}-allowed", 1)], f"{profile}: unexpected saved data")
+            target = identifier + ".1" if profile == "delivery" else identifier
+            count, = db.execute("""SELECT COUNT(*) FROM audit_records
+                        WHERE target=? AND action=? AND subject=? AND outcome='ok'""",
+                                (target, action, member)).fetchone()
+            require(count == 1, f"{profile}: missing or duplicated business audit")
+            results[profile].update(records=len(rows), audits=count)
+
+
 def audit(root, binding, names):
     with read_database(root) as db:
         transitions = list(db.execute("""SELECT target,action FROM audit_records
@@ -236,7 +287,7 @@ def execute(root, programs, tag, profile):
     names = [n for n in enabled if n not in BASE]
     profiles = [profile] if profile in READS else list(READS)
     permissions = [p for key in profiles for p in READS[key][2]]
-    data = {}
+    data = {"writes": {}}
 
     def cli(*args):
         return subprocess.check_output([program, *args], cwd=root, env=env, timeout=30)
@@ -269,6 +320,7 @@ def execute(root, programs, tag, profile):
         binding = admin("iam/bindings", dict(memberId=member, roleId=role["id"], roleRevision=role["revision"],
                                              scopes=[dict(project="*", environment="*", node="*", object="*")]))
         data["granted"] = exercise_reads(user, profiles, 200)
+        write_phase(user, profiles, "readOnly", data["writes"])
         user("me/switch", {"id": west}, 403)
         user("iam/roles/copy", dict(copy, name="Denied"), 403)
         user("modules/catalog/preview", {"enable": False}, 403)
@@ -289,9 +341,17 @@ def execute(root, programs, tag, profile):
         admin, user = login(port, owner), login(port, reader)
         check_selection(admin, tag, BASE)
         data["disabledRestart"] = exercise_reads(user, profiles, 403)
+        write_phase(user, profiles, "disabledRestart", data["writes"])
         switch(admin, names, True)
         check_selection(admin, tag, enabled)
         data["resumed"] = exercise_reads(user, profiles, 200)
+        points = sorted({p for key in profiles for p in WRITES[key][3]})
+        writer = admin("iam/roles", dict(name="Creator", permissions=points))
+        grant = admin("iam/bindings", dict(memberId=member, roleId=writer["id"], roleRevision=writer["revision"],
+                                           scopes=[dict(project="*", environment="*", node="*", object="*")]))
+        created = write_phase(user, profiles, "allowed", data["writes"])
+        admin("iam/bindings/revoke", {"id": grant["id"], "revision": grant["revision"]})
+        write_phase(user, profiles, "withdrawn", data["writes"])
         admin("iam/bindings/revoke", {"id": binding["id"], "revision": binding["revision"]})
         data["revoked"] = exercise_reads(user, profiles, 403)
         data["transitions"] = audit(root, binding["id"], names)
@@ -305,6 +365,7 @@ def execute(root, programs, tag, profile):
                     "upgrade changed an ordinary role")
             data["upgrade"] = exercise_reads(user, profiles, 403)
         inspect_schema(root, "complete")
+    check_writes(root, member, created, data["writes"])
     return data
 
 
@@ -333,6 +394,8 @@ def verify(records):
         check_routes(trace["routes"], record["compiled"], expected)
         require(trace["transitions"] == 3 * (len(expected) - len(BASE)), "missing lifecycle audit")
         profiles = [profile] if profile in READS else list(READS)
+        expected_writes = {k: dict(WRITE_PHASES, records=1, audits=1) for k in profiles}
+        require(trace.get("writes") == expected_writes, f"{tag}/{profile}: incomplete business writes")
         require(trace.get("guards") == GUARDS, "missing permission guard")
         require(trace.get("permissions") == [p for key in profiles for p in READS[key][2]], "wrong role permissions")
         require(("upgrade" in trace) == (tag != "complete"), "unexpected upgrade coverage")
@@ -340,6 +403,7 @@ def verify(records):
             allowed = phase in ("granted", "restarted", "resumed")
             require(trace.get(phase) == {READS[p][0]: 200 if allowed else 403 for p in profiles},
                     f"{tag}/{profile}: incomplete {phase} checks")
+    require(len(set(known.values())) == len(PACKAGES), "reused package binary")
 
 
 def load_builds(directory, target):
@@ -376,8 +440,8 @@ def run(directory):
                        package=tag, configuration=profile, compiled=modules(tag), enabled=selected(profile),
                        role=ROLE, inputs="fresh SQLite, east and west, five members",
                        steps=STEPS.copy(),
-                       expected="only the enabled, authorized reads succeed",
-                       actual="expected module states, schema, routes, authorization and audit matched",
+                       expected="only enabled, authorized reads and writes succeed",
+                       actual="module states, schema, routes, scoped creation and audits matched",
                        trace=trace, cleanup="hosts stopped, working directory removed", status="pass")
             if tag != "complete":
                 row["steps"].append("upgrade to complete")
@@ -392,6 +456,10 @@ def compare(windows, linux):
     for os_name, rows in (("windows", windows), ("linux", linux)):
         verify(rows)
         require(rows[0]["environment"].startswith(os_name + " amd64 "), "wrong target environment")
+    require(windows[0]["environment"].split()[3] == linux[0]["environment"].split()[3],
+            "different toolchains")
+    for_platform = [{digest for row in rows for digest in row["build"].values()} for rows in (windows, linux)]
+    require(for_platform[0].isdisjoint(for_platform[1]), "reused cross-platform binary")
     columns = []
     for win, lin in zip(windows, linux, strict=True):
         require(win["commit"] == lin["commit"] and win["trace"] == lin["trace"],
@@ -401,6 +469,9 @@ def compare(windows, linux):
                   "windows result": win["status"], "linux result": lin["status"],
                   "transitions": trace["transitions"], "permissions": ",".join(trace["permissions"])}
         column.update(trace["guards"])
+        for profile, result in trace["writes"].items():
+            for step, observed in result.items():
+                column[f"write {profile} {step}"] = observed
         for name in win["compiled"]:
             column["module " + name] = "enabled" if name in win["enabled"] else "disabled"
         for name in trace["tables"]:
