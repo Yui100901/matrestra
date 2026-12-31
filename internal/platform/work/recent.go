@@ -11,7 +11,28 @@ type AuditFilter struct {
 	Category, ActionAlias                 string
 	People, Subjects, Targets, Operations []string
 	Before, Field, Query, Outcome         string
+	Subject, Target                       string
 	Start, End                            int64
+}
+
+// Term drives both permission-filtered directory lookups and the SQL
+// predicates. Combined searches must never fall back to a receipt lookup.
+func (f AuditFilter) Term(field string) string {
+	if f.Field == "combined" {
+		switch field {
+		case "action":
+			return f.Query
+		case "subject":
+			return f.Subject
+		case "target":
+			return f.Target
+		}
+		return ""
+	}
+	if f.Field == "" || f.Field == field {
+		return f.Query
+	}
+	return ""
 }
 
 // Only operation numbers already exposed by a business receipt are safe for
@@ -59,20 +80,21 @@ func (b *Bus) AuditPage(ctx context.Context, tx *sql.Tx, space string, filter Au
 	// particular, directory matches and action aliases cannot be derived
 	// from the displayed (possibly abbreviated) identifiers in the client.
 	// The outer SELECT filters before LIMIT and emits each event once.
-	var fields []string
+	var fields, conditions []string
 	contains := func(col string, query string) string {
 		args = append(args, query)
 		return "instr(lower(" + col + "),lower(?))>0"
 	}
 	for _, name := range auditFields {
 		expr := "0"
-		if filter.Query != "" && (filter.Field == "" || filter.Field == name) {
+		if term := filter.Term(name); term != "" {
+			conditions = append(conditions, "hit_"+name)
 			switch name {
 			case "cause":
 				expr = "cause=? AND " + businessTrace
-				args = append(args, filter.Query)
+				args = append(args, term)
 			case "action":
-				expr = contains(name, filter.Query)
+				expr = contains(name, term)
 				if filter.ActionAlias != "" {
 					expr += " OR " + contains(name, filter.ActionAlias)
 				}
@@ -80,12 +102,12 @@ func (b *Bus) AuditPage(ctx context.Context, tx *sql.Tx, space string, filter Au
 					expr += " OR (" + set("cause", filter.Operations) + " AND " + businessTrace + ")"
 				}
 			case "subject":
-				expr = contains(name, filter.Query)
+				expr = contains(name, term)
 				if len(filter.Subjects) > 0 {
 					expr += " OR " + set(name, filter.Subjects)
 				}
 			case "target":
-				expr = contains(name, filter.Query)
+				expr = contains(name, term)
 				if len(filter.Targets) > 0 {
 					expr += " OR " + set(name, filter.Targets)
 				}
@@ -128,15 +150,14 @@ func (b *Bus) AuditPage(ctx context.Context, tx *sql.Tx, space string, filter Au
 	query := `SELECT id,subject,target,action,outcome,at,safe_cause,hit_action,hit_subject,hit_target,hit_cause
  FROM (SELECT seq,id,subject,target,action,outcome,at,CASE WHEN ` + businessTrace +
 		` THEN r.cause ELSE '' END AS safe_cause,` + strings.Join(fields, ",") + source + ")"
-	if filter.Query != "" {
-		switch filter.Field {
-		case "":
-			query += " WHERE hit_action OR hit_subject OR hit_target OR hit_cause"
-		case "action", "subject", "target", "cause":
-			query += " WHERE hit_" + filter.Field
-		default:
-			return nil, "", ErrInvalid
+	if len(conditions) > 0 {
+		join := " OR "
+		if filter.Field == "combined" {
+			join = " AND "
 		}
+		query += " WHERE " + strings.Join(conditions, join)
+	} else if filter.Query != "" || filter.Field == "combined" {
+		return nil, "", ErrInvalid
 	}
 	rows, err := tx.QueryContext(ctx, query+" ORDER BY seq "+order+" LIMIT ?", append(args, size+1)...)
 	if err != nil {
@@ -154,7 +175,7 @@ func (b *Bus) AuditPage(ctx context.Context, tx *sql.Tx, space string, filter Au
 		if err := rows.Scan(&last, &r.Subject, &r.Target, &r.Action, &r.Outcome, &r.At, &r.Cause, &hits[0], &hits[1], &hits[2], &hits[3]); err != nil {
 			return nil, "", err
 		}
-		if filter.Field == "" {
+		if filter.Field == "" || filter.Field == "combined" {
 			for i, matched := range hits {
 				if matched {
 					r.Matched = append(r.Matched, auditFields[i])

@@ -52,8 +52,12 @@ type AuditEntry struct {
 
 // AuditQuery uses a space-local opaque cursor. Times are Unix milliseconds,
 // with an inclusive start and an exclusive end. Zero means unbounded.
+// With field "combined", query matches the operation. Each nonempty
+// subject and target term must also match the same record.
 type AuditQuery struct {
 	Category string `json:"category,omitempty"`
+	Subject  string `json:"subject,omitempty"`
+	Target   string `json:"target,omitempty"`
 	Before   string `json:"before"`
 	Field    string `json:"field"`
 	Query    string `json:"query"`

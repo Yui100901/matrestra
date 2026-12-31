@@ -113,8 +113,8 @@ export default function Audit({ client, account }: Context) {
   const [filter, set] = useState(() => {
     if (badLink) return initial
     if (saved?.audit) {
-      const { category, field, start, end, outcome } = saved.audit
-      return { category, field, start, end, outcome, query: saved.keyword }
+      const { category, field, subject, target, start, end, outcome } = saved.audit
+      return { category, field, subject, target, start, end, outcome, query: saved.keyword }
     }
     return cause ? { ...initial, category: '', field: 'cause', query: cause } :
       target ? { ...initial, category: '', field: 'target', query: target } : restored?.filter ?? initial
@@ -122,34 +122,38 @@ export default function Audit({ client, account }: Context) {
   const [more, expand] = useState(saved?.audit?.expanded ?? restored?.expanded ?? false)
   useAuditRefresh(exact ? '' : owner, filter, more)
   const [pages, jump] = useState<string[]>(() => saved?.audit?.pages ?? [])
-  const [term, debounce] = useState(filter.query)
+  const [terms, debounce] = useState(filter)
   function change(patch: Partial<typeof initial>) {
     if ((cause !== undefined || target !== undefined) && (patch.query !== undefined || patch.field !== undefined)) {
       replaceQuery(p => { p.delete('cause'); p.delete('target') })
     }
-    set(old => ({ ...old, ...patch }))
+    set(old => ({ ...old, ...patch, ...(patch.field !== undefined && patch.field !== 'combined' && { subject: '', target: '' }) }))
     jump([])
   }
   useEffect(() => {
-    const timer = window.setTimeout(() => debounce(filter.query), 200)
+    const timer = window.setTimeout(() => debounce(filter), 200)
     return () => window.clearTimeout(timer)
-  }, [filter.query])
+  }, [filter])
   const { start, end, field, outcome, category } = filter
   const from = start ? Date.parse(start) : 0
   const until = end ? Date.parse(end) : 0
   const invalid = from < 0 || until < 0 || !Number.isFinite(from + until) || !!end && from >= until
-  const word = term.trim()
+  const combined = field === 'combined'
+  const ready = terms.query === filter.query && terms.subject === filter.subject && terms.target === filter.target
+  const word = filter.query.trim()
+  const empty = combined && !word && !filter.subject.trim() && !filter.target.trim()
   const missing = field === 'cause' && !filter.query.trim()
-  const alias = (!field || field === 'action') && [...names].find(([, label]) => word === label)
+  const alias = (!field || field === 'action' || combined) && [...names].find(([, label]) => word === label)
   const { data, error, reload } = useQuery(client, 'auditSearch', {
     before: pages.at(-1) ?? '', field, query: alias ? alias[0] === 'account.login' ? 'login' : alias[0] : word,
+    ...(combined && { subject: filter.subject.trim(), target: filter.target.trim() }),
     outcome, category, start: from, end: until,
-  }, !badLink && !invalid && !missing && filter.query === term)
+  }, !badLink && !invalid && !missing && !empty && ready)
   const results = data?.items
   // Only an exact, server-confirmed business receipt may leave this visit.
   // The title of an action might have been translated to another query.
   const shortcut = !field && !alias && data?.hasTrace && receipt.test(word)
-  useListPosition(memory, !!data, { filter: owner, keyword: filter.query, audit: { category, field, start, end, outcome, pages, expanded: more } })
+  useListPosition(memory, !!data, { filter: owner, keyword: filter.query, audit: { category, field, subject: filter.subject, target: filter.target, start, end, outcome, pages, expanded: more } })
   return <div className={s.stack}>
     <PageHeader title="空间审计" description="默认查看人员操作，切换到全部可检索所有留存记录。时间按本地时区，每页最多 100 条。"
       actions={<Button onClick={() => { jump([]); reload() }}>刷新记录</Button>} />
@@ -163,16 +167,23 @@ export default function Audit({ client, account }: Context) {
         </div>
       </div>
       <div className={a.filters} data-expanded={more}>
-        <label className={s.field}>查找记录<Input ref={input} aria-label="查找记录" value={filter.query} allowClear maxLength={160}
-          placeholder={field === 'cause' ? '粘贴完整的群控号或操作号' : '群控、可见登录名、设备名或关联号'} onChange={e => change({ query: e.target.value })} /></label>
+        <label className={s.field}>{combined ? '操作' : '查找记录'}<Input ref={input} aria-label={combined ? '操作' : '查找记录'} value={filter.query} allowClear maxLength={160}
+          placeholder={combined ? '操作名称或操作键' : field === 'cause' ? '粘贴完整的群控号或操作号' : '群控、可见登录名、设备名或关联号'} onChange={e => change({ query: e.target.value })} /></label>
         <div className={a.more}>
           <Button type="link" aria-expanded={more} onClick={() => expand(!more)}>
             {more ? '收起筛选' : '更多筛选'}{!more && (field || outcome || start || end) && ' · 已生效'}
           </Button>
         </div>
         <label className={s.field}>查找范围<Select aria-label="查找范围" value={field} onChange={field => change(field === 'cause' ? { field, category: '' } : { field })}
-          options={[{ value: '', label: '操作、主体、目标和关联号' }, { value: 'cause', label: '关联编号（精确）' }, { value: 'action', label: '仅操作' },
+          options={[{ value: '', label: '操作、主体、目标和关联号' }, { value: 'combined', label: '组合筛选' },
+            { value: 'cause', label: '关联编号（精确）' }, { value: 'action', label: '仅操作' },
             { value: 'subject', label: '仅主体' }, { value: 'target', label: '仅目标' }]} /></label>
+        {combined && <>
+          <label className={s.field}>主体<Input aria-label="主体" value={filter.subject} allowClear maxLength={160}
+            placeholder="登录名、名称或编号" onChange={e => change({ subject: e.target.value })} /></label>
+          <label className={s.field}>目标<Input aria-label="目标" value={filter.target} allowClear maxLength={160}
+            placeholder="目标名称或编号" onChange={e => change({ target: e.target.value })} /></label>
+        </>}
         <label className={s.field}>执行结果<Select aria-label="执行结果" value={outcome} onChange={outcome => change({ outcome })}
           options={['', ...Object.keys(labels)].map(v => ({ value: v, label: !v ? '全部结果' : labels[v] }))} /></label>
         <label className={s.field}>开始时间（含）<Input aria-label="开始时间" type="datetime-local" value={start}
@@ -180,14 +191,16 @@ export default function Audit({ client, account }: Context) {
         <label className={s.field}>结束时间（不含）<Input aria-label="结束时间" type="datetime-local" value={end}
           onChange={e => change({ end: e.target.value })} /></label>
         <div className={s.actions}>
+          {combined && <span>同一条记录须符合所有已填条件。</span>}
           {field === 'cause' && <span>按写入先后查看全过程，仅匹配完整的群控号或操作号。</span>}
-          {(!field || field === 'action') && batchWords.includes(word) && <span>包含群控事件 · batches</span>}
-          {(!field || field === 'action') && actionWords.includes(word) && <span>动作名只匹配有权查看的操作记录</span>}
+          {(!field || field === 'action' || combined) && batchWords.includes(word) && <span>包含群控事件 · batches</span>}
+          {(!field || field === 'action' || combined) && actionWords.includes(word) && <span>动作名只匹配有权查看的操作记录</span>}
           {alias && <span>操作键 {alias[0]}</span>}
         </div>
       </div>
     </Panel>
     {badLink ? <Alert type="warning" title="关联链接无效，请清除筛选后重新查询" /> :
+      empty ? <Alert type="info" title="请至少填写操作、主体或目标中的一项" /> :
       missing ? <Alert type="info" title="请填写完整的业务关联号" /> :
       invalid ? <Alert type="warning" title="请选择有效的时间范围，结束时间须晚于开始时间" /> :
       error ? <NextStep kind="error" message={error} retry={reload} /> :

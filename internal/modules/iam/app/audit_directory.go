@@ -101,17 +101,26 @@ func (s *Service) auditContext(ctx context.Context, tx *sql.Tx, a identity, f *w
 			return nil, err
 		}
 	}
-	if f.Query == "" || f.Field == "cause" {
-		return directory, nil
-	}
-	q := strings.ToLower(f.Query)
-	for id, name := range directory {
-		if strings.Contains(strings.ToLower(name), q) || strings.Contains(strings.ToLower(handles[id]), q) {
-			f.Subjects = append(f.Subjects, id)
+	matching := func(term string) []string {
+		if term == "" {
+			return nil
 		}
+		q := strings.ToLower(term)
+		var ids []string
+		for id, name := range directory {
+			if strings.Contains(strings.ToLower(name), q) || strings.Contains(strings.ToLower(handles[id]), q) {
+				ids = append(ids, id)
+			}
+		}
+		return ids
 	}
+	f.Subjects = matching(f.Term("subject"))
 	f.Targets = f.Subjects
-	if f.Field != "" && f.Field != "action" {
+	if f.Term("target") != f.Term("subject") {
+		f.Targets = matching(f.Term("target"))
+	}
+	q := strings.ToLower(f.Term("action"))
+	if q == "" {
 		return directory, nil
 	}
 	f.ActionAlias = auditAliases[q]
