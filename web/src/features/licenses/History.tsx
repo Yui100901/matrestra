@@ -24,7 +24,7 @@ export default function History({ client, data }: { client: Client; data: Licens
   const next = remote ? page.data?.next : data.events.length > limit ? events?.at(-1)?.revision : 0
   return <Panel title="许可变更记录">
     {data.events.length > 1 && <Segments label="筛选许可变更" value={action}
-      options={{ '': '全部变更', renew: '仅续期', shorten: '仅缩期' }}
+      options={{ '': '全部变更', renew: '仅续期', shorten: '仅缩期', entitlements: '仅权益调整' }}
       change={value => { filter(value); turn([]) }} />}
     {page.error ? <LoadState state="error" retry={page.reload} /> : !events ? <LoadState state="loading" /> :
       !events.length ? <p className={s.muted}>{action ? '没有符合条件的变更。' : '暂无可核对的变更。'}</p> :

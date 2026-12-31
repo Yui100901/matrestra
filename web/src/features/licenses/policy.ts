@@ -7,6 +7,7 @@ export const titles: Record<string, string> = {
   issue: '签发许可', renew: '续期', shorten: '缩期', revoke: '吊销许可', restore: '恢复许可',
   recovery_hold: '快照恢复待核对',
   archive_batch: '批量归档',
+  entitlements: '调整权益',
   ban: '封禁许可', unban: '解除封禁', archive: '归档', unarchive: '取回归档', cleanup: '清理归档',
   transfer: '换机', unbind: '解绑', limits: '调整上限', activate: '激活绑定', replace: '到期替换',
 }
@@ -18,6 +19,7 @@ const warnings: Record<string, string> = {
   unban: '解除封禁后仍处于吊销状态。',
   archive: '将移出当前许可清单，结束其余绑定并收回席位。归档后可取回或清理。',
   archive_batch: '只归档下列许可。剩余绑定将结束，取回归档也不会恢复绑定。不会清理许可或自动处理下一批。',
+  entitlements: '在线授权将按新权益核对。已发出的本地宽限可能持续至原截止时间。调整不改变期限、绑定和席位。',
   unarchive: '取回后保留原许可状态，已结束的绑定不会恢复。',
   cleanup: '永久清除许可摘要、提示和权益，保留审计。此操作无法撤销。',
   transfer: '旧绑定立即失效，新安装需使用自己的身份与绑定。',
@@ -92,7 +94,7 @@ export function actions(v: License) {
   if (v.state === 'banned') return ['unban', 'archive']
   if (v.state === 'revoked') return ['restore', 'archive', 'ban']
   return ['renew', ...(v.state !== 'expired' && (v.terms.durationSeconds || v.terms.durationMonths) ? ['shorten'] : []),
-    'limits', 'revoke', 'ban', ...(v.state === 'expired' ? ['archive'] : [])]
+    'limits', 'entitlements', 'revoke', 'ban', ...(v.state === 'expired' ? ['archive'] : [])]
 }
 
 // Same upper bound as licenses/domain.Latest. A bad date in an old
@@ -157,6 +159,13 @@ export function summary(c: LicenseChange, impact: LicenseImpact): [string, strin
     }
     if (c.limits) rows.push(['绑定上限', limit(current.terms.bindingLimit) + ' → ' + limit(c.limits.bindingLimit)],
       ['并发上限', limit(current.terms.seatLimit) + ' → ' + limit(c.limits.seatLimit)])
+    if (c.entitlements) {
+      const old = current.terms.entitlements
+      const selected = next.terms.entitlements
+      rows.push(['新增权益', selected.filter(v => !old.includes(v)).join('、') || '无'],
+        ['移除权益', old.filter(v => !selected.includes(v)).join('、') || '无'],
+        ['调整后权益', selected.join('、')], ['保留占位', impact.occupied.length + ' 席'])
+    }
     if (c.before) rows.push(['归档早于', at(c.before)])
     if (c.bindingId) rows.push(['原绑定', c.bindingId])
     if (c.destination) rows.push(['目标安装', c.destination], ['目标安装修订', String(impact.destinationRevision)],

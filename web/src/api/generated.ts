@@ -4083,6 +4083,7 @@ export interface LicenseLimits {
   seatLimit: number;
 }
 export interface LicenseChange {
+  entitlements?: Array<string>;
   archiveBatch?: LicenseArchiveBatch | null;
   includeRevoked?: boolean;
   cutover?: LicenseCutover | null;

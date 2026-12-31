@@ -26,6 +26,7 @@
     {"id":"licenses.ban","label":"封禁与解除封禁","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["licenses.read"]},
     {"id":"licenses.transfer","label":"换机和解绑","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["licenses.read"]},
     {"id":"licenses.limits","label":"调整绑定和席位上限","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["licenses.read"]},
+    {"id":"licenses.entitlements","label":"调整许可权益","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["licenses.read"]},
     {"id":"licenses.archive","label":"归档与恢复归档","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["licenses.read"]},
     {"id":"licenses.cleanup","label":"清理已归档许可","version":1,"risk":"high","scope":"object","policy":"ordinary","duties":[],"requires":["licenses.read","licenses.archive"]}
   ]

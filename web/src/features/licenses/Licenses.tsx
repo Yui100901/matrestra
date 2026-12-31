@@ -168,12 +168,13 @@ function ProductLicenses({ client, productId, product, checking, canConfigure, r
     }
     if (bindingId) c.bindingId = bindingId
     if (action === 'limits' && v) c.limits = { bindingLimit: v.terms.bindingLimit, seatLimit: v.terms.seatLimit }
+    if (action === 'entitlements' && v) c.entitlements = v.terms.entitlements
     if (action === 'renew' || action === 'shorten') {
       if (requiredUnit(v) === 'months') c.months = 1
       else c.seconds = 3600
     }
     if (action === 'cleanup') c.before = Date.now()
-    if (['issue', 'renew', 'shorten', 'transfer', 'limits', 'archive_batch'].includes(action)) edit(c)
+    if (['issue', 'renew', 'shorten', 'transfer', 'limits', 'entitlements', 'archive_batch'].includes(action)) edit(c)
     else preview(c)
   }
   function finish(c: LicenseChange, r: LicenseResult) {
