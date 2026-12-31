@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { Alert, Button, Checkbox, Input } from 'antd'
 import type { EmailProfile } from '../../api/generated'
 import { PageHeader, Panel, Status } from '../../ui'
-import { PageLink } from '../../patterns/Navigation'
+import { useNavigation } from '../../patterns/Navigation'
+import { notificationViews } from '../account/notificationViews'
 import { useRead } from '../../patterns/useRead'
 import { useAction } from '../../patterns/useAction'
 import Sensitive from '../../patterns/Sensitive'
@@ -25,24 +26,36 @@ const effects = {
 export default function Notifications(props: Context) {
   const { client, account } = props
   const manage = account.permissions.includes('notifications.manage')
+  const { params } = useNavigation()
+  const { active } = notificationViews(account, params)
+  const [saved, confirm] = useState(false)
+  if (active === 'email') return <EmailSettings {...props} />
+  return <div className={s.stack}>
+    <PageHeader title="通知中心" />
+    {active === 'messages' && <Inbox {...props} />}
+    {active === 'history' && <History client={client} manage={manage} />}
+    {manage && active === 'channel' && <>
+      {saved && <Alert type="success" showIcon title="已更新发信通道" />}
+      <Channel {...props} saved={() => confirm(true)} />
+    </>}
+  </div>
+}
+
+function EmailSettings({ client, account }: Context) {
+  const manage = account.permissions.includes('notifications.manage')
   const profile = useRead(client, 'emailProfile')
   const [email, edit] = useState('')
   const [plan, review] = useState<Plan>()
   const [code, enter] = useState('')
   const [notice, report] = useState('')
-  const [epoch, reset] = useState(0)
   const { run, error, busy, clear } = useAction()
   const p = profile.data
   const pendingOnly = plan?.action === 'remove' && !plan.profile.verified
   const device = has(account, 'notices.read') && has(account, 'events.subscribe')
   const service = has(account, 'services.read')
-  const inbox = has(account, 'ops.read') || (service && has(account, 'services.manage')) ||
-    (has(account, 'projects.read') && has(account, 'delivery.read') && has(account, 'delivery.artifacts')) ||
-    (has(account, 'nodes.read') && has(account, 'ssh.read') && has(account, 'ssh.collect'))
   function updated(message = '') {
     report(message)
     clear()
-    reset(n => n + 1)
     void profile.reload()
   }
   function preferences(devices: boolean, services: boolean) {
@@ -53,13 +66,10 @@ export default function Notifications(props: Context) {
     })
   }
   return <div className={s.stack}>
-    <PageHeader title="通知中心" description={inbox ? '查看服务器、运维任务和项目服务的消息。接收告警邮件前请验证本人邮箱。' :
-      '先验证本人邮箱，再选择需要的告警。邮件只提示状态变化，详情请登录控制台查看。'}
-      actions={<><PageLink to="inbox" label="设备通知与告警" /><Button onClick={() => updated()}>刷新状态</Button></>} />
-    {inbox && <Inbox {...props} epoch={epoch} />}
+    <PageHeader title="通知中心" description="验证本人邮箱后再选择告警。邮件只提示状态变化。"
+      actions={<Button onClick={() => updated()}>刷新状态</Button>} />
     {notice && <Alert type="success" showIcon title={notice} />}
     {(error || profile.error) && <Alert type="error" showIcon title={error || profile.error} />}
-    {manage && <Channel {...props} saved={() => updated('已更新发信通道')} />}
     {p && <Panel title="我的收件邮箱">
       <div className={s.stack}>
         <div className={s.actions}>
@@ -71,7 +81,7 @@ export default function Notifications(props: Context) {
             向本人发送测试邮件
           </Button>}
         </div>
-        {!p.ready ? <Alert type="info" showIcon title={manage ? '通道尚未就绪。请核对发信人及凭据引用后配置 SMTP。' :
+        {!p.ready ? <Alert type="info" showIcon title={manage ? '通道尚未就绪。请前往「发信通道」核对发信人和凭据引用，再配置 SMTP。' :
           '邮件通道尚未就绪，请联系管理员。'} /> : <>
           <div className={s.fields}>
             <label className={s.field}>收件邮箱
@@ -104,7 +114,6 @@ export default function Notifications(props: Context) {
         </div>}
       </div>
     </Panel>}
-    <History key={epoch} client={client} manage={manage} />
     {plan && <Sensitive client={client} title={pendingOnly ? '取消邮箱验证' : titles[plan.action]} close={() => review(undefined)}
       danger={pendingOnly ? '取消这份验证申请。未使用的邮箱验证码立即失效，已发出的邮件无法撤回。' : effects[plan.action]}
       acknowledge={() => client.call('emailReview', plan.action === 'verify' ? { address: plan.address } :

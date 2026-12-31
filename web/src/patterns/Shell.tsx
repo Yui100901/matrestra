@@ -7,7 +7,7 @@ import s from './Shell.module.css'
 
 type Link = {
   id: string; label: string; icon: ReactNode; href: string; section?: string
-  keywords?: string[]; searchOnly?: boolean; searchSection?: string; pinned?: boolean
+  keywords?: string[]; searchOnly?: boolean; searchSection?: string; pinned?: boolean; currentTab?: boolean
   domain?: { label: string; pages: Link[]; current: boolean }
 }
 type Props = {
@@ -29,7 +29,7 @@ function MenuLink({ link, active, go, root }: {
   // from its first accessible list, including when opened in a new tab.
   const href = domain ? link.href.split('?')[0]! : link.href
   const label = domain?.label ?? link.label
-  const current = domain ? domain.current : active === link.id
+  const current = domain ? domain.current : link.currentTab ?? active === link.id
   return <a aria-label={label} href={href} aria-current={current ? 'page' : undefined} onClick={event => {
     if (!go || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
     event.preventDefault()
@@ -191,7 +191,7 @@ export function Shell({ context, active, links, actions, children, footer, navig
       </header>
       <main id="workspace" tabIndex={-1} className={s.body}>
         {domain && domain.pages.length > 1 && <nav aria-label={domain.label + '页内导航'} className={s.pages}>
-          {domain.pages.map(link => <MenuLink key={link.id} link={link} active={active} go={navigate} />)}
+          {domain.pages.map(link => <MenuLink key={link.href} link={link} active={active} go={navigate} />)}
         </nav>}
         {children}
       </main>

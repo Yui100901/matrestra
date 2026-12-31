@@ -8,12 +8,12 @@ type Result = { client: Client; scope: string; page?: NotificationInboxPage; err
 // Periodic reads preserve the current list while a request is in flight.
 // A different identity, filter, access check, reconnect or failed read must
 // immediately drop the old list and counts.
-export function useInbox(props: Context & { epoch: number }, q: NotificationInboxQuery) {
-  const { client, account, interrupted, reconnect, generation, accessCheck, epoch } = props
+export function useInbox(props: Context, q: NotificationInboxQuery) {
+  const { client, account, interrupted, reconnect, generation, accessCheck } = props
   const [refresh, bump] = useState(0)
   const [result, set] = useState<Result>()
   const { source, level, state } = q
-  const scope = JSON.stringify([account.viewKey, generation, accessCheck, reconnect, epoch, source, level, state, refresh])
+  const scope = JSON.stringify([account.viewKey, generation, accessCheck, reconnect, source, level, state, refresh])
   useEffect(() => {
     if (interrupted) { set(undefined); return }
     let revision = 0

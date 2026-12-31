@@ -10,7 +10,7 @@ const cases = paths({ node: target, server: target, endpoint: target, snapshot: 
   graph: target, service: target, project: target, product: target, actor: target, grant: target })
 const ids = cases.map(item => item.id).sort()
 const visible = ['home', 'tasks', 'calendar', ...groups.flatMap(group => group.rows.flat()),
-  ...cases.filter(item => item.personal).map(item => item.id)]
+  ...cases.filter(item => item.personal && item.id !== 'notifications').map(item => item.id)]
 assert.deepEqual(visible.sort(), ids, 'Every legacy route needs exactly one menu destination')
 
 const document = readFileSync(new URL('../../docs/console-journeys.md', import.meta.url), 'utf8')

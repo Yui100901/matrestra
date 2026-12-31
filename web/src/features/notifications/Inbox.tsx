@@ -53,7 +53,7 @@ function Destination({ item: v, onVisit }: { item: NotificationItem; onVisit?: (
   return <PageLink to="servers" label="查看监控" params={{ server: v.target, tab: 'metrics' }} onVisit={onVisit} />
 }
 
-export default function Inbox(props: Context & { epoch: number }) {
+export default function Inbox(props: Context) {
   const { client } = props
   const [query, filter] = useState<NotificationInboxQuery>({})
   const [page, jump] = useState(1)
