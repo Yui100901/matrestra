@@ -9,14 +9,18 @@ import styles from './Seats.module.css'
 type Props = {
   data: LicenseDetail
   transfer: boolean
+  reconfirm: boolean
   busy: boolean
-  start: (action: string, bindingId: string) => void
+  start: (action: string, bindingId?: string) => void
 }
 
-export default function Seats({ data, transfer, busy, start }: Props) {
+export default function Seats({ data, transfer, reconfirm, busy, start }: Props) {
   const { bindings, occupied, asOf, license, graceEnabled } = data
   const connected = bindings.filter(v => v.online).length
-  return <Panel title="安装绑定与席位" extra={<span className={s.muted}>核对于 {at(asOf)}</span>}>
+  const canReconfirm = reconfirm && license.state === 'active' && bindings.some(b => !b.reactivationRequired)
+  return <Panel title="安装绑定与席位" extra={canReconfirm ?
+    <Button danger disabled={busy} onClick={() => start('reconfirm')}>要求重新激活</Button> :
+    <span className={s.muted}>核对于 {at(asOf)}</span>}>
     <div className={styles.totals} aria-label="席位概览">
       <div>安装绑定<strong>{bindings.length} / {limit(license.terms.bindingLimit)}</strong></div>
       <div>设备连接<strong>{connected} 台</strong></div>
@@ -38,7 +42,9 @@ export default function Seats({ data, transfer, busy, start }: Props) {
           </div>
           <div>
             <div className={s.muted}>并发席位</div>
-            <Status tone={held ? 'success' : 'neutral'}>{held ? '占位中' : '未占位'}</Status>
+            <Status tone={b.reactivationRequired ? 'warning' : held ? 'success' : 'neutral'}>
+              {b.reactivationRequired ? '待重新激活' : held ? '占位中' : '未占位'}
+            </Status>
             {held && <>
               <div>起点 {at(b.seatSince)}</div>
               <div>心跳 {at(b.lastHeartbeat)}</div>

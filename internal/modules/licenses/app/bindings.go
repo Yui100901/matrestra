@@ -19,12 +19,12 @@ type binding struct {
 
 func readBinding(row interface{ Scan(...any) error }) (binding, error) {
 	var b binding
-	err := row.Scan(&b.ID, &b.License, &b.Product, &b.InstallationID, &b.Device, &b.Generation, &b.BoundAt)
+	err := row.Scan(&b.ID, &b.License, &b.Product, &b.InstallationID, &b.Device, &b.Generation, &b.BoundAt, &b.ReactivationRequired)
 	return b, err
 }
 
 func primary(ctx context.Context, tx *sql.Tx, space, id string) (binding, error) {
-	b, err := readBinding(store.Repeated(tx).QueryRowContext(ctx, `SELECT id,license_id,product_id,installation_id,device_id,generation,bound_at
+	b, err := readBinding(store.Repeated(tx).QueryRowContext(ctx, `SELECT id,license_id,product_id,installation_id,device_id,generation,bound_at,reactivation_required
  FROM license_bindings WHERE space_id=? AND installation_id=? AND ended_at=0`, space, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return binding{}, nil
@@ -32,7 +32,7 @@ func primary(ctx context.Context, tx *sql.Tx, space, id string) (binding, error)
 	return b, err
 }
 func bindings(ctx context.Context, tx *sql.Tx, space, id string) ([]binding, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id,license_id,product_id,installation_id,device_id,generation,bound_at
+	rows, err := tx.QueryContext(ctx, `SELECT id,license_id,product_id,installation_id,device_id,generation,bound_at,reactivation_required
  FROM license_bindings WHERE space_id=? AND license_id=? AND ended_at=0 ORDER BY bound_at,id`, space, id)
 	if err != nil {
 		return nil, err
@@ -118,6 +118,9 @@ func (s *Service) planBindings(ctx context.Context, tx *sql.Tx, space string, o 
 	}
 	matched := false
 	for idx, b := range all {
+		if c.Action == "reconfirm" && b.ReactivationRequired {
+			continue
+		}
 		if c.BindingID != "" && b.ID != c.BindingID {
 			continue
 		}
@@ -127,7 +130,7 @@ func (s *Service) planBindings(ctx context.Context, tx *sql.Tx, space string, o 
 			o.OverLimit = append(o.OverLimit, b.InstallationID)
 		}
 	}
-	if c.BindingID != "" && !matched {
+	if (c.BindingID != "" || c.Action == "reconfirm") && !matched {
 		return access.ErrConflict
 	}
 	if c.Action != "transfer" {
@@ -185,6 +188,17 @@ func (s *Service) applyBindings(ctx context.Context, tx *sql.Tx, space string, o
 		}
 		reason = "expired"
 	case "shorten", "limits":
+	case "reconfirm":
+		// Keep each installation's reservation and bound_at. An old device
+		// heartbeat cannot claim a seat with either the old or guessed generation.
+		result, err := tx.ExecContext(ctx, `UPDATE license_bindings SET reactivation_required=1,generation=generation+1
+ WHERE space_id=? AND license_id=? AND ended_at=0 AND reactivation_required=0`, space, c.ID)
+		if err != nil {
+			return err
+		}
+		if n, err := result.RowsAffected(); err != nil || n != int64(len(o.Affected)) {
+			return access.ErrConflict
+		}
 	case "transfer", "unbind":
 		if err := end(ctx, tx, space, c.BindingID, c.Action, o.now); err != nil {
 			return err

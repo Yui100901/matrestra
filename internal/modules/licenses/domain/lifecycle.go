@@ -118,6 +118,11 @@ func Change(v api.License, c api.LicenseChange, now int64) (api.License, bool) {
 			if !Active(v, now) {
 				return v, false
 			}
+		case "reconfirm":
+			if !Active(v, now) {
+				return v, false
+			}
+			v.Generation++
 		case "entitlements":
 			if v.State == "revoked" || v.State == "banned" || len(c.Entitlements) == 0 || len(c.Entitlements) > 128 {
 				return v, false

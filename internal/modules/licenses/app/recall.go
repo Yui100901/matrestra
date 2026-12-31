@@ -96,7 +96,7 @@ func unexpiredSeats(ctx context.Context, tx *sql.Tx, space, id string, now int64
 func planDisplacement(ctx context.Context, tx *sql.Tx, space string, o *operation) error {
 	c := o.Change
 	switch c.Action {
-	case "limits", "shorten", "ban", "revoke", "archive", "transfer", "unbind", "entitlements":
+	case "limits", "shorten", "ban", "revoke", "archive", "transfer", "unbind", "entitlements", "reconfirm":
 	default:
 		return nil
 	}
@@ -110,7 +110,7 @@ func planDisplacement(ctx context.Context, tx *sql.Tx, space string, o *operatio
 	truncate := c.Action == "shorten" && o.next.ExpiresAt > o.now
 	for i, v := range all {
 		if v.last > o.now {
-			if rank || truncate {
+			if rank || truncate || c.Action == "reconfirm" {
 				return access.ErrConflict
 			}
 			continue

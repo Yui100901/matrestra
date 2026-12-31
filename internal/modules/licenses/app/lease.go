@@ -45,7 +45,7 @@ func (s *Service) admit(ctx context.Context, tx *sql.Tx, d identity.Subject, c c
 	// license before the binding and only then inspect or change occupancy.
 	var id string
 	err = store.Repeated(tx).QueryRowContext(ctx, `SELECT license_id FROM license_bindings
- WHERE space_id=? AND id=? AND product_id=? AND installation_id=? AND device_id=? AND ended_at=0`,
+ WHERE space_id=? AND id=? AND product_id=? AND installation_id=? AND device_id=? AND ended_at=0 AND reactivation_required=0`,
 		d.Space, c.BindingID, x.Product.ID, c.InstallationID, d.DeviceID).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, access.ErrDenied

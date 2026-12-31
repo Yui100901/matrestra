@@ -4027,6 +4027,7 @@ export interface LicenseCutoverReceipt {
   earlyMillis: number;
 }
 export interface LicenseBinding {
+  reactivationRequired?: boolean;
   id: string;
   installationId: string;
   generation: number;

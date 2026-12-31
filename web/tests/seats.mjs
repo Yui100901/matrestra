@@ -25,7 +25,13 @@ async function activate(fixture, runtime, name, key) {
   const { body } = await call('activate', { ...software, key, requestId: secret() }, live)
   const binding = { ...software, bindingId: body.bindingId, bindingGeneration: body.generation }
   const pulse = (grace, expected) => call('heartbeat', { ...binding, grace }, live, expected)
-  return { target, id: software.installationId, pulse }
+  const reactivate = async () => {
+    const next = (await call('activate', { ...software, key, requestId: secret() }, live)).body
+    assert.equal(next.bindingId, body.bindingId)
+    assert.equal(next.generation, body.generation + 1)
+    binding.bindingGeneration = next.generation
+  }
+  return { target, id: software.installationId, pulse, reactivate }
 }
 
 const browser = await launch()
@@ -190,6 +196,40 @@ try {
     await text(auditor, 'licenses.limits').first().waitFor()
     await noOverflow(auditor)
     console.log('Shared node detail and separately authorized, redacted audit at 320 px passed')
+    const issued = await fixture.issue(3600, 1, 1)
+    const client = await activate(fixture, runtime, '重新激活', issued.key)
+    await client.pulse(true)
+    const link = url + '/console/licenses?product=' + fixture.productId + '&license=' + issued.id
+    await page.goto(link)
+    await text(row(client), '占位中').waitFor()
+    const requireActivation = button(page, '要求重新激活')
+    assert.equal(await requireActivation.count(), 0)
+    await assign(admin, url, fixture.operator.id, '复核已激活许可', ['licenses.read', 'licenses.reconfirm'])
+    await page.goto(link)
+    await requireActivation.tap()
+    await text(dialog, '将释放席位').waitFor()
+    await text(dialog, client.id).first().waitFor()
+    await noOverflow(page)
+    await button(dialog, '取消').tap()
+    await dialog.waitFor({ state: 'hidden' })
+    const before = await fixture.detail(issued.id)
+    assert.equal(before.occupied, 1)
+    await requireActivation.tap()
+    await acknowledge(page, '/licenses/review')
+    await text(row(client), '待重新激活').waitFor()
+    await text(row(client), '已连接').waitFor()
+    assert.equal(await requireActivation.count(), 0)
+    await client.pulse(false, 'business_denied')
+    await client.reactivate()
+    await client.pulse(false)
+    await button(page, '刷新状态').tap()
+    await text(row(client), '占位中').waitFor()
+    const after = await fixture.detail(issued.id)
+    assert.equal(after.license.expiresAt, before.license.expiresAt)
+    assert.equal(after.bindings[0].boundAt, before.bindings[0].boundAt)
+    assert.equal(after.events[0].action, 'licenses.reactivate')
+    await noOverflow(page)
+    console.log('Independent permission, cancellation, release and same-installation reactivation passed')
     assert.deepEqual(errors, [])
     console.log('Seat order, grace, live connection and committed occupancy at 320 px passed')
   }, run => run('setup-code'), 'license', { devices: true })
