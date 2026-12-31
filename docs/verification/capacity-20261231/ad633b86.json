@@ -1,0 +1,947 @@
+{
+  "commit": "ad633b8653f3d16cc966753f46d8ce87ac1e4fdd",
+  "short": {
+    "mode": "short",
+    "evidence": "short-only",
+    "deployment_approved": false,
+    "reports": [
+      {
+        "clients": 20,
+        "seconds": 120,
+        "waves": 3,
+        "heartbeats": 60,
+        "renewals": 2,
+        "build": "766f17195a63b88279c8061fae67d21fa29f99c99352f0cd94c874b45d99f350",
+        "sha256": "2342b99651b0d460361685e062ce28a6f8c4c4b9b2de10c33171e7bdf23da7b8",
+        "start_ms": 1798745695859,
+        "end_ms": 1798745815934,
+        "config_sha256": "2ee247091c4b8930f29fbc88b3ad8df758c6ac5de7c377d0f9898ce7f9d24779",
+        "retries": 2,
+        "added_seconds": 120,
+        "unexpected": 0,
+        "longest_gap_ms": 60071,
+        "longest_wave_ms": 122,
+        "latency": {
+          "count": 60,
+          "p50_ms": 55,
+          "p95_ms": 101,
+          "p99_ms": 104
+        },
+        "protocols": {
+          "https": {
+            "clients": 7,
+            "count": 21,
+            "p50_ms": 52,
+            "p95_ms": 88,
+            "p99_ms": 99
+          },
+          "wss": {
+            "clients": 7,
+            "count": 21,
+            "p50_ms": 40,
+            "p95_ms": 71,
+            "p99_ms": 89
+          },
+          "mqtts": {
+            "clients": 6,
+            "count": 18,
+            "p50_ms": 66,
+            "p95_ms": 104,
+            "p99_ms": 104
+          }
+        },
+        "registration": {
+          "count": 20,
+          "p50_ms": 229,
+          "p95_ms": 319,
+          "p99_ms": 338
+        },
+        "registration_writer_wait_ms": 2350,
+        "peak_rss_bytes": 127348736,
+        "peak_handles": 51,
+        "peak_heap_bytes": 18001936,
+        "peak_log_frames": 859,
+        "peak_checkpointed_frames": 0,
+        "cpu_ms": 4935,
+        "database_growth_bytes": 106496,
+        "peak_wal_bytes": 4185952,
+        "writer_wait_ms": 3895,
+        "writer_waits": 143,
+        "reader_wait_ms": 37,
+        "linear_estimates": [
+          {
+            "clients": 10000,
+            "wave_json_bytes": 8659284000,
+            "database_bytes": 35397632000
+          },
+          {
+            "clients": 30000,
+            "wave_json_bytes": 8663292000,
+            "database_bytes": 35414016000
+          }
+        ],
+        "by_wave": [
+          {
+            "wave": 0,
+            "wave_ms": 77,
+            "seats": 20,
+            "renewals": 0,
+            "retries": 0,
+            "writer_wait_ms": 378,
+            "count": 20,
+            "p50_ms": 50,
+            "p95_ms": 67,
+            "p99_ms": 73
+          },
+          {
+            "wave": 1,
+            "wave_ms": 122,
+            "seats": 20,
+            "renewals": 1,
+            "retries": 1,
+            "writer_wait_ms": 698,
+            "count": 20,
+            "p50_ms": 71,
+            "p95_ms": 103,
+            "p99_ms": 104
+          },
+          {
+            "wave": 2,
+            "wave_ms": 70,
+            "seats": 20,
+            "renewals": 1,
+            "retries": 1,
+            "writer_wait_ms": 471,
+            "count": 20,
+            "p50_ms": 41,
+            "p95_ms": 64,
+            "p99_ms": 66
+          }
+        ],
+        "controls": {
+          "recovery": {
+            "broker": {
+              "affected": 6,
+              "recovered_ms": 1091,
+              "persistent_seats": 20,
+              "restored_seats": 20
+            },
+            "gateway-reopen": {
+              "affected": 20,
+              "recovered_ms": 251,
+              "persistent_seats": 20,
+              "restored_seats": 20
+            }
+          },
+          "foreign_denials": 3,
+          "quota_denials": 1,
+          "hot_bindings": 3,
+          "hot_seats": 2
+        }
+      },
+      {
+        "clients": 40,
+        "seconds": 120,
+        "waves": 3,
+        "heartbeats": 120,
+        "renewals": 4,
+        "build": "766f17195a63b88279c8061fae67d21fa29f99c99352f0cd94c874b45d99f350",
+        "sha256": "1178c18923b7c47ce1f0289fd567af36b53eb15bbc42e5cbc582fca9ba0f8397",
+        "start_ms": 1798745829079,
+        "end_ms": 1798745949499,
+        "config_sha256": "2ee247091c4b8930f29fbc88b3ad8df758c6ac5de7c377d0f9898ce7f9d24779",
+        "retries": 4,
+        "added_seconds": 240,
+        "unexpected": 0,
+        "longest_gap_ms": 60345,
+        "longest_wave_ms": 412,
+        "latency": {
+          "count": 120,
+          "p50_ms": 115,
+          "p95_ms": 361,
+          "p99_ms": 383
+        },
+        "protocols": {
+          "https": {
+            "clients": 14,
+            "count": 42,
+            "p50_ms": 116,
+            "p95_ms": 313,
+            "p99_ms": 351
+          },
+          "wss": {
+            "clients": 13,
+            "count": 39,
+            "p50_ms": 96,
+            "p95_ms": 327,
+            "p99_ms": 337
+          },
+          "mqtts": {
+            "clients": 13,
+            "count": 39,
+            "p50_ms": 187,
+            "p95_ms": 383,
+            "p99_ms": 385
+          }
+        },
+        "registration": {
+          "count": 40,
+          "p50_ms": 477,
+          "p95_ms": 749,
+          "p99_ms": 804
+        },
+        "registration_writer_wait_ms": 10746,
+        "peak_rss_bytes": 160878592,
+        "peak_handles": 75,
+        "peak_heap_bytes": 21653736,
+        "peak_log_frames": 924,
+        "peak_checkpointed_frames": 0,
+        "cpu_ms": 4640,
+        "database_growth_bytes": 217088,
+        "peak_wal_bytes": 4202432,
+        "writer_wait_ms": 19215,
+        "writer_waits": 249,
+        "reader_wait_ms": 0,
+        "linear_estimates": [
+          {
+            "clients": 10000,
+            "wave_json_bytes": 8150486250,
+            "database_bytes": 42772138666
+          },
+          {
+            "clients": 30000,
+            "wave_json_bytes": 8154258750,
+            "database_bytes": 42791936000
+          }
+        ],
+        "by_wave": [
+          {
+            "wave": 0,
+            "wave_ms": 316,
+            "seats": 40,
+            "renewals": 0,
+            "retries": 0,
+            "writer_wait_ms": 2653,
+            "count": 40,
+            "p50_ms": 142,
+            "p95_ms": 262,
+            "p99_ms": 303
+          },
+          {
+            "wave": 1,
+            "wave_ms": 127,
+            "seats": 40,
+            "renewals": 2,
+            "retries": 2,
+            "writer_wait_ms": 1122,
+            "count": 40,
+            "p50_ms": 74,
+            "p95_ms": 109,
+            "p99_ms": 115
+          },
+          {
+            "wave": 2,
+            "wave_ms": 412,
+            "seats": 40,
+            "renewals": 2,
+            "retries": 2,
+            "writer_wait_ms": 4695,
+            "count": 40,
+            "p50_ms": 288,
+            "p95_ms": 378,
+            "p99_ms": 385
+          }
+        ],
+        "controls": {
+          "recovery": {
+            "broker": {
+              "affected": 13,
+              "recovered_ms": 1274,
+              "persistent_seats": 40,
+              "restored_seats": 40
+            },
+            "gateway-reopen": {
+              "affected": 40,
+              "recovered_ms": 763,
+              "persistent_seats": 40,
+              "restored_seats": 40
+            }
+          },
+          "foreign_denials": 3,
+          "quota_denials": 1,
+          "hot_bindings": 3,
+          "hot_seats": 2
+        }
+      },
+      {
+        "clients": 100,
+        "seconds": 120,
+        "waves": 3,
+        "heartbeats": 300,
+        "renewals": 10,
+        "build": "766f17195a63b88279c8061fae67d21fa29f99c99352f0cd94c874b45d99f350",
+        "sha256": "ef08d6609937faebfb3d1f5c0413adc9fb0c8d3f9bf82c33a162fdeab25f07d5",
+        "start_ms": 1798745980988,
+        "end_ms": 1798746102196,
+        "config_sha256": "2ee247091c4b8930f29fbc88b3ad8df758c6ac5de7c377d0f9898ce7f9d24779",
+        "retries": 10,
+        "added_seconds": 600,
+        "unexpected": 0,
+        "longest_gap_ms": 60856,
+        "longest_wave_ms": 1189,
+        "latency": {
+          "count": 300,
+          "p50_ms": 250,
+          "p95_ms": 758,
+          "p99_ms": 884
+        },
+        "protocols": {
+          "https": {
+            "clients": 34,
+            "count": 102,
+            "p50_ms": 192,
+            "p95_ms": 529,
+            "p99_ms": 587
+          },
+          "wss": {
+            "clients": 33,
+            "count": 99,
+            "p50_ms": 179,
+            "p95_ms": 552,
+            "p99_ms": 638
+          },
+          "mqtts": {
+            "clients": 33,
+            "count": 99,
+            "p50_ms": 475,
+            "p95_ms": 878,
+            "p99_ms": 912
+          }
+        },
+        "registration": {
+          "count": 100,
+          "p50_ms": 1466,
+          "p95_ms": 1910,
+          "p99_ms": 1934
+        },
+        "registration_writer_wait_ms": 78968,
+        "peak_rss_bytes": 148021248,
+        "peak_handles": 157,
+        "peak_heap_bytes": 45519504,
+        "peak_log_frames": 812,
+        "peak_checkpointed_frames": 0,
+        "cpu_ms": 9950,
+        "database_growth_bytes": 696320,
+        "peak_wal_bytes": 4260112,
+        "writer_wait_ms": 119347,
+        "writer_waits": 548,
+        "reader_wait_ms": 28,
+        "linear_estimates": [
+          {
+            "clients": 10000,
+            "wave_json_bytes": 7833540900,
+            "database_bytes": 37757474133
+          },
+          {
+            "clients": 30000,
+            "wave_json_bytes": 7837166700,
+            "database_bytes": 37774950400
+          }
+        ],
+        "by_wave": [
+          {
+            "wave": 0,
+            "wave_ms": 331,
+            "seats": 100,
+            "renewals": 0,
+            "retries": 0,
+            "writer_wait_ms": 5265,
+            "count": 100,
+            "p50_ms": 140,
+            "p95_ms": 301,
+            "p99_ms": 325
+          },
+          {
+            "wave": 1,
+            "wave_ms": 551,
+            "seats": 100,
+            "renewals": 5,
+            "retries": 5,
+            "writer_wait_ms": 14457,
+            "count": 100,
+            "p50_ms": 308,
+            "p95_ms": 488,
+            "p99_ms": 493
+          },
+          {
+            "wave": 2,
+            "wave_ms": 1189,
+            "seats": 100,
+            "renewals": 5,
+            "retries": 5,
+            "writer_wait_ms": 20659,
+            "count": 100,
+            "p50_ms": 449,
+            "p95_ms": 868,
+            "p99_ms": 900
+          }
+        ],
+        "controls": {
+          "recovery": {
+            "broker": {
+              "affected": 33,
+              "recovered_ms": 2362,
+              "persistent_seats": 100,
+              "restored_seats": 100
+            },
+            "gateway-reopen": {
+              "affected": 100,
+              "recovered_ms": 1999,
+              "persistent_seats": 100,
+              "restored_seats": 100
+            }
+          },
+          "foreign_denials": 3,
+          "quota_denials": 1,
+          "hot_bindings": 3,
+          "hot_seats": 2
+        }
+      }
+    ]
+  },
+  "short_linux": {
+    "mode": "short",
+    "evidence": "local-cgroup-only",
+    "deployment_approved": false,
+    "sha256": "1efd5da73e74f63c9f587db9b830945473aaccc33eb06050bd3700353185850d",
+    "samples": 422,
+    "source_sha256": [
+      "2342b99651b0d460361685e062ce28a6f8c4c4b9b2de10c33171e7bdf23da7b8",
+      "1178c18923b7c47ce1f0289fd567af36b53eb15bbc42e5cbc582fca9ba0f8397",
+      "ef08d6609937faebfb3d1f5c0413adc9fb0c8d3f9bf82c33a162fdeab25f07d5"
+    ],
+    "limits": {
+      "quota_us": 400000,
+      "period_us": 100000,
+      "memory_limit_bytes": 17179869184
+    },
+    "windows": [
+      {
+        "clients": 20,
+        "wave": 0,
+        "from_ms": 1798745695058,
+        "to_ms": 1798745696059,
+        "elapsed_us": 1000794,
+        "p95_ms": 67,
+        "cpu_cores": 1.358,
+        "max_memory_bytes": 3710279680,
+        "cpu_us": 1359535,
+        "periods": 10,
+        "throttled_periods": 0,
+        "throttled_us": 0,
+        "oom_kills": 0,
+        "read_bytes": 0,
+        "written_bytes": 9588736,
+        "writes": 404
+      },
+      {
+        "clients": 20,
+        "wave": 1,
+        "from_ms": 1798745755547,
+        "to_ms": 1798745756548,
+        "elapsed_us": 1000979,
+        "p95_ms": 103,
+        "cpu_cores": 0.234,
+        "max_memory_bytes": 3496415232,
+        "cpu_us": 234371,
+        "periods": 9,
+        "throttled_periods": 0,
+        "throttled_us": 0,
+        "oom_kills": 0,
+        "read_bytes": 0,
+        "written_bytes": 1478656,
+        "writes": 64
+      },
+      {
+        "clients": 20,
+        "wave": 2,
+        "from_ms": 1798745815832,
+        "to_ms": 1798745816833,
+        "elapsed_us": 1001064,
+        "p95_ms": 64,
+        "cpu_cores": 0.211,
+        "max_memory_bytes": 3264282624,
+        "cpu_us": 211008,
+        "periods": 8,
+        "throttled_periods": 0,
+        "throttled_us": 0,
+        "oom_kills": 0,
+        "read_bytes": 0,
+        "written_bytes": 1572864,
+        "writes": 74
+      },
+      {
+        "clients": 40,
+        "wave": 0,
+        "from_ms": 1798745828890,
+        "to_ms": 1798745829926,
+        "elapsed_us": 1035591,
+        "p95_ms": 262,
+        "cpu_cores": 0.722,
+        "max_memory_bytes": 3115712512,
+        "cpu_us": 747874,
+        "periods": 10,
+        "throttled_periods": 0,
+        "throttled_us": 0,
+        "oom_kills": 0,
+        "read_bytes": 0,
+        "written_bytes": 4603904,
+        "writes": 191
+      },
+      {
+        "clients": 40,
+        "wave": 1,
+        "from_ms": 1798745888385,
+        "to_ms": 1798745889386,
+        "elapsed_us": 1001009,
+        "p95_ms": 109,
+        "cpu_cores": 0.236,
+        "max_memory_bytes": 2947944448,
+        "cpu_us": 235821,
+        "periods": 10,
+        "throttled_periods": 0,
+        "throttled_us": 0,
+        "oom_kills": 0,
+        "read_bytes": 0,
+        "written_bytes": 3198976,
+        "writes": 151
+      },
+      {
+        "clients": 40,
+        "wave": 2,
+        "from_ms": 1798745948620,
+        "to_ms": 1798745949620,
+        "elapsed_us": 1000622,
+        "p95_ms": 378,
+        "cpu_cores": 0.825,
+        "max_memory_bytes": 2769911808,
+        "cpu_us": 825963,
+        "periods": 10,
+        "throttled_periods": 0,
+        "throttled_us": 0,
+        "oom_kills": 0,
+        "read_bytes": 0,
+        "written_bytes": 3018752,
+        "writes": 137
+      },
+      {
+        "clients": 100,
+        "wave": 0,
+        "from_ms": 1798745980713,
+        "to_ms": 1798745981715,
+        "elapsed_us": 1002024,
+        "p95_ms": 301,
+        "cpu_cores": 0.789,
+        "max_memory_bytes": 2744516608,
+        "cpu_us": 790656,
+        "periods": 10,
+        "throttled_periods": 0,
+        "throttled_us": 0,
+        "oom_kills": 0,
+        "read_bytes": 0,
+        "written_bytes": 17055744,
+        "writes": 750
+      },
+      {
+        "clients": 100,
+        "wave": 1,
+        "from_ms": 1798746040122,
+        "to_ms": 1798746042126,
+        "elapsed_us": 2004502,
+        "p95_ms": 488,
+        "cpu_cores": 0.617,
+        "max_memory_bytes": 2615177216,
+        "cpu_us": 1237206,
+        "periods": 20,
+        "throttled_periods": 0,
+        "throttled_us": 0,
+        "oom_kills": 0,
+        "read_bytes": 61440,
+        "written_bytes": 8142848,
+        "writes": 365
+      },
+      {
+        "clients": 100,
+        "wave": 2,
+        "from_ms": 1798746100564,
+        "to_ms": 1798746102609,
+        "elapsed_us": 2044629,
+        "p95_ms": 868,
+        "cpu_cores": 1.177,
+        "max_memory_bytes": 2387537920,
+        "cpu_us": 2406198,
+        "periods": 20,
+        "throttled_periods": 0,
+        "throttled_us": 0,
+        "oom_kills": 0,
+        "read_bytes": 106496,
+        "written_bytes": 8536064,
+        "writes": 460
+      }
+    ]
+  },
+  "mixed": {
+    "mode": "mixed",
+    "evidence": "short-only",
+    "deployment_approved": false,
+    "reports": [
+      {
+        "clients": 20,
+        "seconds": 180,
+        "waves": 4,
+        "heartbeats": 80,
+        "renewals": 3,
+        "build": "766f17195a63b88279c8061fae67d21fa29f99c99352f0cd94c874b45d99f350",
+        "sha256": "58e9ed6b11c1ed687d2a73f32dca171bd5b10734ab7a2df1924319392cc665c8",
+        "start_ms": 1798746122827,
+        "end_ms": 1798746303298,
+        "config_sha256": "487e8980e7970fad260fad5b311f5cf80c0137bf91061418b257b598bef32642",
+        "retries": 3,
+        "added_seconds": 180,
+        "unexpected": 0,
+        "longest_gap_ms": 60468,
+        "longest_wave_ms": 541,
+        "latency": {
+          "count": 80,
+          "p50_ms": 97,
+          "p95_ms": 431,
+          "p99_ms": 537
+        },
+        "protocols": {
+          "https": {
+            "clients": 7,
+            "count": 28,
+            "p50_ms": 62,
+            "p95_ms": 315,
+            "p99_ms": 387
+          },
+          "wss": {
+            "clients": 7,
+            "count": 28,
+            "p50_ms": 66,
+            "p95_ms": 275,
+            "p99_ms": 282
+          },
+          "mqtts": {
+            "clients": 6,
+            "count": 24,
+            "p50_ms": 271,
+            "p95_ms": 508,
+            "p99_ms": 537
+          }
+        },
+        "registration": {
+          "count": 20,
+          "p50_ms": 313,
+          "p95_ms": 451,
+          "p99_ms": 457
+        },
+        "registration_writer_wait_ms": 3585,
+        "peak_rss_bytes": 225169408,
+        "peak_handles": 51,
+        "peak_heap_bytes": 109096968,
+        "peak_log_frames": 890,
+        "peak_checkpointed_frames": 0,
+        "cpu_ms": 6825,
+        "database_growth_bytes": 303104,
+        "peak_wal_bytes": 4181832,
+        "writer_wait_ms": 14013,
+        "writer_waits": 304,
+        "reader_wait_ms": 172,
+        "by_wave": [
+          {
+            "wave": 0,
+            "wave_ms": 98,
+            "seats": 20,
+            "renewals": 0,
+            "retries": 0,
+            "writer_wait_ms": 449,
+            "count": 20,
+            "p50_ms": 53,
+            "p95_ms": 90,
+            "p99_ms": 95,
+            "mix": {
+              "readers": 0,
+              "collections": 0
+            }
+          },
+          {
+            "wave": 1,
+            "wave_ms": 541,
+            "seats": 20,
+            "renewals": 1,
+            "retries": 1,
+            "writer_wait_ms": 3325,
+            "count": 20,
+            "p50_ms": 177,
+            "p95_ms": 508,
+            "p99_ms": 537,
+            "mix": {
+              "properties": {
+                "https": {
+                  "count": 7,
+                  "p50_ms": 233,
+                  "p95_ms": 445,
+                  "p99_ms": 445
+                },
+                "wss": {
+                  "count": 7,
+                  "p50_ms": 215,
+                  "p95_ms": 313,
+                  "p99_ms": 313
+                },
+                "mqtts": {
+                  "count": 6,
+                  "p50_ms": 499,
+                  "p95_ms": 521,
+                  "p99_ms": 521
+                }
+              },
+              "readers": 0,
+              "collections": 0
+            }
+          },
+          {
+            "wave": 2,
+            "wave_ms": 365,
+            "seats": 20,
+            "renewals": 1,
+            "retries": 1,
+            "writer_wait_ms": 2342,
+            "count": 20,
+            "p50_ms": 108,
+            "p95_ms": 325,
+            "p99_ms": 330,
+            "mix": {
+              "properties": {
+                "https": {
+                  "count": 7,
+                  "p50_ms": 158,
+                  "p95_ms": 251,
+                  "p99_ms": 251
+                },
+                "wss": {
+                  "count": 7,
+                  "p50_ms": 150,
+                  "p95_ms": 255,
+                  "p99_ms": 255
+                },
+                "mqtts": {
+                  "count": 6,
+                  "p50_ms": 318,
+                  "p95_ms": 353,
+                  "p99_ms": 353
+                }
+              },
+              "commands": {
+                "https": {
+                  "count": 1,
+                  "p50_ms": 297,
+                  "p95_ms": 297,
+                  "p99_ms": 297
+                },
+                "wss": {
+                  "count": 1,
+                  "p50_ms": 304,
+                  "p95_ms": 304,
+                  "p99_ms": 304
+                },
+                "mqtts": {
+                  "count": 1,
+                  "p50_ms": 364,
+                  "p95_ms": 364,
+                  "p99_ms": 364
+                }
+              },
+              "readers": 0,
+              "collections": 0
+            }
+          },
+          {
+            "wave": 3,
+            "wave_ms": 461,
+            "seats": 20,
+            "renewals": 1,
+            "retries": 1,
+            "writer_wait_ms": 4313,
+            "count": 20,
+            "p50_ms": 121,
+            "p95_ms": 436,
+            "p99_ms": 442,
+            "mix": {
+              "properties": {
+                "https": {
+                  "count": 7,
+                  "p50_ms": 311,
+                  "p95_ms": 370,
+                  "p99_ms": 370
+                },
+                "wss": {
+                  "count": 7,
+                  "p50_ms": 112,
+                  "p95_ms": 359,
+                  "p99_ms": 359
+                },
+                "mqtts": {
+                  "count": 6,
+                  "p50_ms": 423,
+                  "p95_ms": 454,
+                  "p99_ms": 454
+                }
+              },
+              "commands": {
+                "https": {
+                  "count": 1,
+                  "p50_ms": 394,
+                  "p95_ms": 394,
+                  "p99_ms": 394
+                },
+                "wss": {
+                  "count": 1,
+                  "p50_ms": 398,
+                  "p95_ms": 398,
+                  "p99_ms": 398
+                },
+                "mqtts": {
+                  "count": 1,
+                  "p50_ms": 458,
+                  "p95_ms": 458,
+                  "p99_ms": 458
+                }
+              },
+              "readers": 5,
+              "collections": 1
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "mixed_linux": {
+    "mode": "mixed",
+    "evidence": "local-cgroup-only",
+    "deployment_approved": false,
+    "sha256": "df22ace88f82874386befc69efe4a482606b70b15b62dba0d3ead9bc0706c414",
+    "samples": 193,
+    "source_sha256": [
+      "58e9ed6b11c1ed687d2a73f32dca171bd5b10734ab7a2df1924319392cc665c8"
+    ],
+    "limits": {
+      "quota_us": 400000,
+      "period_us": 100000,
+      "memory_limit_bytes": 17179869184
+    },
+    "windows": [
+      {
+        "clients": 20,
+        "wave": 0,
+        "from_ms": 1798746122227,
+        "to_ms": 1798746123227,
+        "elapsed_us": 1000717,
+        "p95_ms": 90,
+        "cpu_cores": 0.959,
+        "max_memory_bytes": 2487296000,
+        "cpu_us": 959444,
+        "periods": 9,
+        "throttled_periods": 0,
+        "throttled_us": 0,
+        "oom_kills": 0,
+        "read_bytes": 0,
+        "written_bytes": 8732672,
+        "writes": 388
+      },
+      {
+        "clients": 20,
+        "wave": 1,
+        "from_ms": 1798746182519,
+        "to_ms": 1798746183521,
+        "elapsed_us": 1001752,
+        "p95_ms": 508,
+        "cpu_cores": 0.902,
+        "max_memory_bytes": 2426724352,
+        "cpu_us": 903255,
+        "periods": 10,
+        "throttled_periods": 0,
+        "throttled_us": 0,
+        "oom_kills": 0,
+        "read_bytes": 0,
+        "written_bytes": 4354048,
+        "writes": 224
+      },
+      {
+        "clients": 20,
+        "wave": 2,
+        "from_ms": 1798746242766,
+        "to_ms": 1798746243767,
+        "elapsed_us": 1001158,
+        "p95_ms": 325,
+        "cpu_cores": 0.62,
+        "max_memory_bytes": 2314145792,
+        "cpu_us": 620889,
+        "periods": 10,
+        "throttled_periods": 0,
+        "throttled_us": 0,
+        "oom_kills": 0,
+        "read_bytes": 0,
+        "written_bytes": 5869568,
+        "writes": 275
+      },
+      {
+        "clients": 20,
+        "wave": 3,
+        "from_ms": 1798746302027,
+        "to_ms": 1798746303358,
+        "elapsed_us": 1331229,
+        "p95_ms": 436,
+        "cpu_cores": 0.535,
+        "max_memory_bytes": 2176675840,
+        "cpu_us": 712050,
+        "periods": 14,
+        "throttled_periods": 0,
+        "throttled_us": 0,
+        "oom_kills": 0,
+        "read_bytes": 0,
+        "written_bytes": 6385664,
+        "writes": 345
+      }
+    ]
+  },
+  "budget": {
+    "mode": "budget",
+    "evidence": "linear-estimate-only",
+    "deployment_approved": false,
+    "source_clients": 100,
+    "source_sha256": "ef08d6609937faebfb3d1f5c0413adc9fb0c8d3f9bf82c33a162fdeab25f07d5",
+    "build": "766f17195a63b88279c8061fae67d21fa29f99c99352f0cd94c874b45d99f350",
+    "tiers": [
+      {
+        "clients": 10000,
+        "wave_json_bytes": 7833540900,
+        "database_bytes": 37757474133,
+        "estimated_bytes": 45591015033,
+        "shortfall_bytes": 32939581049
+      },
+      {
+        "clients": 30000,
+        "wave_json_bytes": 7837166700,
+        "database_bytes": 37774950400,
+        "estimated_bytes": 45612117100,
+        "shortfall_bytes": 32960683116
+      }
+    ],
+    "estimated_bytes": 91203132133,
+    "reserve_bytes": 0,
+    "available_bytes": 12651433984,
+    "shortfall_bytes": 78551698149
+  }
+}
