@@ -40,46 +40,59 @@ function PermissionList({ result, data, query, search }: DecisionProps & { query
     if (group) group.push(o)
     else groups.set(o.module, [o])
   }
-  const modules = [...new Set(space.map(id => id.split('.')[0]!))]
+  const permissions = new Map<string, string[]>()
+  for (const id of space) {
+    const key = id.split('.')[0]!
+    const list = permissions.get(key)
+    if (list) list.push(id)
+    else permissions.set(key, [id])
+  }
+  const modules = [...new Set([...permissions.keys(), ...groups.keys()])].sort()
   const few = objects.length <= 3
   return <div className={s.stack}>
     <Input allowClear data-list-row={data ? undefined : 'permission-filter'} aria-label="筛选有效权限" placeholder="设备名、中文动作、权限键或授权编号"
       value={query} onChange={e => search(e.target.value)} />
-    <span className={s.muted}>设备名称按你的节点读取范围显示。未显示名称或遇到重名时，请用对象编号核对。</span>
     <div className={s.summary}>空间权限 {space.length} 项 · 资源授权 {objects.length} 项
-      <div className={s.muted}>空间权限适用于当前空间。资源授权只适用于列出的对象，标为需审批的动作还要单独核对。</div>
+      <div className={s.muted}>空间权限适用于当前空间，资源授权仅适用于列出的对象。标为需审批的动作仍需核对审批。</div>
+      {!!objects.length && <div className={s.muted}>设备名称按读取范围显示。重名或未显示名称时，请核对对象编号。</div>}
     </div>
-    {modules.map(module => {
-      const points = space.filter(id => id.split('.')[0] === module)
-      return <details key={module} className={s.group} open={!!q || space.length <= 8}>
-        <summary className={s.branch}>{describe(module).title} · {module} · 空间权限 {points.length} 项</summary>
-        {points.map(id => <div key={id} className={s.point}><strong>{name(id)}</strong><span className={s.id}>{id}</span></div>)}
-      </details>
-    })}
-    {[...groups].map(([module, list]) =>
-      <details key={'object/' + module} open={!!q || few} className={s.group}>
-        <summary className={s.branch}>{describe(module).title} · {module} · {list.length} 个对象</summary>
-        {list.map(o => <details key={o.id} className={s.resource} open={!!q || few}>
-          <summary>
-            {o.name && <><strong>{o.name}</strong> · </>}
-            <span title={o.id} className={s.id}>{objectScope(o)}</span> · {new Set(o.sources.map(v => v.permission)).size} 项动作
+    {!!modules.length && <div className={s.permissions}>
+      {modules.map(module => {
+        const points = permissions.get(module) ?? []
+        const list = groups.get(module) ?? []
+        const open = !!q || (points.length > 0 && space.length <= 8) || (list.length > 0 && few)
+        return <details key={module} data-permission-module={module} className={s.group} open={open}>
+          <summary className={s.branch}>
+            <strong>{describe(module).title}</strong> <span className={s.id}>{module}</span>
+            <span className={s.totals}>{[
+              points.length ? '空间权限 ' + points.length + ' 项' : '',
+              list.length ? list.length + ' 个对象' : '',
+            ].filter(Boolean).join(' · ')}</span>
           </summary>
-          <div className={s.muted}>对象编号 <span className={s.id}>{o.id}</span></div>
-          <ScopeDetails scope={o.scope} />
-          {!data && o.module === 'nodes' && o.actions.includes('nodes.read') &&
-            <NodeLink to="nodes" node={o.id} label="节点详情" />}
-          {o.sources.map((source, i) =>
-            <div className={s.point} key={i}>
-              <div>
-                <strong>{name(source.permission)}</strong>
-                <div className={s.id}>{source.permission}</div>
-                <div className={s.muted}>{data && roleName(data, source.roleId) + ' · '}{source.groupId ? '组授权' : '直接授权'} · {deadline(source.endsAt)}</div>
-                <div className={s.id}>来源 {source.bindingId}</div>
-              </div>
-              {o.conditional.includes(source.permission) ? <Status tone="warning">需核对审批</Status> : <Status tone="success">可用</Status>}
-            </div>)}
-        </details>)}
-      </details>)}
+          {points.map(id => <div key={id} className={s.point}><strong>{name(id)}</strong><span className={s.id}>{id}</span></div>)}
+          {list.map(o => <details key={o.id} className={s.resource} open={!!q || few}>
+            <summary>
+              {o.name && <><strong>{o.name}</strong> · </>}
+              <span title={o.id} className={s.id}>{objectScope(o)}</span> · {new Set(o.sources.map(v => v.permission)).size} 项动作
+            </summary>
+            <div className={s.muted}>对象编号 <span className={s.id}>{o.id}</span></div>
+            <ScopeDetails scope={o.scope} />
+            {!data && o.module === 'nodes' && o.actions.includes('nodes.read') &&
+              <NodeLink to="nodes" node={o.id} label="节点详情" />}
+            {o.sources.map((source, i) =>
+              <div className={s.point} key={i}>
+                <div>
+                  <strong>{name(source.permission)}</strong>
+                  <div className={s.id}>{source.permission}</div>
+                  <div className={s.muted}>{data && roleName(data, source.roleId) + ' · '}{source.groupId ? '组授权' : '直接授权'} · {deadline(source.endsAt)}</div>
+                  <div className={s.id}>来源 {source.bindingId}</div>
+                </div>
+                {o.conditional.includes(source.permission) ? <Status tone="warning">需核对审批</Status> : <Status tone="success">可用</Status>}
+              </div>)}
+          </details>)}
+        </details>
+      })}
+    </div>}
     {!space.length && !objects.length && <Alert type="info" showIcon title="当前没有匹配的授权" />}
   </div>
 }

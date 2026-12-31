@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Alert, Button, Input, Pagination, Select } from 'antd'
+import { Alert, Button, Input, Select } from 'antd'
 import { PlusOutlined, SearchOutlined } from '@ant-design/icons'
 import type { Account, Binding } from '../../api/generated'
 import { bindingStatus } from './bindingStatus'
@@ -12,9 +12,9 @@ import { LoadState, PageHeader, Panel, Status } from '../../ui'
 import { deadline, type Directory, roleName, who } from './shared'
 import { ScopeList, useScopeExpansion } from './ScopeDetails'
 import { AssignmentButton, coversResource, parameter, targetFor, TargetFilter } from './accessObjects'
+import { RecordPages, useRecordPages } from './RecordPages'
 import s from './access.module.css'
 
-const size = 20
 export type Criteria = NonNullable<Filters['grants']>
 const empty: Criteria = { member: '', role: '', group: '', module: '', target: '' }
 export function selection(params: URLSearchParams): Criteria {
@@ -32,7 +32,8 @@ export default function GrantList({ account, data, now, busy, feedback, owner, a
   const stored = memory.filters?.filter === owner ? memory.filters : undefined
   const [criteria, set] = useState(() => stored?.grants ?? selection(params))
   const [query, search] = useState(stored?.keyword ?? '')
-  const [page, flip] = useState(stored?.offset ?? 1)
+  const pages = useRecordPages(stored)
+  const { page, flip, size } = pages
   const expansion = useScopeExpansion()
   const detail = parameter(params, 'binding')
   const ready = data.state === 'ready'
@@ -63,7 +64,7 @@ export default function GrantList({ account, data, now, busy, feedback, owner, a
       ...b.scopes.flatMap(sc => data.scopeLabels.terms(sc, permissions)))
   }).sort((a, b) => b.startsAt - a.startsAt || a.id.localeCompare(b.id))
   const current = ready ? Math.min(page, Math.max(1, Math.ceil(filtered.length / size))) : page
-  useListPosition(memory, ready, { filter: owner, keyword: query, grants: criteria, offset: current })
+  useListPosition(memory, ready, { filter: owner, keyword: query, grants: criteria, offset: current, recordSize: size })
   useEffect(() => { if (current !== page) flip(current) }, [current, page])
   const header = <PageHeader title="授权记录" description="每条授权都独立记录角色、完整资源范围和有效期。"
     actions={assign && <AssignmentButton state={data.state} blank={!Object.values(criteria).some(Boolean)}
@@ -87,11 +88,15 @@ export default function GrantList({ account, data, now, busy, feedback, owner, a
     const state = bindingStatus(b, role, byId.get(b.memberId)?.enabled, now)
     const stopped = role?.permissions.some(id => data.permissions.some(p => p.id === id && !p.enabled))
     return <div key={b.id} role="group" aria-label={person + ' · ' + label} className={s.line} data-list-row={b.id}>
-      <div className={s.grow}>
-        <strong>{person} · {label}</strong>
-        {byId.has(b.memberId) && <div className={s.muted}>账号 {byId.get(b.memberId)?.handle}</div>}
-        <ScopeList data={data} scopes={b.scopes} roleId={b.roleId} memory={expansion(b.id)} />
-        <span className={s.muted}>{installation ? '安装账号专属' : b.groupId ? '组授权' : '直接授权'} · {deadline(b.startsAt)} 至 {deadline(b.endsAt)}</span>
+      <div className={s.grow + (detail ? '' : ' ' + s.binding)}>
+        <div>
+          <strong>{person} · {label}</strong>
+          {byId.has(b.memberId) && <div className={s.muted}>账号 {byId.get(b.memberId)?.handle}</div>}
+        </div>
+        <div>
+          <ScopeList data={data} scopes={b.scopes} roleId={b.roleId} memory={expansion(b.id)} />
+          <span className={s.muted}>{installation ? '安装账号专属' : b.groupId ? '组授权' : '直接授权'} · {deadline(b.startsAt)} 至 {deadline(b.endsAt)}</span>
+        </div>
         {stopped && <div className={s.muted}>角色包含停用模块的权限，相应操作当前不可用。</div>}
         {selfAdmin && state === '授权中' && <div className={s.muted}>这是你的管理员授权。系统会保护最后一位管理员，撤回前请确认已有人接管。</div>}
         {detail && <div className={s.stack}>
@@ -148,9 +153,9 @@ export default function GrantList({ account, data, now, busy, feedback, owner, a
           <TargetFilter label="筛选资源" value={target} targets={data.targets} select={change} />
         </div>
         {invalid ? <Alert type="warning" title={invalid} /> : !filtered.length && <LoadState state="empty" />}
-        <div>{filtered.slice((current - 1) * size, current * size).map(record)}</div>
-        <Pagination aria-label="授权记录分页" simple hideOnSinglePage current={current} pageSize={size}
-          showSizeChanger={false} total={filtered.length} onChange={flip} />
+        <RecordPages name="授权记录" {...pages} current={current} total={filtered.length}>
+          {filtered.slice((current - 1) * size, current * size).map(record)}
+        </RecordPages>
       </div>
     </Panel>
   </div>

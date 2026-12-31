@@ -11,6 +11,14 @@
 .line { padding-block: 14px; border-bottom: 1px solid var(--line); }
 .line:last-child { border: 0; }
 .grow { overflow-wrap: anywhere; min-width: 0; flex: 1 1 190px; }
+.records { container-type: inline-size; }
+.records .line { padding-block: 10px; }
+@container (min-width: 780px) {
+  .limit, .binding { display: grid; align-items: start; gap: 4px 16px; }
+  .limit { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; }
+  .binding { grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); }
+  .binding > :nth-child(n+3) { grid-column: 1 / -1; }
+}
 .muted, .id { color: var(--muted); font-weight: 400; }
 .id { font: 13px/1.6 ui-monospace, monospace; overflow-wrap: anywhere; }
 .label { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: 6px; font-weight: 550; }
@@ -51,3 +59,9 @@
   .branch { padding: 8px 10px; }
   .point { margin-inline: 10px; }
 }
+.permissions { display: grid; align-items: start; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+.permissions > details:not([open]) > summary { border-radius: 10px; }
+.permissions > details[open] { grid-column: 1 / -1; }
+.permissions .totals { display: block; margin-inline-start: 1.2em; color: var(--muted); font-size: 13px; }
+.permissions .resource { padding-inline: 14px; }
+.permissions .resource > summary { padding-inline: 0; }

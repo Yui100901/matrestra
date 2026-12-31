@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { CloseOutlined } from '@ant-design/icons'
-import { Alert, Button, Input, Pagination, Select } from 'antd'
+import { Alert, Button, Input, Select } from 'antd'
 import type { Limit } from '../../api/generated'
 import CopyableID from '../../patterns/CopyableID'
 import { PageLink, useNavigation } from '../../patterns/Navigation'
@@ -14,21 +14,25 @@ import type { Directory } from './shared'
 import { limitStatus, states } from './limitStatus'
 import { empty, savedFilters, useRefreshFilters, type Criteria } from './limitFilters'
 import { parameter } from './accessObjects'
+import { RecordPages, useRecordPages } from './RecordPages'
 import s from './access.module.css'
 import f from './recordFilters.module.css'
-
-const size = 20
 
 export function LimitRow({ data, entry, status, children, action, expansion }: {
   data: Directory; entry: Limit; status: string; children?: ReactNode; action?: ReactNode
   expansion?: ReturnType<typeof useScopeExpansion>
 }) {
   return <div className={s.line} data-list-row={entry.id}>
-    <div className={s.grow}>
-      {children && <strong>{children}</strong>}
-      <div className={s.id}>{entry.permission} v{entry.version} · {entry.automatic ? '自动 · 随管理授权变更' : '手工'}</div>
-      <ScopeDetails scope={entry.scope} memory={expansion?.(entry.id)} label={data.scopeLabels.text(entry.scope, [entry.permission])} />
-      <div className={s.muted}>{duration(entry.startsAt, entry.endsAt)}</div>
+    <div className={s.grow + (expansion ? ' ' + s.limit : '')}>
+      <div>
+        {children && <strong>{children}</strong>}
+        <div className={s.id}>{entry.permission} v{entry.version} · {entry.automatic ? '自动' : '手工'}
+          {entry.automatic && !expansion && ' · 随管理授权变更'}</div>
+      </div>
+      <div>
+        <ScopeDetails scope={entry.scope} memory={expansion?.(entry.id)} label={data.scopeLabels.text(entry.scope, [entry.permission])} />
+        <div className={s.muted}>{duration(entry.startsAt, entry.endsAt)}</div>
+      </div>
       <CopyableID value={entry.id} label="复制上限编号" />
     </div>
     <Status tone={status === '有效' ? 'success' : 'neutral'}>{status}</Status>
@@ -52,7 +56,8 @@ export default function LimitList({ data, now, owner, disabled, withdraw, reload
     return focus ? { ...current, member: focus } : current
   })
   const [keyword, search] = useState(initial?.keyword ?? '')
-  const [page, flip] = useState(initial?.offset ?? 1)
+  const pages = useRecordPages(initial)
+  const { page, flip, size } = pages
   const [expanded, expand] = useState(false)
   const members = new Map(data.members.map(m => [m.id, m]))
   const points = new Map(data.permissions.map(p => [p.id, p]))
@@ -78,7 +83,7 @@ export default function LimitList({ data, now, owner, disabled, withdraw, reload
   }).sort((a, b) => Number(a.l.automatic) - Number(b.l.automatic) || b.l.startsAt - a.l.startsAt || a.l.id.localeCompare(b.l.id))
   const missing = !!criteria.member && !people.has(criteria.member)
   const current = ready ? Math.min(page, Math.max(1, Math.ceil(filtered.length / size))) : page
-  const filters: Filters = { filter: owner, keyword: ready && missing ? '' : keyword, delegation: criteria, offset: current }
+  const filters: Filters = { filter: owner, keyword: ready && missing ? '' : keyword, delegation: criteria, offset: current, recordSize: size }
   useListPosition(memory, ready, filters)
   useRefreshFilters(ready && !missing ? filters : undefined)
   useEffect(() => {
@@ -110,9 +115,9 @@ export default function LimitList({ data, now, owner, disabled, withdraw, reload
   ]
   return <Panel title={'委派记录 · ' + filtered.length} extra={<Button onClick={reload}>刷新上限</Button>}>
     <div className={f.filters}>
-      <Input aria-label="搜索上限" placeholder="搜索成员、权限、状态、编号或范围" allowClear maxLength={256}
-        value={filters.keyword} onChange={e => update(e.target.value)} />
-      <div className={f.toolbar}>
+      <div className={f.search}>
+        <Input aria-label="搜索上限" placeholder="搜索成员、权限、状态、编号或范围" allowClear maxLength={256}
+          value={filters.keyword} onChange={e => update(e.target.value)} />
         <Button className={f.toggle} aria-expanded={expanded} aria-controls="limit-options" onClick={() => expand(!expanded)}>
           {expanded ? '收起筛选' : '更多筛选'}
         </Button>
@@ -137,7 +142,8 @@ export default function LimitList({ data, now, owner, disabled, withdraw, reload
       </div>}
       {missing ? <Alert type="warning" title="该成员不可用，请重新选择" /> :
         !filtered.length && <span className={s.muted}>{data.limits.length ? '没有符合筛选条件的上限。' : '当前没有可见的上限记录。'}</span>}
-      <div>
+      {filtered.some(({ l }) => l.automatic) && <span className={s.muted}>自动上限随管理授权变更。</span>}
+      <RecordPages name="委派记录" {...pages} current={current} total={filtered.length}>
         {filtered.slice((current - 1) * size, current * size).map(({ l, member, point, status }) =>
           <LimitRow key={l.id} expansion={expansion} data={data} entry={l} status={status}
             action={<>
@@ -146,9 +152,7 @@ export default function LimitList({ data, now, owner, disabled, withdraw, reload
             </>}>
             {member} · {point}
           </LimitRow>)}
-      </div>
-      <Pagination aria-label="委派记录分页" simple hideOnSinglePage current={current} pageSize={size}
-        showSizeChanger={false} total={filtered.length} onChange={flip} />
+      </RecordPages>
     </div>
   </Panel>
 }
