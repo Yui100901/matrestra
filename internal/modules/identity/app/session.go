@@ -118,6 +118,9 @@ func (o *operation) enroll(kid string) (device.Code, error) {
 	if q.Session != "" || q.Generation != 0 || device.Decode(q.Body, &input) != nil {
 		return device.Invalid, nil
 	}
+	if input.Server && (input.Software != nil || r.Node.Kind != "server" || o.link.Channel != "https") {
+		return device.Denied, nil
+	}
 	ref, _, ok := strings.Cut(input.Code, ".")
 	if !ok || ref != kid || r.State != "invited" || r.capability != q.Capability || input.Space != r.space || input.TypeID != r.typeID || r.ExpiresAt <= o.now {
 		return device.Denied, nil
@@ -182,6 +185,16 @@ func (o *operation) connect() (device.Code, error) {
 	var input device.Connect
 	if o.req.Session != "" || device.Decode(o.req.Body, &input) != nil || input.Nonce == "" {
 		return device.Invalid, nil
+	}
+	// The node agent never takes over a live session, even when the
+	// same local identity was accidentally restored on another machine.
+	if input.ExclusiveServer {
+		if o.r.Node.Kind != "server" || o.link.Channel != "https" {
+			return device.Denied, nil
+		}
+		if o.r.Online {
+			return device.Conflict, nil
+		}
 	}
 	var expected []byte
 	err := o.tx.QueryRowContext(o.ctx, "SELECT digest FROM device_challenges WHERE device_id=? AND generation=? AND expires_at>?", o.r.ID, o.r.Generation, o.now).Scan(&expected)

@@ -31,6 +31,11 @@ import (
 func startChannel(t *testing.T, h *roleLab) (terminal.Transport, string, *x509.CertPool, func()) {
 	t.Helper()
 	cfg, pool := tlsFixture(t)
+	return startConfiguredChannel(t, h, cfg, pool)
+}
+
+func startConfiguredChannel(t *testing.T, h *roleLab, cfg config.Config, pool *x509.CertPool) (terminal.Transport, string, *x509.CertPool, func()) {
+	t.Helper()
 	ln, handler, err := deviceGateway(t.Context(), cfg, h.runtime(), h.key)
 	if err != nil {
 		t.Fatal(err)

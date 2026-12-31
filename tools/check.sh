@@ -34,6 +34,8 @@ for tag in flows iot rooms complete; do
   go test -count=1 -tags "$tag" ./internal/host -run '^TestScene|^TestClient|^TestOpen'
 done
 go test -tags complete -count=1 -run '^TestRecoverySnapshotDeliveryFiles$|^TestAssistantDiagnostics$|^TestHostConfigurationSummary$|^TestNotificationSources|^TestGraph(DeviceLogSignals|PropertyQuality|SignalCatalog)$' ./internal/host
+GOOS=linux GOARCH=amd64 go build -trimpath -o "$tmp/matrestra-node" ./cmd/matrestra-node
+GOOS=windows GOARCH=amd64 go build -trimpath -o "$tmp/matrestra-node.exe" ./cmd/matrestra-node
 GOOS=linux GOARCH=amd64 go build -trimpath -o "$tmp/matrestra" ./cmd/matrestra
 GOOS=windows GOARCH=amd64 go build -trimpath -o "$tmp/matrestra.exe" ./cmd/matrestra
 if [[ "$(go env GOHOSTOS)/$(go env GOHOSTARCH)" == linux/amd64 ]]; then
