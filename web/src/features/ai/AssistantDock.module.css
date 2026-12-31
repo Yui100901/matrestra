@@ -1,26 +1,4 @@
-.pin {
-  display: flex;
-  position: fixed;
-  right: 0;
-  top: clamp(82px, 38dvh, calc(100dvh - 108px));
-  z-index: 40;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  width: 42px;
-  padding: 12px 0;
-  border: 1px solid #ffffff60;
-  border-right: none;
-  border-radius: 14px 0 0 14px;
-  background: linear-gradient(155deg,#087b70,#04574f);
-  color: white;
-  box-shadow: 0 4px 15px #12353124;
-  cursor: pointer;
-  font: 600 13px/1.25 system-ui, sans-serif;
-}
-.pin > :first-child { font-size: 21px; margin-bottom: 3px; }
-.pin:hover { background: #044e47; }
-.pin:focus-visible { outline-offset: 2px; }
+.pin { color: var(--accent); font-size: 18px; }
 .drawer:not([hidden]) {
   position: fixed;
   inset: 0 0 0 auto;
@@ -71,8 +49,6 @@
 .actions { justify-content: space-between; flex-wrap: wrap; }
 .actions .hint { font-size: 12px; }
 @media (max-width: 640px) {
-  .pin { top: auto; bottom: max(32px,env(safe-area-inset-bottom)); width: 36px; padding: 8px 0; }
-  .pin span:last-child { display: none; }
   .header { padding-inline: 10px; gap: 5px; }
 }
 @media (max-height: 450px) {

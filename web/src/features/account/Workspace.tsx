@@ -9,6 +9,7 @@ import { requestLeave } from '../../patterns/useDraft'
 import { Shell } from '../../patterns/Shell'
 import { NavigationContext, nodeHref, PageLink, type WorkspaceSelection } from '../../patterns/Navigation'
 import { useVisits } from '../../patterns/visits'
+import { targetParam } from '../../patterns/targetParam'
 import { LoadState } from '../../ui'
 import Security from './Security'
 import SpacePicker from './SpacePicker'
@@ -92,7 +93,13 @@ export default function Workspace(props: Context & { checking: boolean }) {
   const destinations = links.map(p => ({ ...p,
     keywords: p.id === 'projects' && delivery ? [...(p.keywords ?? []), delivery.id, delivery.label, ...(delivery.keywords ?? [])] : p.keywords,
     href: p.nodeTarget ? nodeHref(p.href, node) : p.href }))
-  const menu = workspaceMenu(destinations, pageId ?? '')
+  const menu = workspaceMenu(destinations, pageId ?? '', item => {
+    const key = ['containers', 'images'].includes(item.id) ? 'project'
+      : ['products', 'licenses'].includes(item.id) ? 'product' : undefined
+    if (!key) return item
+    const id = targetParam(params, key)
+    return id ? { ...item, href: item.href + '?' + new URLSearchParams({ [key]: id }) } : item
+  })
 
   function switchSpace(id: string) {
     if (!props.checking && id !== account.space.id && account.spaces.some(space => space.id === id)) {
@@ -137,33 +144,36 @@ export default function Workspace(props: Context & { checking: boolean }) {
 
   const AssistantDock = links.find(v => v.id === 'ai')?.AssistantDock
   const Search = links.find(v => v.Search && v.nodeTarget?.some(visible))?.Search
-  return <Shell links={passwordPrompt ? destinations : menu.links} extraSearch={Search && ((term, go) =>
-    <Search key={account.revision} client={client} term={term} go={go} />)} active={page?.id ?? ''} navigate={openSection} context={account.spaces.length > 1
-    // Never carry an open selection across a changed directory or session.
-    ? <SpacePicker key={JSON.stringify([account.viewKey, account.space.id, account.spaces, props.interrupted])}
-      account={account} checking={props.checking} select={switchSpace} />
-    : <div className={s.space}>
-      <span title={account.space.name + ' · ' + account.space.slug}>{account.space.name} · {account.space.slug}</span>
-      {!passwordPrompt && (links.some(v => v.id === 'spaces')
-        ? <Button type="link" size="small" onClick={() => navigate('/console/spaces')}>管理空间</Button>
-        : <small>唯一可用空间</small>)}
-    </div>}
-    actions={<>
-      {!passwordPrompt && <GlobalSearch key={account.space.id + '/' + account.member.id + '/' + account.revision + '/' + props.generation + '/' + entry.id}
-        client={client} menu={menu.links} links={destinations.map(p => ({ ...p, href: '/console/' + p.id }))} navigate={openSearchResult} />}
-      {!passwordPrompt && <Dropdown trigger={['click']} menu={{
-        items: menu.personal.map(p => ({
-          key: p.href, icon: <span aria-hidden="true">{p.icon}</span>, label: p.accountLabel ?? p.label,
-        })),
-        onClick: ({ key }) => navigate(key),
-      }}>
-        <Button aria-label="账号菜单" className={s.accountMenu} type="text" icon={<UserOutlined aria-hidden="true" />}>
-          <span className={s.username}>{account.member.displayName}</span><DownOutlined aria-hidden="true" />
-        </Button>
-      </Dropdown>}
-      <Button icon={<LogoutOutlined aria-hidden="true" />} onClick={() => requestLeave(() => void leave(), false)}>退出</Button>
-    </>}>
-    <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, switchSpace, memory: entry.memory, hasReturn, returnPath, returnFromProjectList, localReturn }}>
+  return <NavigationContext.Provider value={{ workspace, links, recent, navigate, replaceQuery, params, node, selectNode, switchSpace, memory: entry.memory, hasReturn, returnPath, returnFromProjectList, localReturn }}>
+    <Shell links={passwordPrompt ? destinations : menu.links} extraSearch={Search && ((term, go) =>
+      <Search key={account.revision} client={client} term={term} go={go} />)} active={page?.id ?? ''} navigate={openSection} context={account.spaces.length > 1
+      // Never carry an open selection across a changed directory or session.
+      ? <SpacePicker key={JSON.stringify([account.viewKey, account.space.id, account.spaces, props.interrupted])}
+        account={account} checking={props.checking} select={switchSpace} />
+      : <div className={s.space}>
+        <span title={account.space.name + ' · ' + account.space.slug}>{account.space.name} · {account.space.slug}</span>
+        {!passwordPrompt && (links.some(v => v.id === 'spaces')
+          ? <Button type="link" size="small" onClick={() => navigate('/console/spaces')}>管理空间</Button>
+          : <small>唯一可用空间</small>)}
+      </div>}
+      actions={<>
+        {!passwordPrompt && <GlobalSearch key={account.space.id + '/' + account.member.id + '/' + account.revision + '/' + props.generation + '/' + entry.id}
+          client={client} menu={menu.links} links={destinations.map(p => ({ ...p, href: '/console/' + p.id }))} navigate={openSearchResult} />}
+        {!passwordPrompt && AssistantDock && <AssistantDock {...props} onPage={pageId === 'ai'}
+          key={JSON.stringify([account.viewKey, account.space.id, account.member.id, account.revision, props.generation])} />}
+        {!passwordPrompt && <Dropdown trigger={['click']} menu={{
+          items: menu.personal.map(p => ({
+            key: p.href, icon: <span aria-hidden="true">{p.icon}</span>, label: p.accountLabel ?? p.label,
+          })),
+          onClick: ({ key }) => navigate(key),
+        }}>
+          <Button aria-label="账号菜单" className={s.accountMenu} type="text" icon={<UserOutlined aria-hidden="true" />}>
+            <span className={s.username}>{account.member.displayName}</span><DownOutlined aria-hidden="true" />
+          </Button>
+        </Dropdown>}
+        <Button aria-label="退出" title="退出" type="text" className={s.logout} icon={<LogoutOutlined aria-hidden="true" />}
+          onClick={() => requestLeave(() => void leave(), false)}><span>退出</span></Button>
+      </>}>
       {account.spaceState && account.spaceState !== 'active' && <Alert showIcon type="warning"
         title={account.space.name + (account.spaceState === 'archived' ? ' 已归档' : ' 正在排空')}
         description="业务写入、调度与新派发已暂停。可切换到其他空间继续工作。"
@@ -183,8 +193,6 @@ export default function Workspace(props: Context & { checking: boolean }) {
             </div>
           </>} />}
       </Suspense>
-      {AssistantDock && <AssistantDock {...props} onPage={pageId === 'ai'}
-        key={JSON.stringify([account.viewKey, account.space.id, account.member.id, account.revision, props.generation])} />}
-    </NavigationContext.Provider>
-  </Shell>
+    </Shell>
+  </NavigationContext.Provider>
 }

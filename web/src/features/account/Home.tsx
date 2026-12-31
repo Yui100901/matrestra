@@ -1,12 +1,12 @@
 import { Suspense } from 'react'
-import { ArrowRightOutlined, ClockCircleOutlined } from '@ant-design/icons'
+import { ClockCircleOutlined, SafetyOutlined, SolutionOutlined } from '@ant-design/icons'
 import { Button } from 'antd'
 import { features } from '@features'
 import { useRead } from '../../patterns/useRead'
 import Metric from './Metric'
 import { useHomeReturn } from './useHomeReturn'
 import { PageLink, useNavigation, type Destination } from '../../patterns/Navigation'
-import { LoadState, PageHeader, Panel } from '../../ui'
+import { LoadState } from '../../ui'
 import type { Context } from './Workspace'
 import s from './Home.module.css'
 
@@ -31,9 +31,8 @@ function Shortcuts({ items }: { items: Destination[] }) {
   return <div className={s.grid} data-count={items.length}>
     {items.map(item => <button type="button" className={s.item} key={item.id} data-home={'shortcut:' + item.id}
       onClick={() => navigate(item.href)}>
-      <span className={s.icon}>{item.icon}</span>
+      <span aria-hidden="true" className={s.icon}>{item.icon}</span>
       <strong>{item.label}</strong>
-      <ArrowRightOutlined aria-hidden="true" />
     </button>)}
   </div>
 }
@@ -54,35 +53,40 @@ export default function Home(props: Context) {
   const { links, recent, navigate } = useNavigation()
   const visible = new Map(links.filter(v => v.id !== 'home' && v.id !== 'delivery').map(v => [v.id, v]))
   const picks = (ids: string[]) => ids.flatMap(id => visible.get(id) ?? [])
-  const candidates = picks([...new Set(['tasks', 'calendar', 'catalog', 'projects', 'telemetry', 'nodes', 'actions', 'batches',
-    'devices', 'scenes', 'members', 'audit', 'modules', 'grants',
-    ...[...visible.keys()].filter(id => section(id) !== '个人'), 'capabilities', 'security'])])
-  const limit = candidates.length >= 8 ? 8 : candidates.length >= 6 ? 6 : 4
-  const shortcuts = candidates.slice(0, limit)
-  const status = features.filter(v => v.Overview && visible.has(v.id) && (!v.showOverview || v.showOverview(props.account)))
   const previous = picks(recent)
-  const { space, member } = props.account
+  // The sidebar already pins the calendar and task centre. Favour independent
+  // workflows here, then fill in from the user's other authorised destinations.
+  const candidates = picks([...new Set(['servers', 'projects', 'services', 'licenses', 'catalog', 'containers',
+    'nodes', 'telemetry', 'members', 'audit', 'grants', 'modules',
+    ...[...visible.keys()].filter(id => section(id) !== '个人')])])
+  const shortcuts = candidates.filter(item => !previous.includes(item)).slice(0, 6)
+  const status = features.filter(v => v.Overview && visible.has(v.id) && (!v.showOverview || v.showOverview(props.account)))
   const Portal = links.some(v => v.id === 'delivery') && props.account.scoped.includes('delivery.artifacts')
     ? features.find(v => v.id === 'delivery')?.ServicePortal : undefined
   return <div className={s.stack} {...restore}>
-    <PageHeader title="工作台" description={space.name + ' · ' + member.displayName + ' · ' + member.handle} />
-    {!!previous.length && <section aria-label="最近访问" className={s.recent}>
-      <span><ClockCircleOutlined /> 最近访问</span>
-      {previous.map(v => <Button key={v.id} data-home={'recent:' + v.id} size="small" onClick={() => navigate(v.href)}>{v.label}</Button>)}
-    </section>}
-    <Panel title="常用入口"><Shortcuts items={shortcuts} /></Panel>
+    <div className={s.title}>
+      <h1>工作台</h1>
+      <span>可访问 {visible.size} 个功能</span>
+    </div>
     {(!!status.length || visible.has('modules')) && <section aria-label="运行概览" className={s.metrics}>
       {status.map(({ id, Overview }) => Overview &&
         <Suspense key={id} fallback={<LoadState state="loading" />}><Overview {...props} /></Suspense>)}
       {visible.has('modules') && <Modules {...props} />}
     </section>}
+    {(shortcuts.length > 0 || previous.length > 0) && <section className={s.launch} aria-label="快捷访问">
+      {previous.length > 0 && <section aria-label="最近访问" className={s.recent}>
+        <h2><ClockCircleOutlined aria-hidden="true" /> 最近访问</h2>
+        {previous.map(v => <Button key={v.id} data-home={'shortcut:' + v.id} type="text" onClick={() => navigate(v.href)}>{v.label}</Button>)}
+      </section>}
+      {shortcuts.length > 0 && <>
+        <h2>常用入口</h2>
+        <Shortcuts items={shortcuts} />
+      </>}
+    </section>}
     {Portal && <Suspense fallback={null}><Portal {...props} /></Suspense>}
-    <Panel title="当前空间">
-      <div className={s.help}>可访问 {visible.size} 个功能。按 Ctrl / ⌘ K 打开全局搜索，用方向键选择资源或功能，按 Enter 打开。</div>
-      <div className={s.tools}>
-        <Button data-home="permissions" onClick={() => navigate('/console/capabilities')}>核对我的权限</Button>
-        <Button data-home="sessions" onClick={() => navigate('/console/security')}>检查登录会话</Button>
-      </div>
-    </Panel>
+    <div className={s.tools}>
+      <Button type="text" icon={<SolutionOutlined aria-hidden="true" />} data-home="permissions" onClick={() => navigate('/console/capabilities')}>核对我的权限</Button>
+      <Button type="text" icon={<SafetyOutlined aria-hidden="true" />} data-home="sessions" onClick={() => navigate('/console/security')}>检查登录会话</Button>
+    </div>
   </div>
 }

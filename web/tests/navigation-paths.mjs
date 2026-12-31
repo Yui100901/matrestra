@@ -107,6 +107,15 @@ async function visit(page, url, item) {
     const section = pages(page, domain[0])
     assert.equal(await section.getByRole('link', { name: label, exact: true }).getAttribute('aria-current'), 'page')
     assert.equal(await section.getByRole('link').count(), domain.length - 1)
+    const key = domain[0] === '产品与许可' ? 'product' : domain[0] === '容器与镜像' ? 'project' : ''
+    if (key) {
+      const selected = new URL(address).searchParams.get(key)
+      assert.ok(selected)
+      for (const link of await section.getByRole('link').all()) {
+        const dest = new URL(await link.getAttribute('href'), url)
+        assert.deepEqual([...dest.searchParams], [[key, selected]])
+      }
+    }
   }
   await page.goForward()
   await confirmLeave()

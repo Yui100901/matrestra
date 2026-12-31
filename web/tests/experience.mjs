@@ -35,6 +35,8 @@ try {
     const bottom = await button(page, '检查登录会话').boundingBox()
     assert.ok(bottom.y + bottom.height <= desktop.height)
     await page.setViewportSize(narrow)
+    const assistant = await button(page, '展开 AI 助手').boundingBox()
+    assert.ok(assistant && assistant.y + assistant.height <= (await metrics.boundingBox()).y)
     await noOverflow(page)
     await page.setViewportSize({ width: 320, height: 844 })
     await noOverflow(page)

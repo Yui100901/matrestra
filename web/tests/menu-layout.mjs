@@ -8,6 +8,8 @@ const visible = page => nav(page).getByRole('link').evaluateAll(links => links.m
 export const domains = [
   ['节点管理', 'nodes', 'node-types', 'node-groups'],
   ['设备管理', 'device-overview', 'devices', 'telemetry', 'actions'],
+  ['容器与镜像', 'containers', 'images'],
+  ['产品与许可', 'products', 'licenses'],
   ['系统设置', 'settings', 'modules'],
   ['成员与空间', 'members', 'spaces'],
   ['角色与权限', 'roles', 'grants', 'grant-groups', 'delegation', 'effective'],
@@ -15,8 +17,8 @@ export const domains = [
 export const pages = (page, label) => page.getByRole('navigation', { name: label + '页内导航', exact: true })
 const titles = ['资源', '设备运行', '项目与交付', '自动化', '监控与运维', '应用与许可', '空间管理']
 const top = ['home', 'tasks', 'calendar', 'servers', 'nodes', 'catalog', 'vault', 'device-overview', 'batches', 'inbox',
-  'projects', 'containers', 'images', 'engine', 'scenes', 'ai', 'services', 'logs', 'ops', 'clients', 'products',
-  'licenses', 'members', 'roles', 'audit', 'settings']
+  'projects', 'containers', 'engine', 'scenes', 'ai', 'services', 'logs', 'ops', 'clients', 'products',
+  'members', 'roles', 'audit', 'settings']
 
 export async function checkAccountMenu(page, expected) {
   await button(page, '账号菜单').press('Enter')
@@ -36,6 +38,15 @@ export async function checkLayout(page, url) {
     assert.deepEqual(await visible(page), top)
   }
   assert.deepEqual(await nav(page).getByRole('button').evaluateAll(list => list.map(b => b.textContent).filter(Boolean)), titles)
+  await button(nav(page), '收起所有分组').press('Enter')
+  assert.deepEqual(await visible(page), top.slice(0, 3))
+  await search(page).fill('商业许可')
+  await search(page).press('Enter')
+  await page.waitForURL(url + '/console/licenses')
+  assert.deepEqual(await visible(page), [...top.slice(0, 3), 'clients', 'products'])
+  assert.equal(await link(page, '产品与许可').getAttribute('aria-current'), 'page')
+  await button(nav(page), '展开所有分组').press('Enter')
+  assert.deepEqual(await visible(page), top)
   // Former group names still find authorized tools in their new locations.
   for (const [name, id] of Object.entries({
     日程与任务: 'calendar', 资源与接入: 'devices', 设备与控制: 'scenes',

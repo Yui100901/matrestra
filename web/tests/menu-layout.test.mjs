@@ -3,7 +3,7 @@ import { findMenu, groups, workspaceMenu } from '../src/features/account/menuLay
 
 const rows = groups.flatMap(g => g.rows)
 assert.equal(groups.length, 7)
-assert.equal(rows.length, 23)
+assert.equal(rows.length, 21)
 const pinned = ['home', 'tasks', 'calendar']
 const personal = ['security', 'notifications', 'capabilities', 'references']
 const entries = [...pinned, ...rows.flat(), ...personal].map(id => ({
@@ -27,11 +27,11 @@ function verify(items, current = '') {
 }
 
 const full = verify(entries, 'home')
-assert.equal(full.length, 26)
+assert.equal(full.length, 24)
 assert.deepEqual(ids(full), [...pinned, ...rows.map(row => row[0])])
 
 assert.deepEqual(full.filter(v => v.domain).map(v => v.domain.label),
-  ['节点管理', '设备管理', '成员与空间', '角色与权限', '系统设置'])
+  ['节点管理', '设备管理', '容器与镜像', '产品与许可', '成员与空间', '角色与权限', '系统设置'])
 
 // The grants determine which groups exist. Missing groups have no placeholders.
 for (let mask = 0; mask < 2 ** groups.length; ++mask) {
@@ -67,7 +67,7 @@ assert.equal(members.section, '空间管理')
 assert.equal(members.searchSection, '')
 assert.ok(members.keywords.includes('空间与权限'))
 assert.deepEqual(ids(verify([{ id: 'future', section: '其他', href: '/console/future' }])), ['future'])
-console.log('Fixed 26-entry menu, authorized groups, independent grants and exact destinations passed')
+console.log('Fixed 24-entry menu, authorized groups, independent grants and exact destinations passed')
 
 for (const row of rows) {
   for (const id of row) {
@@ -78,6 +78,7 @@ for (const row of rows) {
     assert.equal(hit.title, display)
     assert.equal(hit.href, page.domain ? page.href.split('?')[0] : page.href)
     assert.equal(findMenu(current, page.label)[0].href, hit.href)
+    assert.equal(findMenu(current, page.label)[0].title, page.label)
   }
 }
 const named = workspaceMenu([{ id: 'nodes', section: '资源', label: '节点清单', href: '/console/nodes?node=selected' }], '').links
@@ -85,3 +86,10 @@ for (const term of ['节点管理', '节 点 管 理', '节点清单']) {
   assert.deepEqual(findMenu([...named, ...named], term).map(hit => hit.href), ['/console/nodes'])
 }
 assert.equal(findMenu(named, '角色与权限').length, 0)
+
+const productTabs = workspaceMenu(entries, 'licenses', entry => ({ ...entry, href: '/test/' + entry.id }))
+const product = productTabs.links.find(v => v.id === 'products')
+assert.deepEqual(hrefs(product.domain.pages), ['/test/licenses', '/test/products'])
+assert.equal(product.href, '/console/products?node=selected')
+assert.ok(productTabs.links.filter(v => v.domain && !v.domain.current)
+  .every(v => v.domain.pages.every(page => page.href.startsWith('/console/'))))

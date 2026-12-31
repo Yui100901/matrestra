@@ -27,10 +27,9 @@ export default function AssistantDock(props: Context & { onPage: boolean; guides
     requestAnimationFrame(() => launcher.current?.focus({ preventScroll: true }))
   }
   return <>
-    {!props.onPage && !open && <button ref={launcher} type="button" aria-label="展开 AI 助手" title="展开 AI 助手"
-      aria-controls={id} aria-expanded={false} className={s.pin} onClick={() => { mount(true); set(true) }}>
-      <RobotOutlined aria-hidden="true" /><span>AI</span><span>助手</span>
-    </button>}
+    {!props.onPage && !open && <Button ref={launcher} type="text" aria-label="展开 AI 助手" title="展开 AI 助手"
+      aria-controls={id} aria-expanded={false} className={s.pin} icon={<RobotOutlined aria-hidden="true" />}
+      onClick={() => { mount(true); set(true) }} />}
     <aside ref={pane} id={id} tabIndex={-1} aria-label="系统 AI 助手" hidden={!open} className={s.drawer}
       data-assistant-dock={open ? 'open' : 'closed'} onKeyDown={e => {
         if (e.key === 'Escape' && !e.nativeEvent.isComposing && !e.defaultPrevented) {

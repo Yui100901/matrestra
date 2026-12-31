@@ -8,7 +8,7 @@ export const groups = [
     ['device-overview', 'devices', 'telemetry', 'actions'], ['batches'], ['inbox'],
   ] },
   { title: '项目与交付', rows: [
-    ['projects'], ['containers'], ['images'],
+    ['projects'], ['containers', 'images'],
   ] },
   { title: '自动化', rows: [
     ['engine'], ['scenes'], ['ai'],
@@ -17,7 +17,7 @@ export const groups = [
     ['services'], ['logs'], ['ops'],
   ] },
   { title: '应用与许可', rows: [
-    ['clients'], ['products'], ['licenses'],
+    ['clients'], ['products', 'licenses'],
   ] },
   { title: '空间管理', rows: [
     ['members', 'spaces'], ['roles', 'grants', 'grant-groups', 'delegation', 'effective'], ['audit'], ['settings', 'modules'],
@@ -31,6 +31,8 @@ const pinned = ['home', 'tasks', 'calendar']
 export const domains: Readonly<Record<string, string>> = {
   nodes: '节点管理',
   'device-overview': '设备管理',
+  containers: '容器与镜像',
+  products: '产品与许可',
   settings: '系统设置',
   members: '成员与空间',
   roles: '角色与权限',
@@ -41,7 +43,7 @@ type Item = {
   keywords?: string[]; accountLabel?: string
 }
 
-export function workspaceMenu<T extends Item>(items: T[], active: string) {
+export function workspaceMenu<T extends Item>(items: T[], active: string, tab: (item: T) => T = item => item) {
   const byId = new Map(items.map(v => [v.id, v]))
   // Delivery is a project capability. Its resource links remain available
   // without exposing a second project picker or a second navigation row.
@@ -74,7 +76,10 @@ export function workspaceMenu<T extends Item>(items: T[], active: string) {
       const [head, ...others] = members
       if (!head) continue
       const label = domains[row[0]]
-      put(head, title, false, label ? { label, pages: members, current: members.some(v => v.id === active) } : undefined)
+      const current = members.some(v => v.id === active)
+      // Only adjacent tabs may carry the current object. Search and the
+      // sidebar always allow a fresh entry, even from a stale deep link.
+      put(head, title, false, label ? { label, pages: current ? members.map(tab) : members, current } : undefined)
       for (const other of others) put(other, title, true)
     }
   }
@@ -99,7 +104,7 @@ export function findMenu<T extends SearchItem>(links: T[], query: string) {
   const needle = compact(query.trim())
   const unique = new Set<string>()
   return links.flatMap(link => {
-    const title = link.domain?.label ?? link.label
+    const title = link.domain && compact(link.label) !== needle ? link.domain.label : link.label
     const names = [title, link.label, ...(link.keywords ?? [])].map(compact)
     const hay = [link.id, ...names].join(' ').toLowerCase()
     if (!words.every(word => hay.includes(word))) return []
