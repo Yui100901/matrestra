@@ -15,11 +15,13 @@ import (
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/modules/catalog"
 	index "github.com/Yui100901/matrestra/internal/modules/catalog/app"
+	"github.com/Yui100901/matrestra/internal/modules/engine"
 	"github.com/Yui100901/matrestra/internal/modules/events"
 	"github.com/Yui100901/matrestra/internal/modules/iam/domain"
 	"github.com/Yui100901/matrestra/internal/modules/nodes"
 	"github.com/Yui100901/matrestra/internal/modules/notices"
 	"github.com/Yui100901/matrestra/internal/modules/notifications"
+	"github.com/Yui100901/matrestra/internal/modules/projects"
 	"github.com/Yui100901/matrestra/internal/modules/services"
 	monitor "github.com/Yui100901/matrestra/internal/modules/services/app"
 	"github.com/Yui100901/matrestra/internal/modules/services/probe"
@@ -32,15 +34,15 @@ import (
 // The slim notifications build has no service alert source.
 func (featurePorts) serviceMailbox(t *testing.T) *mailLab {
 	t.Helper()
-	h := featureFixture(t, catalog.Bundle, nodes.Bundle, services.Bundle, vault.Bundle, ssh.Bundle, notifications.Bundle)
+	h := featureFixture(t, catalog.Bundle, nodes.Bundle, services.Bundle, vault.Bundle, ssh.Bundle, projects.Bundle, engine.Bundle, notifications.Bundle)
 	m := mailFixture(t, h)
-	ports := featurePorts{services: &monitor.Service{Runtime: h.runtime()}, servers: &sshapp.Service{Runtime: h.runtime()}}
+	ports := featurePorts{engine: graphService(t, h), services: &monitor.Service{Runtime: h.runtime()}, servers: &sshapp.Service{Runtime: h.runtime()}}
 	ports.attachNotifications(m.service)
 	me, err := h.s.Me(m.sender)
 	if err != nil {
 		t.Fatal(err)
 	}
-	h.bind(t, me.Member, h.create(t, "service-alerts", "services.read", "nodes.read", "ssh.read", "ssh.collect"), domain.Whole)
+	h.bind(t, me.Member, h.create(t, "service-alerts", "projects.read", "engine.read", "services.read", "nodes.read", "ssh.read", "ssh.collect"), domain.Whole)
 	return m
 }
 

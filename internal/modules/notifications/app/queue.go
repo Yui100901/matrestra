@@ -57,6 +57,11 @@ func (s *Service) authorize(ctx context.Context, tx *sql.Tx, p profile, v item) 
 			return "", access.ErrDenied
 		}
 		check = s.Mount
+	case "workflow":
+		if !p.Workflows || s.WorkflowDelivery == nil {
+			return "", access.ErrDenied
+		}
+		check = s.workflowStamp
 	default:
 		return "", access.ErrInvalid
 	}
@@ -280,8 +285,9 @@ func (s *Service) alert(ctx context.Context, tx *sql.Tx, space, target, kind, so
 		return work.ErrUnavailable
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT member_id FROM notification_email
- WHERE space_id=? AND verified IS NOT NULL AND ((?='service' AND services=1) OR (?='mount' AND mounts=1))`,
-		space, kind, kind)
+ WHERE space_id=? AND verified IS NOT NULL AND
+ ((?='service' AND services=1) OR (?='mount' AND mounts=1) OR (?='workflow' AND workflow_mail=1))`,
+		space, kind, kind, kind)
 	if err != nil {
 		return err
 	}

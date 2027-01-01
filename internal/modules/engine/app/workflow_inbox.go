@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"strconv"
 
 	"github.com/Yui100901/matrestra/api"
@@ -72,12 +73,63 @@ func (s *Service) WorkflowInbox(ctx context.Context, tx *sql.Tx, a access.Subjec
 	return rules, options, nil
 }
 
+func workflowLevel(kind string) string {
+	switch kind {
+	case "success", "recovered":
+		return "normal"
+	case "cancelled":
+		return "warning"
+	case "failed", "partial", "timeout", "review":
+		return "failure"
+	}
+	return ""
+}
+
+// Do not fan out manual executions, retries or nested calls. The parent
+// outcome already covers its nested computation.
+func automaticNotice(source string) bool {
+	switch source {
+	case "CRON", "UPSTREAM", "RESOURCE_EVENT", "WEBHOOK", "APP", "API":
+		return true
+	}
+	return false
+}
+
 // Only a success immediately after a failed outcome on the same graph and
 // entry is a recovery. Cancellation and in-flight runs do not resolve it.
+// WorkflowResult reads a single local result without copying a name, actor
+// or payload into a mail intent. The host also checks the project and grants.
+func (s *Service) WorkflowResult(ctx context.Context, tx *sql.Tx, space, run string) (api.NotificationItem, error) {
+	var v api.NotificationItem
+	var source string
+	const lookup = `SELECT t.graph_id,g.project_id,t.source,t.updated_at,
+ CASE WHEN t.status='success' AND (SELECT p.status FROM engine_runs p
+    WHERE p.space_id=t.space_id AND p.graph_id=t.graph_id AND p.entry=t.entry
+      AND p.status IN ('failed','partial','timeout','review','success')
+      AND (p.updated_at,p.rowid)<(t.updated_at,t.rowid)
+    ORDER BY p.updated_at DESC,p.rowid DESC LIMIT 1) IN ('failed','partial','timeout','review')
+    THEN 'recovered' ELSE t.status END
+ FROM engine_runs t JOIN engine_graphs g ON g.space_id=t.space_id AND g.id=t.graph_id
+ WHERE t.space_id=? AND t.id=? AND g.project_id<>''`
+	err := tx.QueryRowContext(ctx, lookup, space, run).
+		Scan(&v.GraphID, &v.ProjectID, &source, &v.At, &v.Kind)
+	if errors.Is(err, sql.ErrNoRows) {
+		return v, access.ErrDenied
+	}
+	if err != nil {
+		return v, err
+	}
+	v.Level = workflowLevel(v.Kind)
+	if !automaticNotice(source) || v.Level == "" {
+		return v, access.ErrDenied
+	}
+	return v, nil
+}
+
 // Apply both filters before the per-graph limit so a long stretch of normal
 // runs cannot hide a subscribed failure. Never read inputs, actors or output.
 func workflowOutcomes(ctx context.Context, tx *sql.Tx, space, project string, r api.NotificationWorkflowRule, minimum string, limit int, emit func(api.NotificationItem)) error {
-	rows, err := tx.QueryContext(ctx, `SELECT id,version,updated_at,name,kind FROM (
+	const outcomes = `SELECT id,version,updated_at,name,kind FROM (
  SELECT t.id,t.version,t.updated_at,v.name,
  CASE WHEN t.status='success' AND (SELECT p.status FROM engine_runs p
     WHERE p.space_id=t.space_id AND p.graph_id=t.graph_id AND p.entry=t.entry
@@ -90,14 +142,15 @@ func workflowOutcomes(ctx context.Context, tx *sql.Tx, space, project string, r 
    AND (t.status<>'success' OR ?) AND (t.status<>'cancelled' OR ?)
  )
  WHERE kind<>'success' OR ?
- ORDER BY updated_at DESC,position DESC LIMIT ?`, space, r.GraphID,
+ ORDER BY updated_at DESC,position DESC LIMIT ?`
+	rows, err := tx.QueryContext(ctx, outcomes, space, r.GraphID,
 		r.Mode != "failure" && minimum == "normal", r.Mode == "all" && minimum != "failure", r.Mode == "all", limit)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		item := api.NotificationItem{ProjectID: r.ProjectID, GraphID: r.GraphID, Source: "workflows", Level: "failure"}
+		item := api.NotificationItem{ProjectID: r.ProjectID, GraphID: r.GraphID, Source: "workflows"}
 		var version int64
 		var name string
 		if err := rows.Scan(&item.Target, &version, &item.At, &name, &item.Kind); err != nil {
@@ -105,12 +158,7 @@ func workflowOutcomes(ctx context.Context, tx *sql.Tx, space, project string, r 
 		}
 		item.Name = sanitize.Redact(project) + " · " + sanitize.Redact(name) + " · v" + strconv.FormatInt(version, 10)
 		item.ID = strconv.FormatInt(item.At, 10)
-		switch item.Kind {
-		case "success", "recovered":
-			item.Level = "normal"
-		case "cancelled":
-			item.Level = "warning"
-		}
+		item.Level = workflowLevel(item.Kind)
 		emit(item)
 	}
 	return rows.Err()

@@ -43,6 +43,7 @@ type EmailProfile struct {
 	Devices       bool   `json:"devices"`
 	Services      bool   `json:"services"`
 	Mounts        bool   `json:"mounts"`
+	Workflows     bool   `json:"workflows"`
 }
 type EmailReview struct {
 	Action   string `json:"action,omitempty"`
@@ -58,13 +59,14 @@ type EmailVerify struct {
 	Code string `json:"code"`
 }
 type EmailPreferences struct {
-	Minimum  string `json:"minimum,omitempty"`
-	Revision int64  `json:"revision"`
-	Devices  bool   `json:"devices"`
-	Services bool   `json:"services"`
-	Mounts   *bool  `json:"mounts,omitempty"`
-	Remove   bool   `json:"remove"`
-	Token    string `json:"token,omitempty"`
+	Minimum   string `json:"minimum,omitempty"`
+	Revision  int64  `json:"revision"`
+	Devices   bool   `json:"devices"`
+	Services  bool   `json:"services"`
+	Mounts    *bool  `json:"mounts,omitempty"`
+	Workflows *bool  `json:"workflows,omitempty"`
+	Remove    bool   `json:"remove"`
+	Token     string `json:"token,omitempty"`
 }
 type MailQuery struct {
 	Before   int64 `json:"before"`

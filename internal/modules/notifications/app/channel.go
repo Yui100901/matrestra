@@ -44,6 +44,7 @@ type Service struct {
 	Servers, Operations, Incidents InboxFeed
 	ExternalJobs                   InboxFeed
 	Workflows                      WorkflowFeed
+	WorkflowDelivery               WorkflowTarget
 	box                            cipher.AEAD
 	codeKey                        []byte
 }

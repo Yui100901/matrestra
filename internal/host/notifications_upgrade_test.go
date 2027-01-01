@@ -39,7 +39,7 @@ func TestNotificationEmailMinimumUpgrade(t *testing.T) {
 	for range 2 {
 		h.reopen()
 		var count int
-		err := h.db.Read().QueryRow(`SELECT count(*) FROM notification_email WHERE minimum='normal' AND mounts=0
+		err := h.db.Read().QueryRow(`SELECT count(*) FROM notification_email WHERE minimum='normal' AND mounts=0 AND workflow_mail=0
  AND ((space_id='east' AND revision=3 AND devices=0 AND services=1) OR
  (space_id='west' AND revision=7 AND devices=1 AND services=0))`).Scan(&count)
 		if err != nil || count != 2 {

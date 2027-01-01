@@ -174,3 +174,17 @@ func TestMountMailOnlyCarriesStatus(t *testing.T) {
 		t.Fatal("unexpected mount notice content", err)
 	}
 }
+
+func TestWorkflowMailOnlyCarriesStatus(t *testing.T) {
+	raw := content(api.SMTP{From: "sender@example.org"}, Message{
+		ID: "notice", To: "reader@example.org", Kind: "workflow", Code: "must-not-be-delivered",
+	})
+	message, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(quotedprintable.NewReader(message.Body))
+	if err != nil || strings.TrimSpace(string(body)) != "订阅的执行链有新的自动运行结果。请登录控制台查看有权访问的执行记录。" {
+		t.Fatal("unexpected workflow notice content", err)
+	}
+}

@@ -6270,6 +6270,7 @@ export interface EmailProfile {
   devices: boolean;
   services: boolean;
   mounts: boolean;
+  workflows: boolean;
 }
 export interface EmailPreferences {
   minimum?: string;
@@ -6277,6 +6278,7 @@ export interface EmailPreferences {
   devices: boolean;
   services: boolean;
   mounts?: boolean | null;
+  workflows?: boolean | null;
   remove: boolean;
   token?: string;
 }
