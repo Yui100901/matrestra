@@ -131,7 +131,7 @@ func (h *mailLab) verify(t *testing.T, ctx context.Context, address string) api.
 	t.Helper()
 	code := h.request(t, ctx, address)
 	got, err := h.service.VerifyEmail(ctx, api.EmailVerify{Code: code})
-	if err != nil || !got.Verified || got.Masked == address || got.Services || got.Devices || got.Mounts {
+	if err != nil || !got.Verified || got.Masked == address || got.Services || got.Devices || got.Mounts || got.Workflows {
 		t.Fatal("verification", got, err)
 	}
 	if _, err := h.service.VerifyEmail(ctx, api.EmailVerify{Code: code}); !errors.Is(err, access.ErrDenied) {

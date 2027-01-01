@@ -53,17 +53,18 @@ function EmailSettings({ client, account }: Context) {
   const pendingOnly = plan?.action === 'remove' && !plan.profile.verified
   const device = has(account, 'notices.read') && has(account, 'events.subscribe')
   const service = has(account, 'services.read')
+  const workflows = has(account, 'projects.read') && has(account, 'engine.read')
   const mounts = ['nodes.read', 'ssh.read', 'ssh.collect'].every(point => has(account, point))
   function updated(message = '') {
     report(message)
     clear()
     return profile.reload()
   }
-  function preferences(change: Partial<Pick<EmailProfile, 'devices' | 'services' | 'mounts' | 'minimum'>>) {
+  function preferences(change: Partial<Pick<EmailProfile, 'devices' | 'services' | 'mounts' | 'workflows' | 'minimum'>>) {
     if (!p) return
     void run(async () => {
-      const { revision, devices, services, mounts, minimum } = p
-      await client.call('emailPreferences', { revision, devices, services, mounts, minimum, remove: false, ...change })
+      const { revision, devices, services, mounts, workflows, minimum } = p
+      await client.call('emailPreferences', { revision, devices, services, mounts, workflows, minimum, remove: false, ...change })
       await updated('已保存通知偏好')
     })
   }
@@ -114,20 +115,23 @@ function EmailSettings({ client, account }: Context) {
             接收有读取权限的服务告警</Checkbox>}
           {(mounts || p.mounts) && <Checkbox checked={p.mounts} disabled={busy} onChange={e => preferences({ mounts: e.target.checked })}>
             接收服务器挂载容量告警</Checkbox>}
-          {(p.devices || p.services || p.mounts) && <>
+          {(workflows || p.workflows) && <Checkbox checked={p.workflows} disabled={busy} onChange={e => preferences({ workflows: e.target.checked })}>
+            接收已订阅执行链的自动运行结果</Checkbox>}
+          {p.workflows && <span className={s.muted}>沿用「运维消息」中的项目和执行链规则。没有订阅就不发信。手动运行不发信。</span>}
+          {(p.devices || p.services || p.mounts || p.workflows) && <>
             <label className={s.field}>邮件最低级别
               <Select aria-label="邮件最低级别" disabled={busy} value={p.minimum}
                 options={[
                   { value: 'normal', label: '全部（含恢复）' },
                   { value: 'warning', label: '警告及故障' },
-                  { value: 'failure', label: '仅服务故障' },
+                  { value: 'failure', label: '仅故障和失败' },
                 ]}
                 onChange={minimum => preferences({ minimum })} />
             </label>
-            <span className={s.muted}>挂载容量、设备持续告警、服务响应过慢和证书即将到期属于警告。仅「全部」包含恢复和结束通知。站内订阅单独设置。</span>
-            {p.minimum === 'failure' && !p.services && <Alert type="warning" showIcon title="当前选择不会收到告警邮件。请调整级别或启用服务告警。" />}
+            <span className={s.muted}>容量、设备持续告警、慢响应、证书将到期和运行取消属于警告。仅「全部」包含成功、恢复和结束通知。</span>
+            {p.minimum === 'failure' && !p.services && !p.workflows && <Alert type="warning" showIcon title="当前选择不会收到告警邮件。请调整级别或启用服务告警。" />}
           </>}
-          {!device && !service && !mounts && <span className={s.muted}>当前没有可接收的告警来源。请核对已启用模块和本人读取权限。</span>}
+          {!device && !service && !mounts && !workflows && <span className={s.muted}>当前没有可接收的告警来源。请核对已启用模块和本人读取权限。</span>}
         </div>}
       </div>
     </Panel>}

@@ -238,6 +238,11 @@ func (s *Service) persist(ctx context.Context, tx *sql.Tx, x *execution) error {
 	} else if x.Status == "review" {
 		outcome = "unknown"
 	}
+	if s.NotifyWorkflow != nil && automaticNotice(x.Source) {
+		if err := s.NotifyWorkflow(ctx, tx, x.ActorRecord.Space, x.ID, x.Status); err != nil && !errors.Is(err, work.ErrUnavailable) {
+			return err
+		}
+	}
 	return s.Bus.Audit(ctx, tx, x.trace(), "engine."+x.Status, outcome)
 }
 

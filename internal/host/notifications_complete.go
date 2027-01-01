@@ -5,11 +5,15 @@ package host
 import (
 	"context"
 	"database/sql"
+	"fmt"
 
 	"github.com/Yui100901/matrestra/api"
+	graphs "github.com/Yui100901/matrestra/internal/modules/engine/contract"
 	events "github.com/Yui100901/matrestra/internal/modules/events/app"
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/app"
 	mail "github.com/Yui100901/matrestra/internal/modules/notifications/app"
+	projectapp "github.com/Yui100901/matrestra/internal/modules/projects/app"
+	workspace "github.com/Yui100901/matrestra/internal/modules/projects/contract"
 	services "github.com/Yui100901/matrestra/internal/modules/services/app"
 	monitor "github.com/Yui100901/matrestra/internal/modules/services/contract"
 	ssh "github.com/Yui100901/matrestra/internal/modules/ssh/app"
@@ -37,6 +41,29 @@ func (p *featurePorts) attachNotifications(s *mail.Service) {
 	}
 	if p.engine != nil {
 		projects := projectService(s.Runtime)
+		p.engine.NotifyWorkflow = s.WorkflowAlert
+		s.WorkflowDelivery = func(ctx context.Context, tx *sql.Tx, a access.Subject, run string) (api.NotificationItem, string, error) {
+			for _, name := range []string{"projects", "engine"} {
+				if err := s.Bus.Require(ctx, tx, name); err != nil {
+					return api.NotificationItem{}, "", err
+				}
+			}
+			v, err := p.engine.WorkflowResult(ctx, tx, a.Space, run)
+			if err != nil {
+				return v, "", err
+			}
+			project, err := projectapp.Workspace(ctx, tx, a.Space, v.ProjectID)
+			if err != nil {
+				return v, "", err
+			}
+			stamp, err := s.GrantStamp(ctx, tx, a,
+				access.ObjectCheck{Point: "projects.read", Target: workspace.Scope(v.ProjectID)},
+				access.ObjectCheck{Point: "engine.read", Target: graphs.Scope(v.GraphID)})
+			if err != nil {
+				return v, "", err
+			}
+			return v, fmt.Sprintf("%s.%d.%d", stamp, project.Revision, v.At), nil
+		}
 		s.Workflows = func(ctx context.Context, tx *sql.Tx, a access.Subject, pref api.NotificationSubscription, choices bool, limit int, emit func(api.NotificationItem)) ([]api.NotificationWorkflowRule, []api.NotificationWorkflowOption, error) {
 			// Polling an unsubscribed inbox only needs the permission checks.
 			if !choices && len(pref.Workflows) == 0 {
