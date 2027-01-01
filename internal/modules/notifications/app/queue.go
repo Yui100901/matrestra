@@ -9,6 +9,7 @@ import (
 
 	"github.com/Yui100901/matrestra/api"
 	"github.com/Yui100901/matrestra/internal/platform/access"
+	"github.com/Yui100901/matrestra/internal/platform/store"
 	"github.com/Yui100901/matrestra/internal/platform/work"
 )
 
@@ -51,6 +52,11 @@ func (s *Service) authorize(ctx context.Context, tx *sql.Tx, p profile, v item) 
 			return "", access.ErrDenied
 		}
 		check = s.Monitoring
+	case "mount":
+		if !p.Mounts || s.Mount == nil {
+			return "", access.ErrDenied
+		}
+		check = s.Mount
 	default:
 		return "", access.ErrInvalid
 	}
@@ -94,13 +100,33 @@ func (s *Service) recipient(ctx context.Context, tx *sql.Tx, v item) (profile, e
 	return p, nil
 }
 
-func (s *Service) enqueue(ctx context.Context, tx *sql.Tx, p profile, channel int64, kind, source, target string) (api.MailItem, error) {
+func (s *Service) enqueue(ctx context.Context, tx *sql.Tx, p profile, channel int64, kind, source, target string, openings ...string) (api.MailItem, error) {
 	now := s.Bus.Now().UnixMilli()
 	v := item{MailItem: api.MailItem{ID: rand.Text(), Kind: kind, State: "queued", At: now, NextAt: now},
 		Space: p.Actor.Space, Member: p.Actor.Member, Channel: channel, Revision: p.Revision, Source: source, Target: target}
 	stamp, err := s.authorize(ctx, tx, p, v)
 	if err != nil {
 		return api.MailItem{}, err
+	}
+	// A recovery may only reach the same recipient, subscription, channel
+	// and grant that admitted at least one corresponding opening.
+	if len(openings) != 0 {
+		var admitted bool
+		for _, opening := range openings {
+			err = store.Repeated(tx).QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM notification_mail
+ WHERE space_id=? AND member_id=? AND kind=? AND source_id=? AND target=? AND revision=? AND channel=?
+ AND stamp=? AND state NOT IN ('cancelled','failed','abandoned'))`,
+				v.Space, v.Member, kind, opening, target, v.Revision, channel, stamp).Scan(&admitted)
+			if err != nil {
+				return api.MailItem{}, err
+			}
+			if admitted {
+				break
+			}
+		}
+		if !admitted {
+			return api.MailItem{}, access.ErrDenied
+		}
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO notification_mail(id,space_id,member_id,kind,source_id,target,stamp,channel,revision,created_at,updated_at,state,next_at)
  VALUES(?,?,?,?,?,?,?,?,?,?,?,'queued',?) ON CONFLICT(space_id,member_id,kind,source_id) DO NOTHING`,
@@ -221,6 +247,28 @@ func (s *Service) ServiceAlert(ctx context.Context, tx *sql.Tx, space, target st
 	if e.Muted || e.IncidentID == "" {
 		return nil
 	}
+	level := serviceLevel(e)
+	var openings []string
+	if level == "normal" {
+		openings = []string{e.IncidentID + ".open"}
+	}
+	return s.alert(ctx, tx, space, target, "service", e.IncidentID+"."+e.Kind, level, openings)
+}
+
+// MountAlert receives only opaque transition IDs from the metrics owner.
+// A sample may close several independent groups of previous openings.
+func (s *Service) MountAlert(ctx context.Context, tx *sql.Tx, space, node, event string, previous []string) error {
+	if len(previous) == 0 {
+		return s.alert(ctx, tx, space, node, "mount", event+".high", "warning", nil)
+	}
+	openings := make([]string, len(previous))
+	for i, id := range previous {
+		openings[i] = id + ".high"
+	}
+	return s.alert(ctx, tx, space, node, "mount", event+".recovered", "normal", openings)
+}
+
+func (s *Service) alert(ctx context.Context, tx *sql.Tx, space, target, kind, source, level string, openings []string) error {
 	if err := s.Bus.Require(ctx, tx, moduleID); err != nil {
 		return err
 	}
@@ -231,20 +279,9 @@ func (s *Service) ServiceAlert(ctx context.Context, tx *sql.Tx, space, target st
 	if !c.Settings.Enabled {
 		return work.ErrUnavailable
 	}
-	// The monitor tracks delivery per incident. A closing transition may
-	// only go to recipients admitted for the opening on this channel and
-	// subscription revision. The ordinary current grants still apply.
-	opening := ""
-	level := serviceLevel(e)
-	if level == "normal" {
-		opening = e.IncidentID + ".open"
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT p.member_id FROM notification_email p
- WHERE p.space_id=? AND p.services=1 AND p.verified IS NOT NULL
- AND (?='' OR EXISTS (SELECT 1 FROM notification_mail m
- WHERE m.space_id=p.space_id AND m.member_id=p.member_id AND m.kind='service' AND m.source_id=?
- AND m.target=? AND m.revision=p.revision AND m.channel=? AND m.state NOT IN ('cancelled','failed','abandoned')))`,
-		space, opening, opening, target, c.Settings.Revision)
+	rows, err := tx.QueryContext(ctx, `SELECT member_id FROM notification_email
+ WHERE space_id=? AND verified IS NOT NULL AND ((?='service' AND services=1) OR (?='mount' AND mounts=1))`,
+		space, kind, kind)
 	if err != nil {
 		return err
 	}
@@ -262,7 +299,7 @@ func (s *Service) ServiceAlert(ctx context.Context, tx *sql.Tx, space, target st
 		if !p.accepts(level) {
 			continue
 		}
-		_, err = s.enqueue(ctx, tx, p, c.Settings.Revision, "service", e.IncidentID+"."+e.Kind, target)
+		_, err = s.enqueue(ctx, tx, p, c.Settings.Revision, kind, source, target, openings...)
 		if err == nil {
 			accepted = true
 		} else if !unavailable(err) {

@@ -15,6 +15,7 @@ import (
 	ops "github.com/Yui100901/matrestra/internal/modules/ops/app"
 	scenes "github.com/Yui100901/matrestra/internal/modules/scenes/app"
 	services "github.com/Yui100901/matrestra/internal/modules/services/app"
+	ssh "github.com/Yui100901/matrestra/internal/modules/ssh/app"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
 
@@ -22,6 +23,7 @@ type featurePorts struct {
 	containers *containers.Service
 	events     *events.Service
 	services   *services.Service
+	servers    *ssh.Service
 	delivery   *delivery.Service
 	scenes     *scenes.Service
 	engine     *graphs.Service

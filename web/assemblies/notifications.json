@@ -46,7 +46,8 @@
       "003_inbox.sql",
       "004_external_jobs.sql",
       "005_email_minimum.sql",
-      "006_workflow_rules.sql"
+      "006_workflow_rules.sql",
+      "007_mount_mail.sql"
     ],
     "page": {
       "title": "通知中心",

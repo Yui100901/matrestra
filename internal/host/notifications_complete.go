@@ -18,9 +18,14 @@ import (
 
 func (p *featurePorts) shareEvents(s *events.Service)     { p.events = s }
 func (p *featurePorts) shareServices(s *services.Service) { p.services = s }
+func (p *featurePorts) shareServers(s *ssh.Service)       { p.servers = s }
 
 func (p *featurePorts) attachNotifications(s *mail.Service) {
-	if vault, ok := s.Vault.(ssh.Vault); ok {
+	if p.servers != nil {
+		s.Servers = p.servers.NotificationFeed
+		s.Mount = p.servers.MountStamp
+		p.servers.NotifyMount = s.MountAlert
+	} else if vault, ok := s.Vault.(ssh.Vault); ok {
 		server := &ssh.Service{Runtime: s.Runtime, Resolve: nodes.Resolve, Vault: vault}
 		s.Servers = server.NotificationFeed
 	}

@@ -8,7 +8,7 @@ import { Panel } from '../../ui'
 import type { Context } from '../account/Workspace'
 import s from '../../patterns/Fields.module.css'
 
-const kinds: Record<string, string> = { verify: '邮箱验证', test: '通道测试', device: '设备告警', service: '服务告警', delivery: '通道投递' }
+const kinds: Record<string, string> = { verify: '邮箱验证', test: '通道测试', device: '设备告警', service: '服务告警', mount: '挂载容量', delivery: '通道投递' }
 const states: Record<string, string> = { queued: '待投递', sending: '投递中', sent: '邮件服务器已接收', cancelled: '已取消', unknown: '结果不明',
   failed: '投递失败', confirmed: '已核实送达', abandoned: '已核实放弃' }
 const causes: Record<string, string> = { suspended: '模块停用或恢复', channel: '通道变更', authority: '授权、引用或收件设置已失效',

@@ -160,3 +160,17 @@ func TestSMTPRejectsUnsafeTargets(t *testing.T) {
 		}
 	}
 }
+
+func TestMountMailOnlyCarriesStatus(t *testing.T) {
+	raw := content(api.SMTP{From: "sender@example.org"}, Message{
+		ID: "notice", To: "reader@example.org", Kind: "mount", Code: "must-not-be-delivered",
+	})
+	message, err := mail.ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(quotedprintable.NewReader(message.Body))
+	if err != nil || strings.TrimSpace(string(body)) != "挂载容量告警状态发生变化。请登录控制台查看有权访问的服务器和告警记录。" {
+		t.Fatal("unexpected mount notice content", err)
+	}
+}

@@ -5,12 +5,45 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strconv"
 
 	"github.com/Yui100901/matrestra/api"
 	nodes "github.com/Yui100901/matrestra/internal/modules/nodes/contract"
 	"github.com/Yui100901/matrestra/internal/platform/access"
 )
+
+// MountStamp uses the same local checks as the metrics page, without
+// contacting a server. Never move an intent across a rebind, policy edit,
+// credential rotation or replacement grant.
+func (s *Service) MountStamp(ctx context.Context, tx *sql.Tx, a access.Subject, id, _ string) (string, error) {
+	if err := s.Bus.Require(ctx, tx, "ssh"); err != nil {
+		return "", err
+	}
+	n, b, err := s.metricAccess(ctx, tx, a, id)
+	if err != nil {
+		return "", err
+	}
+	if n.Retired {
+		return "", access.ErrDenied
+	}
+	policy, err := metricSettings(ctx, tx, a.Space, b.SSHRef)
+	if err != nil {
+		return "", err
+	}
+	if !policy.Config.Enabled {
+		return "", access.ErrDenied
+	}
+	scope := nodes.Scope(n.Node)
+	stamp, err := s.GrantStamp(ctx, tx, a,
+		access.ObjectCheck{Point: "nodes.read", Target: scope},
+		access.ObjectCheck{Point: "ssh.read", Target: scope},
+		access.ObjectCheck{Point: "ssh.collect", Target: scope})
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s.%d.%d.%d.%d", stamp, b.NodeRevision, b.Revision, b.Version, policy.Config.Revision), nil
+}
 
 // NotificationFeed is local and read-only. Use the same live grant, binding
 // identity and credential version checks as the metrics detail page.

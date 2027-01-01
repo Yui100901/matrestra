@@ -53,15 +53,17 @@ function EmailSettings({ client, account }: Context) {
   const pendingOnly = plan?.action === 'remove' && !plan.profile.verified
   const device = has(account, 'notices.read') && has(account, 'events.subscribe')
   const service = has(account, 'services.read')
+  const mounts = ['nodes.read', 'ssh.read', 'ssh.collect'].every(point => has(account, point))
   function updated(message = '') {
     report(message)
     clear()
     return profile.reload()
   }
-  function preferences(devices: boolean, services: boolean, minimum = p?.minimum) {
+  function preferences(change: Partial<Pick<EmailProfile, 'devices' | 'services' | 'mounts' | 'minimum'>>) {
     if (!p) return
     void run(async () => {
-      await client.call('emailPreferences', { revision: p.revision, devices, services, minimum, remove: false })
+      const { revision, devices, services, mounts, minimum } = p
+      await client.call('emailPreferences', { revision, devices, services, mounts, minimum, remove: false, ...change })
       await updated('已保存通知偏好')
     })
   }
@@ -106,11 +108,13 @@ function EmailSettings({ client, account }: Context) {
         </>}
         {p.verified && <div className={s.stack}>
           <strong>通知偏好</strong>
-          <Checkbox checked={p.devices} disabled={busy || !device && !p.devices} onChange={e => preferences(e.target.checked, p.services)}>
-            接收本人订阅且仍可查看的设备告警</Checkbox>
-          <Checkbox checked={p.services} disabled={busy || !service && !p.services} onChange={e => preferences(p.devices, e.target.checked)}>
-            接收有读取权限的服务告警</Checkbox>
-          {(p.devices || p.services) && <>
+          {(device || p.devices) && <Checkbox checked={p.devices} disabled={busy} onChange={e => preferences({ devices: e.target.checked })}>
+            接收本人订阅且仍可查看的设备告警</Checkbox>}
+          {(service || p.services) && <Checkbox checked={p.services} disabled={busy} onChange={e => preferences({ services: e.target.checked })}>
+            接收有读取权限的服务告警</Checkbox>}
+          {(mounts || p.mounts) && <Checkbox checked={p.mounts} disabled={busy} onChange={e => preferences({ mounts: e.target.checked })}>
+            接收服务器挂载容量告警</Checkbox>}
+          {(p.devices || p.services || p.mounts) && <>
             <label className={s.field}>邮件最低级别
               <Select aria-label="邮件最低级别" disabled={busy} value={p.minimum}
                 options={[
@@ -118,12 +122,12 @@ function EmailSettings({ client, account }: Context) {
                   { value: 'warning', label: '警告及故障' },
                   { value: 'failure', label: '仅服务故障' },
                 ]}
-                onChange={level => preferences(p.devices, p.services, level)} />
+                onChange={minimum => preferences({ minimum })} />
             </label>
-            <span className={s.muted}>设备持续告警、服务响应过慢和证书即将到期属于警告。仅「全部」包含恢复和结束通知。站内订阅单独设置。</span>
-            {p.minimum === 'failure' && !p.services && <Alert type="warning" showIcon title="仅服务故障不会发送设备告警。请调整级别或启用服务告警。" />}
+            <span className={s.muted}>挂载容量、设备持续告警、服务响应过慢和证书即将到期属于警告。仅「全部」包含恢复和结束通知。站内订阅单独设置。</span>
+            {p.minimum === 'failure' && !p.services && <Alert type="warning" showIcon title="当前选择不会收到告警邮件。请调整级别或启用服务告警。" />}
           </>}
-          {(!device || !service) && <span className={s.muted}>选项不可用时，请检查对应模块、站内通知与设备订阅权限或服务读取权限。</span>}
+          {!device && !service && !mounts && <span className={s.muted}>当前没有可接收的告警来源。请核对已启用模块和本人读取权限。</span>}
         </div>}
       </div>
     </Panel>}
