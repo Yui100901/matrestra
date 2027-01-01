@@ -96,25 +96,28 @@ export default function Calendar(props: Context) {
     change({ day: next }); load(next)
   }
   return <div className={s.stack}>
-    <PageHeader title="计划周历" description="按当前配置推算，时间以所选时区为准。实际是否执行请查看来源。"
+    <PageHeader title="计划周历"
       actions={<Button onClick={() => available.forEach(v => v.reload())}>刷新周历</Button>} />
-    <Panel title="按周查看">
+    <Panel>
       <div className={s.stack}>
         {invalid && <Alert type="warning" title="部分周历参数无效或页码超出可见范围，已自动调整。" />}
-        <div className={s.fields}>
+        <div className={c.selection}>
           <label className={s.field}>选择日期<input className={c.date} type="date" aria-label="选择日期" value={day}
             min="1971-01-01" max="9998-12-31" onChange={e => go(e.target.value)} /></label>
           <label className={s.field}>显示时区<Select aria-label="显示时区" value={zone} options={choices.map(v => ({ label: v, value: v }))}
             onChange={next => { change({ zone: next }); load(day) }} /></label>
         </div>
         <div className={s.actions}>
-          <Button onClick={() => go(moveDate(day, -7))}>上周</Button>
-          <Button onClick={() => go(dateIn(zone))}>今天</Button>
-          <Button onClick={() => go(moveDate(day, 7))}>下周</Button>
-          <Checkbox checked={conflicts} onChange={e => change({ conflicts: e.target.checked })}>只看时间重叠</Checkbox>
-          {graphs.enabled && <Checkbox checked={inactive} onChange={e => change({ inactive: e.target.checked })}>显示停用规则</Checkbox>}
+          <div className={c.buttons}>
+            <Button onClick={() => go(moveDate(day, -7))}>上周</Button>
+            <Button onClick={() => go(dateIn(zone))}>今天</Button>
+            <Button onClick={() => go(moveDate(day, 7))}>下周</Button>
+          </div>
+          <div className={s.actions}>
+            <Checkbox checked={conflicts} onChange={e => change({ conflicts: e.target.checked })}>只看时间重叠</Checkbox>
+            {graphs.enabled && <Checkbox checked={inactive} onChange={e => change({ inactive: e.target.checked })}>显示停用规则</Checkbox>}
+          </div>
         </div>
-        <div className={s.note}>维护窗口只静默告警，探测与其他计划不会自动暂停。按明确关联的资源标识检查重叠，只比较维护区间和计划开始时刻。重叠数统计涉及重叠的条目，同一条在当天只计一次。</div>
         {available.filter(v => v.error).map(v => <Alert type="warning" key={v.source} title={v.label + ' · ' + v.error}
           description="此来源暂未纳入重叠检查。" action={<Button onClick={v.reload}>重新读取</Button>} />)}
         {!waiting && incomplete && groups.length > 0 && current !== page && <span className={s.muted}>
@@ -130,18 +133,25 @@ export default function Calendar(props: Context) {
             const date = dateIn(zone, bounds[i]!)
             return <button type="button" className={c.day} key={date} aria-pressed={day === date} aria-label={date} aria-describedby={'day-' + date}
               disabled={!validDay(date)} onClick={() => change({ day: date })}>
-              <strong>周{'一二三四五六日'[i]} · {date.slice(5)}</strong>
+              <strong className={c.caption}>周{'一二三四五六日'[i]}<span>{date.slice(5)}</span></strong>
               <span id={'day-' + date} className={c.counts}>
                 <span>共 {total} 项</span>
-                <span className={overlap ? c.issue : s.muted}>重叠 {overlap} 项</span>
+                {total > 0 && <span className={overlap ? c.issue : s.muted}>重叠 {overlap} 项</span>}
               </span>
             </button>
           })}
         </div>
+        <div className={s.muted}>
+          维护只静默告警，不会暂停探测或计划。
+          <details className={c.help}>
+            <summary>时间和重叠如何计算</summary>
+            周历按当前配置和所选时区推算，实际执行情况请查看来源。只比较同一资源的维护区间和计划开始时刻，涉及重叠的条目每天各计一次。
+          </details>
+        </div>
       </div>
     </Panel>
     {!!groups.length && <Panel title={day + ' · ' + rows.length + ' 项'}>
-      {!waiting && index >= 0 && <div className={s.muted} role="status">
+      {!waiting && index >= 0 && (total > 0 || conflicts) && <div className={s.muted} role="status">
         当天共 {total} 项 · 重叠 {overlap} 项 · {conflicts ? '只看重叠' : '显示全部'} {rows.length} 项
       </div>}
       {!rows.length && !waiting && <span>{index < 0 ? '在当前时区找不到所选日期，请选择其他日期。'

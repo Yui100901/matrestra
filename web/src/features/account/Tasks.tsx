@@ -97,29 +97,30 @@ function ExecutionTasks(props: Context) {
   const active = enabled.find(v => v.source.id === selected)
   const last = active?.data?.items.at(-1)
   const problems = enabled.filter(v => v.error)
+  const unavailable = requests.filter(v => v.info)
   useListPosition(memory, !loading, { keyword: '', kind: selected, filter: state, cursors })
   function choose(id: string) { pick(id); move([]) }
   function reset() { filter(''); choose('') }
   const filtered = !!(state || selected || cursors.length)
   const permissions = <PageLink to="capabilities" label="查看我的权限" />
   return <div className={s.stack}>
-    <PageHeader title="任务中心" description="按最近更新时间查看进度。选择一条记录回到原模块，核对详情或处理。"
+    <PageHeader title="任务中心"
       actions={<Button disabled={!enabled.length || loading} onClick={() => enabled.forEach(v => v.reload())}>刷新任务</Button>} />
-    <Panel title="筛选任务">
+    <Panel>
       <div className={s.stack}>
         <div className={s.fields}>
-          <div className={s.field}>任务状态
+          <div className={s.field}>
             <Segments label="任务状态" value={state} options={{ '': '全部', ...states }} change={v => { filter(v); move([]) }} />
           </div>
-          <label className={s.field}>任务来源<Select aria-label="任务来源" value={selected} onChange={choose}
+          <label className={s.field}><Select aria-label="任务来源" value={selected} onChange={choose}
             options={[{ label: '全部可用来源', value: '' }, ...requests.filter(v => !v.info).map(({ source }) =>
               ({ value: source.id, label: source.label }))]} /></label>
         </div>
-        <div className={s.actions}>{requests.filter(v => v.info).map(({ source, info }) =>
-          <span className={s.muted} key={source.id}>{source.label} · {info}</span>)}</div>
+        {!!unavailable.length && <div className={s.actions}>{unavailable.map(({ source, info }) =>
+          <span className={s.muted} key={source.id}>{source.label} · {info}</span>)}</div>}
         {selected === 'actions' && <span className={s.muted}>仅列出需要人工核对的单台动作。已登记的结论可在「完成」中查看，群控请到群组控制查阅。</span>}
         {showOps && selected === 'ops' && <span className={s.muted}>仅列出我发起的单机命令、批量操作和定时任务。已暂停或需要核对回执的任务在「待处理」中。</span>}
-        {!selected && <span className={s.muted}>每个来源最多显示最近 30 条匹配记录。选定一个来源可以翻页。</span>}
+        {!selected && <span className={s.muted}>各来源最近 30 条，选来源可翻页。</span>}
         {problems.map(v => <Alert type="warning" key={v.source.id} title={v.source.label + ' · ' + v.error}
           action={<Button onClick={v.reload}>重试读取</Button>} />)}
       </div>

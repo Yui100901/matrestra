@@ -23,13 +23,15 @@ try {
     await assign(admin, url, viewer.id, '只读文件', ['nodes.read', 'ops.read', 'ops.file_read'])
     await page.goto(url + '/console/ops')
     await text(page, '请先登记服务器，配置 SSH 接入并核验主机指纹，再创建运维方案。').waitFor()
-    for (const label of ['常用方案', '计划记录', '执行历史']) {
-      const [response] = await Promise.all([
-        page.waitForResponse(r => r.url() === url + '/api/v1/ops' && r.request().method() === 'GET'),
-        button(page, '刷新' + label).click(),
-      ])
-      assert.equal(response.status(), 200)
-    }
+    const [response] = await Promise.all([
+      page.waitForResponse(r => r.url() === url + '/api/v1/ops' && r.request().method() === 'GET'),
+      button(page, '刷新全部').press('Enter'),
+    ])
+    assert.equal(response.status(), 200)
+    const lists = await response.json()
+    for (const name of ['plans', 'ticks', 'runs']) assert.deepEqual(lists[name], [])
+    for (const name of ['常用方案', '计划记录', '执行历史']) await text(page, name).waitFor()
+    assert.equal(await page.locator('main').getByRole('button', { name: /^刷新/ }).count(), 1)
     assert.equal(await button(page, '新建方案').count(), 0)
     await noOverflow(page)
     const definition = await api(page, url, 'nodes/types/publish', {
@@ -40,6 +42,8 @@ try {
     const second = await api(page, url, 'nodes/save', { change: { action: 'create', name: '第二台', typeId: definition.id, version: 1,
       endpoints: [{ label: '主连接', host: '127.0.0.2', port: 22, transport: 'ssh', capabilities: [] }] } })
     await page.goto(url + '/console/ops')
+    await text(page, '还没有方案。新建时请选择已核验 SSH 主机指纹的服务器。').waitFor()
+    assert.equal(await button(page, '配置首个方案').count(), 0)
     await button(page, '新建方案').click()
     await field(page, '方案名称').fill('首台验证')
     await choose(page, '运维主机', '待核验 · ' + host.id.slice(0, 6))

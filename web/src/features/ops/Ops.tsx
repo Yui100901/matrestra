@@ -84,14 +84,7 @@ export default function Ops({ account, client }: Context) {
   const mode = targetParam(params, 'kind')
   const targetsPage = targetParam(params, 'view') === 'targets'
   const shortcut = !targetsPage && (group !== undefined || !!startNodes.length || fromRule)
-  const [refreshing, refresh] = useState('')
-  function refreshButton(label: string) {
-    return <Button aria-label={'刷新' + label} loading={refreshing === label} disabled={busy || !!refreshing}
-      onClick={() => {
-        refresh(label)
-        void list.reload().finally(() => refresh(''))
-      }}>刷新</Button>
-  }
+  const [refreshing, refresh] = useState(false)
   const [resolution, record] = useState({ node: '', outcome: 'success', evidence: '' })
   const [evidence, setEvidence] = useState('')
   const paused = detail?.summary.status === 'paused' && detail.summary.pending > 0 && !!detail.definition.id
@@ -470,22 +463,25 @@ export default function Ops({ account, client }: Context) {
           </div>
         </Panel>}
       </> : <>
-      <Panel title="常用方案" extra={refreshButton('常用方案')}>
+      <Panel title="常用方案" extra={<Button loading={refreshing} disabled={busy || refreshing}
+        onClick={() => {
+          refresh(true)
+          void list.reload().finally(() => refresh(false))
+        }}>刷新全部</Button>}>
         {list.data?.plans.length === 0 && (!kinds.length || !canSelect ?
           <NextStep kind="readonly" message="创建方案需要服务器读取和对应的运维操作权限，请联系管理员申请。" /> :
           hosts === false ? <NextStep kind="required" message={account.permissions.includes('nodes.create') ?
             '请先登记服务器，配置 SSH 接入并核验主机指纹，再创建运维方案。' : '请联系管理员分配服务器并核验 SSH 主机指纹。'}
             action={<><ServerLink label="前往服务器管理" /></>} /> :
-          hosts && <NextStep kind="empty" message="请选择已核验 SSH 主机指纹的服务器，先预检一台，再按批执行。"
-            action={<Button onClick={create}>配置首个方案</Button>} />)}
+          hosts && <div className={s.muted}>还没有方案。新建时请选择已核验 SSH 主机指纹的服务器。</div>)}
         {!!list.data?.plans.length && <Directory page={list.data} />}
       </Panel>
       <div className={s.columns}>
-        <Panel title="计划记录" extra={refreshButton('计划记录')}>
+        <Panel title="计划记录">
           {list.data && <Ticks ticks={list.data.ticks} statuses={statuses} />}
         </Panel>
-        <Panel title="执行历史" extra={refreshButton('执行历史')}>
-          {list.data?.runs.length === 0 && <NextStep kind="empty" message="执行过的批次会在这里显示进度和核对结果。" />}
+        <Panel title="执行历史">
+          {list.data?.runs.length === 0 && <div className={s.muted}>暂无可见批次。执行后可在这里查看进度和核对结果。</div>}
           {!!list.data?.runs.length && <RunHistory items={list.data.runs} servers={nodes.data ?? []} state={runState} />}
         </Panel>
       </div>
