@@ -1,3 +1,12 @@
+.selection, .buttons {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+}
+.selection { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.buttons { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.caption { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 6px; }
+.help summary { color: var(--accent); cursor: pointer; width: fit-content; padding: 5px 0; }
 .week {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -31,6 +40,13 @@
   .week { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 580px) {
-  .week { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .day { padding: 10px 4px; font-size: 13px; }
+  .week { gap: 5px; }
+  .day { padding: 8px 2px; font-size: 13px; gap: 3px; }
+  .caption { display: grid; }
+  .counts { gap: 2px; font-size: 12px; }
+  .buttons { width: 100%; }
+  .date { padding: 5px; }
+}
+@media (max-width: 374px) {
+  .selection { grid-template-columns: minmax(0, 1fr); }
 }

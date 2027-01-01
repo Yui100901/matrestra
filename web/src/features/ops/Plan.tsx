@@ -23,7 +23,7 @@ const reasons: Record<string, string> = {
 }
 
 export function Ticks({ ticks, statuses }: { ticks: OpsTick[]; statuses: Record<string, string> }) {
-  if (!ticks.length) return <NextStep kind="empty" message="定时计划触发后，会在此记录执行时间和漏跑处理结果。" />
+  if (!ticks.length) return <div className={s.muted}>定时计划触发后，会在此记录执行时间和漏跑处理结果。</div>
   return ticks.map(v => <div key={v.planId + v.due} className={s.row} data-list-row={v.planId + v.due}>
     <div className={s.grow}>{v.name} · {statuses[v.status]}{!!v.revision && ' · 修订 ' + v.revision}
       <div className={s.muted}>应执行 {time(v.due)} · 记录 {time(v.at)}</div>

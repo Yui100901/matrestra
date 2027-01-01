@@ -294,6 +294,22 @@ try {
     await choose(viewer, '显示时区', 'UTC')
     await field(viewer, '选择日期').fill('2026-12-22')
     await text(viewer, '2026-12-22 · 1 项').waitFor()
+    // The complete week should be reachable without scrolling past help
+    // text, including the last day at phone widths.
+    const help = text(viewer, '时间和重叠如何计算')
+    await help.press('Enter')
+    await viewer.getByText('周历按当前配置和所选时区推算', { exact: false }).waitFor()
+    await help.press('Enter')
+    for (const width of [320, 390]) {
+      await viewer.setViewportSize({ width, height: 850 })
+      await viewer.evaluate(() => window.scrollTo(0, 0))
+      const days = viewer.getByRole('button', { name: /^2026-12-2[1-7]$/ })
+      assert.equal(await days.count(), 7)
+      const end = await days.last().boundingBox()
+      assert.ok(end && end.y + end.height <= 850, 'complete calendar week at ' + width)
+      await noOverflow(viewer)
+    }
+    await viewer.setViewportSize({ width: 320, height: 850 })
     await button(viewer, '2026-12-23').click()
     await text(viewer, '2026-12-23 · 1 项').waitFor()
     assert.ok(!(await viewer.locator('main').innerText()).includes('127.0.0.1'))
@@ -306,6 +322,7 @@ try {
     await text(viewer, '2026-12-23 · 1 项').waitFor()
     await button(viewer, '下周').click()
     await text(viewer, '2026-12-30 · 0 项').waitFor()
+    assert.equal(await text(button(viewer, '2026-12-30'), '重叠 0 项').count(), 0)
     // Same hours, separate HTTP services. Shanghai crosses midnight, UTC does not.
     for (const name of ['甲区检修', '乙区检修']) {
       const another = { ...policy, id: '', revision: 0, name, windowStart: Date.parse('2026-12-28T15:15Z'),
