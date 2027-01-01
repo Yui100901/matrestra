@@ -144,11 +144,19 @@ func (b *Bus) AuditPage(ctx context.Context, tx *sql.Tx, space string, filter Au
 		source += " AND outcome=?"
 		args = append(args, filter.Outcome)
 	}
+	const devices = "(action='identity.exchange' OR action GLOB 'identity.device.*')"
 	switch filter.Category {
 	case "people":
 		source += " AND " + set("subject", filter.People)
 	case "devices":
-		source += " AND (action='identity.exchange' OR action GLOB 'identity.device.*')"
+		source += " AND " + devices
+	case "system":
+		// Keep the complement explicit: a timer acting for a member is
+		// still attributed to that member. Never expose the raw actor.
+		source += " AND NOT " + devices
+		if len(filter.People) != 0 {
+			source += " AND NOT (" + set("subject", filter.People) + ")"
+		}
 	case "":
 	default:
 		return nil, "", ErrInvalid
