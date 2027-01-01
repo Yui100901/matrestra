@@ -1,5 +1,7 @@
 # 来源核查与迁移去向
 
+[当前功能对照](../legacy-parity.md)按用户操作列出新系统入口、复核方法、后续补齐项与仍有差异的部分。下方索引保留初次核查时的处置记录。
+
 本批核查 [Veyops 82c347c](https://github.com/Yui100901/veyops/tree/82c347cb7f2eb77c7ed391a3223523b17ea15567) 与 [Nexus Core b8734d3](https://github.com/Yui100901/nexus-core/tree/b8734d34946219e3947725309e0f9288d1a6bc5e) 的公开接口和行为。两个仓库均保持原样。[逐项索引](index.tsv) 的来源列只指这两个提交。位置按从 1 起算的行号，复验列为 Matrestra 工单号。“提取”只保留规则与验收目标。“合并重写”只保留业务目的。“淘汰”要求新包中不存在该入口。“延期”默认关闭。原核查列保留首次盘点结论。#277 复验的 8 个邮件入口已映射到[选装邮件通知](../notifications.md)，设置页改用 `/console/notifications`。#278 的 7 项工具见[逐项评审](../assistant-controls.md)，仅接入 3 项受限能力。
 
 [容器 SDK、许可与目标环境核查](docker.md)列出 #42 参考的旧行为和实际选用的通信接口。
@@ -26,7 +28,7 @@ python3 tools/inventory.py --sources .. --edges /tmp/matrestra-edges.tsv
 | `internal/control/graph_run_start.go#insertControlRun` | 两处写环境和服务改由 projects、services 各自维护。图运行引用已授权的版本 | #25、#27、#35 纯图不创建服务和环境 |
 | `internal/control/graph_first_release.go#firstGraphRelease`、`internal/taskworker/graph_image_build.go#graphImageBuild` | 两处反向写图和节点运行改由 engine 校验版本及租约后写入。delivery 不能代替 engine 确认 | #27、#40 失租后迟到结果无效 |
 | Veyops `internal/control/node_action_submit.go#confirmNodeAction`、`node_action_receipts.go#receiveNodeReceipt` 与 Nexus `domain/service/control_websocket.go#registerPending` | nodes 拥有节点，identity 拥有凭据代次与设备会话，actions 唯一写指令、目标和回执。通道只是投递适配器 | #15、#22–#24 同一 ID 切换通道后只结算一次，未知结果先查 |
-| Veyops `internal/control/release_approval.go` 与 `release_approvals.go` | delivery 持有冻结申请、独立审批、一次性执行与回滚另批。IAM 提供当前授权，不通过图或工具绕开 | #41、#43 申请人换身份仍不能自批，撤权立即阻断 |
+| Veyops `internal/control/release_approval.go` 与 `release_approvals.go` | 初次按 #41、#43 验收独立审批。#508 后[生产部署和原件恢复](../production-releases.md)统一走项目执行图，旧审批入口已移除 | 当前复核运行人权限、目标策略和健康检查。需要双人审批的现场须单独办理 |
 | Nexus `domain/service/heartbeat_admission.go#readSignedHeartbeat`、`license_control_scope.go#loadServiceScope`、`domain/entity/license.go` | products 定义版本，licenses 独占安装绑定、功能范围与席位。缺范围即拒绝，截止点无效，保活不续租 | #16–#20 三实例抢两席，等于截止时间失效，重启对账 |
 | 两个管理端的 `styles.css`、固定角色分支与路由白名单 | web 统一主题，IAM 输出当前权限点；业务模块不能依赖角色显示名 | #9–#12 换访问次序、改名、跨空间均不越权 |
 
