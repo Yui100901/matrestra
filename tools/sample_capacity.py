@@ -13,7 +13,7 @@ from capacity import Invalid, STEPS, check, verify
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run(directory, limit, mixed, mixed_only=False):
+def run(directory, limit, mixed, mixed_only=False, linux_cgroup=False):
     # Never reuse a prior run or replace failed evidence. The executable,
     # databases, synthetic keys and certificates only live under tmp.
     directory.mkdir(mode=0o700)
@@ -35,13 +35,23 @@ def run(directory, limit, mixed, mixed_only=False):
             target = directory / profile
             expected = 20 if profile == "mixed" else limit
             child = {**env, variable: str(target), "MATRESTRA_CAPACITY_MAX": str(expected)}
-            subprocess.run([str(binary), "-test.run=^" + test + "$", "-test.v", "-test.timeout=18m"],
-                           env=child, cwd=ROOT / "internal" / "host", check=True)
+            command = [str(binary), "-test.run=^" + test + "$", "-test.v", "-test.timeout=18m"]
+            if linux_cgroup:
+                from sample_capacity_linux import monitor, summarize
+                counters = directory / (profile + "-linux.jsonl")
+                monitor(counters, command, env=child, cwd=ROOT / "internal" / "host")
+            else:
+                subprocess.run(command, env=child, cwd=ROOT / "internal" / "host", check=True)
             report = verify(target, profile)
             check(report["reports"][-1]["clients"] == expected, "missing requested tier")
             with (directory / (profile + ".json")).open("x", encoding="utf-8") as out:
                 json.dump(report, out, indent=2)
                 out.write("\n")
+            if linux_cgroup:
+                system = summarize(counters, report)
+                with (directory / (profile + "-linux.json")).open("x", encoding="utf-8") as out:
+                    json.dump(system, out, indent=2)
+                    out.write("\n")
 
 
 def main():
@@ -51,11 +61,12 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--mixed", action="store_true", help="also run the independent 20-client mixture")
     mode.add_argument("--mixed-only", action="store_true", help="run only the independent 20-client mixture")
+    parser.add_argument("--linux-cgroup", action="store_true", help="record per-second local cgroup v2 counters")
     args = parser.parse_args()
     if args.mixed_only and args.max_clients is not None:
         parser.error("--mixed-only always runs 20 clients")
     try:
-        run(args.directory.resolve(), args.max_clients or 40, args.mixed, args.mixed_only)
+        run(args.directory.resolve(), args.max_clients or 40, args.mixed, args.mixed_only, args.linux_cgroup)
     except FileExistsError:
         print("Use a new evidence directory.", file=sys.stderr)
         return 1

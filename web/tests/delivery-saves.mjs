@@ -1,7 +1,7 @@
 // Invoked by TestReleaseConsole/definition_saves with an isolated loopback host.
 import assert from 'node:assert/strict'
 import { launch } from './runtime.mjs'
-import { acknowledge, api, box, button, choose, field, identifier, noOverflow, settledDialog, verifyCopy } from './live.mjs'
+import { acknowledge, api, box, button, choose, field, identifier, noOverflow, settledDialog, settledMenu, verifyCopy } from './live.mjs'
 import { cancelImpact, saveOnce } from './delivery-save.mjs'
 import { authenticatorCode } from './totp.mjs'
 import { areas } from '../src/features/delivery/job.ts'
@@ -202,10 +202,25 @@ async function deployAndPrune(page, project) {
   await button(page,'创建并编辑执行链').click()
   await button(page,'发布预检').click()
   await button(page,'确认发布').click()
-  const picker = box(page,'选择部署产物 artifact')
+  const label = '选择部署产物 artifact'
+  const picker = box(page, label)
+  await picker.scrollIntoViewIfNeeded()
   await picker.press('Enter')
-  await picker.fill(fresh)
-  await page.locator('.ant-select-item-option:visible').filter({hasText:fresh}).first().click()
+  // A complete ID replaces the first page with a new exact lookup. Do
+  // not click the transient match in the old list or a closing portal.
+  const [lookup] = await Promise.all([
+    page.waitForResponse(r => r.url() === url + '/api/v1/delivery/artifacts' &&
+      r.request().method() === 'POST' && r.request().postDataJSON().id === fresh),
+    picker.fill(fresh),
+  ])
+  assert.equal(lookup.status(), 200)
+  assert.deepEqual((await lookup.json()).items.map(v => v.id), [fresh])
+  const menu = await settledMenu(page, picker, label)
+  const match = menu.locator('.ant-select-item-option:visible').filter({ hasText: fresh })
+  await match.waitFor()
+  await picker.press('ArrowDown')
+  await menu.locator('.ant-select-item-option-active:visible').filter({ hasText: fresh }).waitFor()
+  await picker.press('Enter')
   await identifier(page,fresh).first().waitFor()
   await noOverflow(page)
   assert.equal((await history()).items.length,0)
