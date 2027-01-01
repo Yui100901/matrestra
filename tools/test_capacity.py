@@ -30,35 +30,37 @@ def ledger(seats, renewals=0, clients=20):
                 AddedSeconds=renewals * 60, Operations=1 + renewals, WrongSeats=0)
 
 
-def fixture():
-    terms = [BASE - 1000 + 604800_000] * 20
+def fixture(size=20, base=BASE):
+    terms = [base - 1000 + 604800_000] * size
     header = dict(Format="matrestra-capacity-v1", Mode="short", Window="normal", Build="a" * 64,
                   Go="go1.27.5", OS="windows", Arch="amd64", SQLite="3.54.1", Journal="wal",
-                  Broker="mochi-mqtt-v2", TLS="1.3", CPUs=8, Procs=3, Sync=2, Clients=20,
+                  Broker="mochi-mqtt-v2", TLS="1.3", CPUs=8, Procs=3, Sync=2, Clients=size,
                   Waves=3, PeriodSeconds=60, LeaseSeconds=120, InitialSeconds=604800, RenewSeconds=60,
-                  RegisterMS=BASE-1500, StartMS=BASE, Idle=resources(BASE-2000), Registered=resources(BASE-100),
-                  Ledger=ledger(0), Enrolled=[dict(Client=i, Protocol=PROTOCOLS[i % 3], SentNS=0,
-                  DoneNS=600*MS, LicenseMS=terms[i], OK=True) for i in range(20)])
+                  RegisterMS=base-1500, StartMS=base, Idle=resources(base-2000), Registered=resources(base-100),
+                  Ledger=ledger(0, clients=size), Enrolled=[dict(Client=i, Protocol=PROTOCOLS[i % 3], SentNS=0,
+                  DoneNS=600*MS, LicenseMS=terms[i], OK=True) for i in range(size)])
 
     def pulses(start, target):
         return [dict(Client=i, SentNS=target+MS, DoneNS=target+20*MS, StartedMS=start+10,
                      RefreshedMS=start+target//MS+10, ExpiresMS=start+target//MS+120010,
-                     LicenseMS=terms[i], OK=True) for i in range(20)]
+                     LicenseMS=terms[i], OK=True) for i in range(size)]
 
+    per_wave = size // 20
     rows = [header]
     for w in range(3):
-        at = BASE + w * 60_000
+        at = base + w * 60_000
         renewals = []
         if w:
-            renewals.append(dict(Client=w-1, Request=str(w)*32, SentNS=w*PERIOD, DoneNS=w*PERIOD+MS,
-                                 Applied=1, Replays=1, BeforeMS=terms[w-1], AfterMS=terms[w-1]+60_000))
-            terms[w-1] += 60_000
+            for i in range(w-1, size, 20):
+                renewals.append(dict(Client=i, Request=f"{size:016x}{i:016x}", SentNS=w*PERIOD, DoneNS=w*PERIOD+MS,
+                                     Applied=1, Replays=1, BeforeMS=terms[i], AfterMS=terms[i]+60_000))
+                terms[i] += 60_000
         rows.append(dict(Window="normal", Wave=w, WallMS=at, DoneNS=w*PERIOD+30*MS,
-                         Pulses=pulses(BASE, w*PERIOD), Renewals=renewals, Ledger=ledger(20, w),
+                         Pulses=pulses(base, w*PERIOD), Renewals=renewals, Ledger=ledger(size, w*per_wave, size),
                          Resources=resources(at+35), Unexpected=0))
-    end = dict(Complete=True, EndMS=BASE+120040, ElapsedNS=120040*MS, Waves=3,
-               Heartbeats=60, Renewals=2, Replays=2)
-    checks = dict(Clients=20, Denied=3, Recovery=[], Competition=["accepted", "accepted", "quota"],
+    end = dict(Complete=True, EndMS=base+120040, ElapsedNS=120040*MS, Waves=3,
+               Heartbeats=3*size, Renewals=2*per_wave, Replays=2*per_wave)
+    checks = dict(Clients=size, Denied=3, Recovery=[], Competition=["accepted", "accepted", "quota"],
                   HotLedger=ledger(2, clients=3), Complete=True)
     for i, name in enumerate(("broker", "gateway-reopen")):
         at = end["EndMS"] + 100 * (i + 1)
@@ -66,9 +68,10 @@ def fixture():
         if name == "broker":
             for row in recovered:
                 if row["Client"] % 3 != 2:
-                    row["StartedMS"] = BASE + 10
-        checks["Recovery"].append(dict(Window=name, StartMS=at, RestoredNS=30*MS, Affected=(6, 20)[i],
-                                       Unexpected=0, Persistent=ledger(20, 2), After=ledger(20, 2),
+                    row["StartedMS"] = base + 10
+        checks["Recovery"].append(dict(Window=name, StartMS=at, RestoredNS=30*MS, Affected=(size//3, size)[i],
+                                       Unexpected=0,
+                                       Persistent=ledger(size, 2*per_wave, size), After=ledger(size, 2*per_wave, size),
                                        Pulses=recovered))
     return rows, end, checks
 
@@ -408,7 +411,7 @@ class CapacityTest(unittest.TestCase):
             ("expired", lambda r, e, c: r[2]["Pulses"][0].update(ExpiresMS=BASE+60010)),
             ("wrong renewal slot", lambda r, e, c: r[3]["Renewals"][0].update(Client=0)),
             ("missing renewal", lambda r, e, c: r[2].update(Renewals=[])),
-            ("duplicate request", lambda r, e, c: r[3]["Renewals"][0].update(Request="1"*32)),
+            ("duplicate request", lambda r, e, c: r[3]["Renewals"][0].update(Request=r[2]["Renewals"][0]["Request"])),
             ("double effect", lambda r, e, c: r[3]["Renewals"][0].update(Applied=2)),
             ("wrong extension", lambda r, e, c: r[3]["Renewals"][0].update(AfterMS=BASE)),
             ("wrong ledger", lambda r, e, c: r[3]["Ledger"].update(AddedSeconds=60)),

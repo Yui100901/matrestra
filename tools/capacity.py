@@ -18,6 +18,7 @@ CLOCK_TOLERANCE_MS = 100
 PROTOCOLS = ("https", "wss", "mqtts")
 SOAK_HOURS = {10_000: 72, 30_000: 24}
 STEPS = (20, 40, 100)
+LADDER = (100, 1_000)
 MAX_LINE = 16 * 1024 * 1024
 
 
@@ -33,6 +34,9 @@ def check(condition, message):
 def plan(size, mode):
     if mode == "short":
         check(size in STEPS, "unsupported local tier")
+        seconds = 120
+    elif mode == "ladder":
+        check(size in LADDER, "unsupported independent tier")
         seconds = 120
     elif mode == "mixed":
         check(size == 20, "wrong mixed tier")
@@ -135,7 +139,11 @@ def build_identity(m, names):
 
 def manifest(m, mode, mixed=False):
     fields(m, "CPUs Procs Sync Clients Waves PeriodSeconds LeaseSeconds InitialSeconds RenewSeconds RegisterMS StartMS",
-           "Format Mode Window Build Go OS Arch SQLite Journal Broker TLS Idle Registered Enrolled Ledger")
+           "Format Mode Window Build Go OS Arch SQLite Journal Broker TLS Idle Registered Enrolled Ledger" +
+           (" SetupSHA256" if mode == "ladder" else ""))
+    if mode == "ladder":
+        check(type(m["SetupSHA256"]) is str and re.fullmatch("[0-9a-f]{64}", m["SetupSHA256"]),
+              "invalid setup digest")
     check(not mixed or mode == "soak", "custom mixture requires a soak")
     window = "mixed" if mode == "mixed" or mixed else "normal"
     check(m["Format"] == "matrestra-capacity-v1" and m["Mode"] == mode and m["Window"] == window,
@@ -146,11 +154,11 @@ def manifest(m, mode, mixed=False):
           m["InitialSeconds"] > 120 and m["RenewSeconds"] > 0, "configuration mismatch")
     goal = plan(m["Clients"], mode)
     check(m["Waves"] == goal["waves"], "wrong wave count")
-    resources(m["Idle"], required=mode == "soak")
-    resources(m["Registered"], m["Idle"], required=mode == "soak")
+    resources(m["Idle"], required=mode in ("ladder", "soak"))
+    resources(m["Registered"], m["Idle"], required=mode in ("ladder", "soak"))
     check(0 < m["Idle"]["AtMS"] <= m["RegisterMS"] <= m["Registered"]["AtMS"] <= m["StartMS"],
           "invalid registration clock")
-    issued = issuance(m["Ledger"], goal["clients"]) if mode == "soak" else 1
+    issued = issuance(m["Ledger"], goal["clients"]) if mode in ("ladder", "soak") else 1
     ledger(m["Ledger"], goal["clients"], 0, 0, m["RenewSeconds"], issued)
     array(m["Enrolled"], goal["clients"])
     for i, r in enumerate(m["Enrolled"]):
@@ -321,7 +329,7 @@ def normal(stream, mode, seen, earliest=0, profile=None):
         latency_gate(counts)
         all_counts.update(counts)
         ledger(w["Ledger"], size, size, index * (size // 20), m["RenewSeconds"], m["Ledger"]["Operations"])
-        resources(w["Resources"], last, required=mode == "soak")
+        resources(w["Resources"], last, required=mode in ("ladder", "soak"))
         writer_ns = w["Resources"]["WriterWaitNS"] - last["WriterWaitNS"]
         last = w["Resources"]
         check(last["AtMS"] >= w["WallMS"] and last["AtMS"] + CLOCK_TOLERANCE_MS >= m["StartMS"] + done // 1_000_000,
@@ -354,6 +362,8 @@ def normal(stream, mode, seen, earliest=0, profile=None):
     config = {k: m[k] for k in ("Mode", "Window", "Build", "Go", "OS", "Arch", "SQLite", "Broker", "Journal",
                                 "TLS", "CPUs", "Procs", "Sync", "PeriodSeconds", "LeaseSeconds",
                                 "InitialSeconds", "RenewSeconds")}
+    if mode == "ladder":
+        config["SetupSHA256"] = m["SetupSHA256"]
     result = dict(**goal, build=m["Build"], sha256=end["SHA256"], start_ms=m["StartMS"], end_ms=end["EndMS"],
                   config_sha256=hashlib.sha256(json.dumps(config, sort_keys=True).encode()).hexdigest(),
                   retries=retries, added_seconds=goal["renewals"] * m["RenewSeconds"], unexpected=0,
@@ -379,6 +389,8 @@ def normal(stream, mode, seen, earliest=0, profile=None):
             target = plan(n, "soak")["heartbeats"]
             result["linear_estimates"].append(dict(clients=n, wave_json_bytes=body_bytes * target // goal["heartbeats"],
                                                    database_bytes=growth * target // goal["heartbeats"]))
+    if mode == "ladder":
+        result.update(setup_sha256=m["SetupSHA256"], issuance_batches=m["Ledger"]["Operations"])
     if wave_report:
         result["by_wave"] = wave_report
     if mode == "soak":
@@ -394,8 +406,24 @@ def normal(stream, mode, seen, earliest=0, profile=None):
     return result, m["RenewSeconds"], terms, previous
 
 
-def controls(stream, result, seconds, terms, previous):
-    row = line(stream)
+def stored_leases(window, previous):
+    # After restart the ledger must be observed before any reconnect.
+    # Merely counting seats after the next pulse cannot detect their loss.
+    taken = window["StoredNS"]
+    check(0 < taken < window["RestoredNS"], "missing pre-reconnect observation")
+    array(window["Stored"], len(previous))
+    at = window["StartMS"] + taken // 1_000_000
+    for old, stored in zip(previous, window["Stored"]):
+        fields(stored, "Client StartedMS RefreshedMS ExpiresMS")
+        check(all(value == old[key] for key, value in stored.items()) and
+              old["RefreshedMS"] <= window["StartMS"] <= at < old["ExpiresMS"],
+              "stored lease changed or expired")
+    return taken
+
+
+def controls(stream, result, seconds, terms, previous, *, ladder=False):
+    digest = hashlib.sha256() if ladder else None
+    row = line(stream, digest)
     fields(row, "Clients Denied", "NormalSHA256 Recovery Competition HotLedger Complete")
     size = result["clients"]
     check(row["Complete"] is True and not stream.read(1) and row["NormalSHA256"] == result["sha256"] and
@@ -403,18 +431,20 @@ def controls(stream, result, seconds, terms, previous):
     array(row["Recovery"], 2)
     last = result["end_ms"]
     summary_rows = {}
-    for r, window in zip(row["Recovery"], ("broker", "gateway-reopen")):
-        fields(r, "StartMS RestoredNS Affected Unexpected", "Window Persistent After Pulses")
+    for r, window in zip(row["Recovery"], ("broker", "host-restart" if ladder else "gateway-reopen")):
+        fields(r, "StartMS RestoredNS Affected Unexpected" + (" StoredNS" if ladder else ""),
+               "Window Persistent After Pulses" + (" Stored" if ladder else ""))
         check(r["Window"] == window and r["StartMS"] >= last and r["Unexpected"] == 0,
               "missing or overlapping recovery window")
         check(r["StartMS"] < min(b["ExpiresMS"] for b in previous), "pre-outage leases already expired")
         affected = size // 3 if window == "broker" else size
         check(r["Affected"] == affected and 0 < r["RestoredNS"] <= PERIOD, "recovery limit or client count")
         for phase in ("Persistent", "After"):
-            ledger(r[phase], size, size, result["renewals"], seconds)
+            ledger(r[phase], size, size, result["renewals"], seconds, result.get("issuance_batches", 1))
+        earliest = stored_leases(r, previous) if ladder else 0
         array(r["Pulses"], size)
         for i, b in enumerate(r["Pulses"]):
-            beat(b, i, r["StartMS"], 0, r["RestoredNS"])
+            beat(b, i, r["StartMS"], earliest, r["RestoredNS"])
             check(b["LicenseMS"] == terms[i], "license term changed on recovery")
             if window == "broker" and i % 3 != 2:
                 continuity(previous[i], b)
@@ -424,7 +454,7 @@ def controls(stream, result, seconds, terms, previous):
                 # heartbeat must now take a seat for the new generation.
                 check(r["StartMS"] <= b["StartedMS"] == b["RefreshedMS"], "missing first lease after reconnect")
         previous = r["Pulses"]
-        last = r["StartMS"] + r["RestoredNS"] // 1_000_000
+        last = r["StartMS"] + (ms(r["RestoredNS"]) if ladder else r["RestoredNS"] // 1_000_000)
         check(last <= time.time_ns() // 1_000_000 + 1000, "future recovery observation")
         summary_rows[window] = dict(affected=affected, recovered_ms=ms(r["RestoredNS"]),
                                     persistent_seats=size, restored_seats=size)
@@ -434,6 +464,8 @@ def controls(stream, result, seconds, terms, previous):
     ledger(row["HotLedger"], 3, 2, 0, seconds)
     result["controls"] = dict(recovery=summary_rows, foreign_denials=row["Denied"], quota_denials=1,
                               hot_bindings=3, hot_seats=2)
+    if ladder:
+        result["controls"].update(sha256=digest.hexdigest(), end_ms=last)
     return last
 
 
@@ -534,7 +566,8 @@ def restart(stream):
                 recovery=windows, renewals=1, added_seconds=60, replays=2, changed_request_conflicts=2)
 
 
-def verify(directory, mode, profile=None):
+def verify(directory, mode, profile=None, *, through=None):
+    check(through is None or mode == "ladder" and through in LADDER, "unexpected ladder limit")
     if profile is not None:
         check(mode == "soak", "custom mixture requires a soak")
         profile = workload([(n, *counts) for n, counts in profile.items()])
@@ -542,13 +575,15 @@ def verify(directory, mode, profile=None):
     if mode == "short":
         sizes = [n for n in STEPS if (directory / f"normal-{n}.jsonl").exists()]
         check(sizes and tuple(sizes) == STEPS[:len(sizes)], "missing lower tier")
+    elif mode == "ladder":
+        sizes = [n for n in LADDER if through is None or n <= through]
     elif mode == "mixed":
         sizes = [20]
     else:
         check(mode == "soak", "unknown mode")
         sizes = list(SOAK_HOURS)
     expected = {f"{window}-{n}.jsonl" for n in sizes}
-    if mode == "short":
+    if mode in ("short", "ladder"):
         expected.update(f"controls-{n}.json" for n in sizes)
     check({p.name for p in directory.iterdir()} == expected, "missing or extra evidence file")
     reports = []
@@ -564,10 +599,13 @@ def verify(directory, mode, profile=None):
         if reports:
             check(result["config_sha256"] == reports[-1]["config_sha256"], "mixed binaries or configurations")
         last = result["end_ms"]
-        if mode == "short":
+        if mode in ("short", "ladder"):
             with (directory / f"controls-{n}.json").open("rb") as stream:
-                last = controls(stream, result, seconds, terms, previous)
+                last = controls(stream, result, seconds, terms, previous, ladder=mode == "ladder")
         reports.append(result)
+    if mode == "ladder":
+        return dict(mode=mode, evidence="authorization-ladder-only", deployment_approved=False,
+                    checked_through=sizes[-1], complete=sizes[-1] == LADDER[-1], reports=reports)
     if profile is not None:
         return dict(mode="soak-mixed", evidence="mixed-windows-only", deployment_approved=False, reports=reports)
     return dict(mode=mode, evidence="normal-windows-only" if mode == "soak" else "short-only",
@@ -616,6 +654,8 @@ def main():
     choice.add_argument("--short", type=Path, metavar="DIR", help="verify the isolated local sample directory")
     choice.add_argument("--mixed", type=Path, metavar="DIR", help="verify the independent four-wave local mixture")
     choice.add_argument("--restart", type=Path, metavar="FILE", help="verify a three-client process restart record")
+    choice.add_argument("--ladder", type=Path, metavar="DIR", help="verify independent 100 and 1000 client evidence")
+    parser.add_argument("--through", type=int, choices=LADDER, help="stop at the indicated independent tier")
     choice.add_argument("--soak", type=Path, metavar="DIR", help="require both full real-time normal windows")
     choice.add_argument("--soak-mixed", type=Path, metavar="DIR", help="verify both independent real-time mixtures")
     parser.add_argument("--mix-counts", type=int, nargs=4, action="append",
@@ -627,6 +667,8 @@ def main():
                         help="verify all short tiers and estimate disk space to retain both normal windows")
     parser.add_argument("--reserve-bytes", type=int, help="additional space to leave free on the budget target")
     args = parser.parse_args()
+    if args.through is not None and not args.ladder:
+        parser.error("--through requires --ladder")
     if args.reserve_bytes is not None and not args.budget:
         parser.error("--reserve-bytes requires --budget")
     if (args.mix_counts or args.baseline) and not args.soak_mixed:
@@ -636,6 +678,8 @@ def main():
             report = dict(evidence="none", targets=[plan(n, "soak") for n in SOAK_HOURS])
         elif args.budget:
             report = budget(*args.budget, reserve=args.reserve_bytes or 0)
+        elif args.ladder:
+            report = verify(args.ladder, "ladder", through=args.through)
         elif args.soak_mixed:
             profile = workload(args.mix_counts or [])
             baseline = verify(args.baseline, "soak") if args.baseline else None
